@@ -27,10 +27,14 @@ for (const [name, source] of FAST) {
     expect(await state()).toMatchObject({ step: total, t: 1 });
 
     await page.locator('#d1 [data-ms-part="loop"]').check();
-    await page.evaluate((k) => window.mermaidStepper.players[0]!.goto(k - 1), total);
+    await page.evaluate((k) => {
+      window.mermaidStepper.players[0]!.goto(k - 1);
+      window.seen = [] as number[];
+      document.getElementById('wrap')?.addEventListener('mermaid-stepper:step', (e) => (window.seen as number[]).push((e as CustomEvent).detail.step));
+    }, total);
     await page.locator('#d1 [data-ms-part="play"]').click();
-    await expect.poll(async () => (await state()).step, { timeout: 10_000 }).toBe(total);
-    await expect.poll(async () => (await state()).step, { timeout: 10_000 }).toBeLessThan(2);
+    // After the last step it goes back to before the start and carries on.
+    await expect.poll(() => page.evaluate(() => (window.seen as number[]).slice(0, 3)), { timeout: 10_000 }).toEqual([total, 0, 1]);
     expect((await state()).playing).toBe(true);
   });
 }

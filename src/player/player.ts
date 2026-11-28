@@ -106,6 +106,7 @@ export class Player {
   private speed: number;
   private loop: boolean;
   private frame = 0;
+  private runs = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private building = true;
   private announced = -1;
@@ -496,6 +497,8 @@ export class Player {
   }
 
   private stopTimers(): void {
+    // Anything started before this call must not carry on, even if it is still on the stack.
+    this.runs++;
     cancelAnimationFrame(this.frame);
     this.frame = 0;
     if (this.timer !== undefined) clearTimeout(this.timer);
@@ -518,15 +521,19 @@ export class Player {
   /** Moves step `step` from start to end; calls `done` when it has finished. */
   private animate(step: number, done?: () => void): void {
     this.stopTimers();
+    const run = this.runs;
     if (reducedMotion()) {
       this.show(step, 1);
-      if (done) this.timer = setTimeout(done, this.stepLength(step));
+      if (done && run === this.runs) this.timer = setTimeout(done, this.stepLength(step));
       return;
     }
     const length = this.stepLength(step);
     const start = performance.now();
+    // Showing the step fires its event; a listener may stop or move the player right there.
     this.show(step, 0);
+    if (run !== this.runs) return;
     const tick = (now: number) => {
+      if (run !== this.runs) return;
       const t = Math.max(0, Math.min(1, (now - start) / length));
       this.show(step, t);
       if (t < 1) this.frame = requestAnimationFrame(tick);

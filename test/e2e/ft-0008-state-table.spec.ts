@@ -184,10 +184,13 @@ for (const [name, source] of FAST) {
         const { total } = await state(page);
         if (loop) await button(page, 'loop').check();
         await api(page, `goto(${total - 1}, 1)`);
+        await page.evaluate(() => {
+          window.seen = [] as number[];
+          document.getElementById('wrap')?.addEventListener('mermaid-stepper:step', (e) => (window.seen as number[]).push((e as CustomEvent).detail.step));
+        });
         await button(page, 'play').click();
         if (loop) {
-          await expect.poll(async () => (await state(page)).step, { timeout: 10_000 }).toBe(total);
-          await expect.poll(async () => (await state(page)).step, { timeout: 10_000 }).toBeLessThan(2);
+          await expect.poll(() => page.evaluate(() => (window.seen as number[]).slice(0, 3)), { timeout: 10_000 }).toEqual([total, 0, 1]);
           expect((await state(page)).playing).toBe(true);
         } else {
           await expect.poll(async () => (await state(page)).playing, { timeout: 10_000 }).toBe(false);
