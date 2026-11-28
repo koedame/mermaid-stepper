@@ -147,6 +147,15 @@ describe('FT-0002: reserved words', () => {
     expect(script?.steps[0]?.events.map((e) => e.type)).toEqual(['at', 'end']);
   });
 
+  test('FT-0002: when "A at x" names an item already on the diagram, or "A copy B -> y" names a copy already there, it is bad-do on its line and only that event is dropped', () => {
+    const { script, errors } = parse('flowchart LR\n x --> y\n %% @step s\n %% @do A at x\n %% @do A at y\n %% @do A copy B -> y\n %% @do A copy B -> x\n %% @do A -> y');
+    expect(errors.map((e) => [e.kind, e.line])).toEqual([['bad-do', 5], ['bad-do', 7]]);
+    expect(script?.steps[0]?.events.map((e) => e.type)).toEqual(['at', 'copy', 'move']);
+    const { worlds } = buildTimeline(script!);
+    expect(where(worlds[1] as World, 'A')).toBe('y');
+    expect(where(worlds[1] as World, 'B')).toBe('y');
+  });
+
   test('FT-0002: when an @do does not match any form, it is bad-do', () => {
     const cases = ['', 'A', 'A =>', 'A -> y not', 'A ~> y not z', 'A copy B y', 'A ok extra', 'A x', 'flag', 'flag x maybe', 'note x', 'A tone'];
     for (const text of cases) {

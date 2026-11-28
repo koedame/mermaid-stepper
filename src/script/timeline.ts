@@ -77,10 +77,15 @@ function missing(event: ScriptEvent & { item: string }): ScriptError {
   };
 }
 
+function alreadyThere(event: ScriptEvent, id: string, why: string): ScriptError {
+  return { kind: 'bad-do', line: event.line, message: `"${id}" is already on the diagram at this step; ${why}` };
+}
+
 /**
  * Plays the script from the start and records where every item is after each step.
  * Events that move, change or remove an item that has not appeared yet (or has already left)
- * are dropped and reported as `unknown-item`.
+ * are dropped and reported as `unknown-item`; events that would put an item on the diagram
+ * where it already is (`A at x`, a copy whose ID is taken) are dropped and reported as `bad-do`.
  */
 export function buildTimeline(script: Script): Timeline {
   const decls = new Map<string, ItemDecl>();
@@ -101,8 +106,9 @@ export function buildTimeline(script: Script): Timeline {
     world = cloneWorld(world);
     const kept: ScriptEvent[] = [];
     for (const e of step.events) {
-      if (apply(world, e, decls)) kept.push(e);
-      else errors.push(missing(e as ScriptEvent & { item: string }));
+      const mistake = apply(world, e, decls);
+      if (mistake) errors.push(mistake);
+      else kept.push(e);
     }
     steps.push({ ...step, events: kept });
     worlds.push(world);
@@ -111,58 +117,58 @@ export function buildTimeline(script: Script): Timeline {
   return { worlds, script: { ...script, steps }, errors };
 }
 
-/** Applies one event. Returns `false` when it points at an item that is not there. */
-function apply(w: World, e: ScriptEvent, decls: Map<string, ItemDecl>): boolean {
+/** Applies one event. Returns the mistake that keeps it from applying, or `null`. */
+function apply(w: World, e: ScriptEvent, decls: Map<string, ItemDecl>): ScriptError | null {
   switch (e.type) {
     case 'move':
     case 'bounce': {
       if (!w.items.has(e.item)) {
-        if (e.from === null) return false;
+        if (e.from === null) return missing(e);
         place(w, e.item, freshState(decls.get(e.item), e.item, e.from));
       }
       // A bounce without "-> z" comes back to where it was and keeps its place in the queue.
       if (e.to !== null) moveTo(w, e.item, e.to);
-      return true;
+      return null;
     }
     case 'at':
-      if (!w.items.has(e.item)) place(w, e.item, freshState(decls.get(e.item), e.item, e.node));
-      return true;
+      if (w.items.has(e.item)) return alreadyThere(e, e.item, '"at" only puts an item on the diagram; use "->" to move it');
+      place(w, e.item, freshState(decls.get(e.item), e.item, e.node));
+      return null;
     case 'copy': {
       const source = w.items.get(e.item);
-      if (!source) return false;
-      if (!w.items.has(e.as)) {
-        const decl = decls.get(e.as);
-        const state = decl
-          ? freshState(decl, e.as, e.to)
-          : { node: e.to, label: source.label, tone: source.tone, mark: null, width: source.width };
-        place(w, e.as, state);
-      }
-      return true;
+      if (!source) return missing(e);
+      if (w.items.has(e.as)) return alreadyThere(e, e.as, 'a copy needs an item ID that is not on the diagram');
+      const decl = decls.get(e.as);
+      const state = decl
+        ? freshState(decl, e.as, e.to)
+        : { node: e.to, label: source.label, tone: source.tone, mark: null, width: source.width };
+      place(w, e.as, state);
+      return null;
     }
     case 'end':
     case 'lost': {
       const s = w.items.get(e.item);
-      if (!s) return false;
+      if (!s) return missing(e);
       dequeue(w, e.item, s.node);
       w.items.delete(e.item);
-      return true;
+      return null;
     }
     case 'label':
     case 'tone':
     case 'mark': {
       const s = w.items.get(e.item);
-      if (!s) return false;
+      if (!s) return missing(e);
       if (e.type === 'label') s.label = e.text;
       else if (e.type === 'tone') s.tone = e.tone;
       else s.mark = e.mark;
-      return true;
+      return null;
     }
     case 'note':
       if (e.text === null) w.notes.delete(e.node);
       else w.notes.set(e.node, e.text);
-      return true;
+      return null;
     case 'busy':
     case 'flag':
-      return true;
+      return null;
   }
 }
