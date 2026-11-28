@@ -1,8 +1,8 @@
 import { test, expect, waitForDiagrams } from './support/fixtures';
 import { scriptPage } from './support/pages';
-import { PAIR } from './support/examples';
+import { PAIR, SHAPES } from './support/examples';
 
-for (const [name, source] of PAIR) {
+for (const [name, source] of SHAPES) {
   test(`ST-0014: when the view switches from the animated diagram at step 2 to Mermaid and back (${name}), nodes keep their place and size, the overlay and playback controls are off, edges look as drawn, and step 2 comes back`, { tag: '@engines' }, async ({ page, site }) => {
     await site.open(scriptPage({ diagrams: [source] }));
     await waitForDiagrams(page);

@@ -1,5 +1,6 @@
 import { test, expect, waitForDone } from './support/fixtures';
 import { scriptPage } from './support/pages';
+import { ORDER } from './support/examples';
 
 const SOURCE = [
   'flowchart LR',
@@ -78,5 +79,48 @@ test('FT-0013: when a script uses every effect, each one is drawn on the diagram
 
   await page.evaluate(() => window.mermaidStepper.players[0]!.view('overview'));
   expect((await shown(page)).badges.length, 'step numbers in the overview').toBeGreaterThan(0);
+  expect(site.problems).toEqual([]);
+});
+
+test('FT-0013: when a state diagram starts and ends with [*], the label of each lit state keeps a contrast of at least 4.5:1 against its fill, and items take the tones for a light surface on a white page', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [ORDER], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  for (const step of [1, 2, 3]) {
+    const r = await page.evaluate((k) => {
+      window.mermaidStepper.players[0]!.goto(k, 1);
+      // Colours are read back by painting them, whatever form the browser computes them in.
+      const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+      const rgb = (c: string): number[] => {
+        ctx.clearRect(0, 0, 1, 1);
+        ctx.fillStyle = '#000';
+        ctx.fillStyle = c;
+        ctx.fillRect(0, 0, 1, 1);
+        return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+      };
+      const lum = (c: number[]) => {
+        const [r, g, b] = c.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+      };
+      const contrast = (a: number[], b: number[]) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x) as [number, number]; return (hi + 0.05) / (lo + 0.05); };
+      const lit = Array.from(document.querySelectorAll('#d1 g.node')).filter((n) => {
+        const shape = n.querySelector('.label-container, rect, polygon, circle, path');
+        return shape && getComputedStyle(shape).strokeWidth === '2.5px';
+      });
+      const states = lit.map((n) => {
+        const shape = n.querySelector('.label-container, rect, polygon, circle, path') as Element;
+        const label = n.querySelector('.nodeLabel') ?? n.querySelector('text');
+        const ink = label ? (label.closest('foreignObject') ? getComputedStyle(label).color : getComputedStyle(label).fill) : '';
+        return { id: n.id, text: label?.textContent ?? '', contrast: contrast(rgb(getComputedStyle(shape).fill), rgb(ink)) };
+      });
+      const item = document.querySelector('#d1 [data-ms-item="ord"] rect') as Element;
+      return { states, item: rgb(getComputedStyle(item).fill), t1: rgb('#2c6cb0') };
+    }, step);
+    expect(r.states.length, `step ${step}: lit states`).toBeGreaterThan(0);
+    for (const s of r.states) {
+      if (s.text.trim() === '') continue;
+      expect(s.contrast, `step ${step}: ${s.text}`).toBeGreaterThanOrEqual(4.5);
+    }
+    expect(r.item, `step ${step}: the item's colour`).toEqual(r.t1);
+  }
   expect(site.problems).toEqual([]);
 });

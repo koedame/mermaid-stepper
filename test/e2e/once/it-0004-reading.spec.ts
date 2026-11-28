@@ -1,6 +1,6 @@
 import { test, expect } from '../support/fixtures';
 import { escapeHtml } from '../support/pages';
-import { example, EXAMPLE_NAMES, EXAMPLE_NODES } from '../support/examples';
+import { example, EXAMPLE_NAMES, EXAMPLE_NODES, ORDER } from '../support/examples';
 
 /** Diagrams with what the source says their nodes and edges are. */
 const CASES: { name: string; source: string; nodes: string[]; edges: string[] }[] = [
@@ -12,6 +12,8 @@ const CASES: { name: string; source: string; nodes: string[]; edges: string[] }[
     edges: ['mem>fetch', 'fetch>decode', 'decode>exec', 'exec>next', 'next>fetch', 'exec>regA', 'exec>out', 'next>pc'],
   },
   { name: 'cache', source: example('cache'), nodes: EXAMPLE_NODES.cache, edges: ['ui>app', 'app>cache', 'app>db'] },
+  // Mermaid names the start and the end of a state diagram root_start and root_end.
+  { name: 'state diagram from [*] to [*]', source: ORDER, nodes: ['root_start', 'Created', 'Paid', 'Shipped', 'root_end'], edges: ['root_start>Created', 'Created>Paid', 'Paid>Shipped', 'Shipped>root_end'] },
   { name: 'crossing edges', source: 'flowchart LR\n  a --> d\n  b --> c\n  a --> c\n  b --> d', nodes: ['a', 'b', 'c', 'd'], edges: ['a>d', 'b>c', 'a>c', 'b>d'] },
   { name: 'subgraph', source: 'flowchart TB\n  top --> x1\n  subgraph g1 [Group]\n    x1 --> x2\n  end\n  x2 --> bottom', nodes: ['top', 'x1', 'x2', 'bottom'], edges: ['top>x1', 'x1>x2', 'x2>bottom'] },
   { name: 'composite state', source: 'stateDiagram-v2\n  direction LR\n  idle --> running\n  state Busy {\n    working --> waiting\n  }', nodes: ['idle', 'running', 'working', 'waiting'], edges: ['idle>running', 'working>waiting'] },
