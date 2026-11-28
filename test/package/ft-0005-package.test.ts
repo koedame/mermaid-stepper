@@ -57,12 +57,18 @@ describe('FT-0005: the package', () => {
     }
   });
 
-  test('FT-0005: when package.json is read, mermaid is a peer dependency for the 11 and 12 series and there are no runtime dependencies', () => {
-    expect(pkg.peerDependencies.mermaid).toMatch(/^\^11\.\d+\.\d+ \|\| \^12\.\d+\.\d+$/);
-    expect(pkg.dependencies ?? {}).toEqual({});
-    expect(pkg.exports['.']).toEqual({ types: './dist/index.d.ts', import: './dist/index.js', default: './dist/index.js' });
-    expect(pkg.exports['./mermaid']).toEqual({ types: './dist/mermaid.d.ts', import: './dist/mermaid.js', default: './dist/mermaid.js' });
-    expect(pkg.license).toBe('MIT');
+  test('FT-0005: when the package is installed into an empty project, it brings no package of its own, and it asks for Mermaid in the range the README and the changelog name', () => {
+    const project = installed();
+    const tree = JSON.parse(execFileSync(npm, ['ls', '--all', '--json'], { cwd: project, encoding: 'utf8' })) as { dependencies: Record<string, { dependencies?: Record<string, unknown> }> };
+    const installedPkg = JSON.parse(readFileSync(path.join(project, 'node_modules/mermaid-stepper/package.json'), 'utf8')) as { peerDependencies: Record<string, string>; license: string };
+    // npm lists the peer, Mermaid, under it, and nothing else.
+    expect(Object.keys(tree.dependencies['mermaid-stepper']?.dependencies ?? {})).toEqual(['mermaid']);
+    expect(Object.keys(installedPkg.peerDependencies)).toEqual(['mermaid']);
+    const range = installedPkg.peerDependencies['mermaid'] as string;
+    expect(range).toMatch(/^\^11\.\d+\.\d+ \|\| \^12\.\d+\.\d+$/);
+    expect(readFileSync(path.join(ROOT, 'README.md'), 'utf8')).toContain(`the peer dependency is \`${range}\``);
+    expect(readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8')).toContain(`\`${range}\``);
+    expect(installedPkg.license).toBe('MIT');
   });
 
   test('FT-0005: when the script file is measured and searched, it is at most 200 KB and holds none of Mermaid’s code', () => {

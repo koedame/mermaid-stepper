@@ -3,7 +3,6 @@
  * part of the library.
  */
 import { parse } from '../../../src/script/parse.js';
-import { buildTimeline } from '../../../src/script/timeline.js';
 import { distanceToBox, readDiagram, type Point } from '../../../src/diagram/read.js';
 
 export { parse, readDiagram };
@@ -68,16 +67,6 @@ export function itemNodes(target: Element | string): Record<string, string> {
     }
     out[id] = best;
   }
-  return out;
-}
-
-/** Where the script says each item is once `step` has finished. */
-export function expectedNodes(source: string, step: number): Record<string, string> {
-  const { script } = parse(source);
-  if (!script) return {};
-  const world = buildTimeline(script).worlds[step];
-  const out: Record<string, string> = {};
-  if (world) for (const [id, s] of world.items) out[id] = s.node;
   return out;
 }
 

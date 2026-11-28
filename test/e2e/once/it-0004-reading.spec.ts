@@ -1,6 +1,8 @@
-import { test, expect } from '../support/fixtures';
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { test, expect, ROOT } from '../support/fixtures';
 import { escapeHtml } from '../support/pages';
-import { example, EXAMPLE_NAMES, EXAMPLE_NODES, ORDER } from '../support/examples';
+import { example, EXAMPLE_NODES, ORDER } from '../support/examples';
 
 /** Diagrams with what the source says their nodes and edges are. */
 const CASES: { name: string; source: string; nodes: string[]; edges: string[] }[] = [
@@ -91,6 +93,11 @@ for (const combo of COMBINATIONS) {
   });
 }
 
-test('IT-0004: when the reading cases are listed, every example file is among them', () => {
-  expect(CASES.slice(0, 4).map((c) => c.name)).toEqual([...EXAMPLE_NAMES]);
+test('IT-0004: when the examples folder is listed, the source of every example in it is one of the reading cases', () => {
+  const files = readdirSync(path.join(ROOT, 'examples')).filter((f) => f.endsWith('.mmd')).sort();
+  expect(files.length).toBeGreaterThan(0);
+  for (const f of files) {
+    const source = readFileSync(path.join(ROOT, 'examples', f), 'utf8').trimEnd();
+    expect(CASES.some((c) => c.source === source), f).toBe(true);
+  }
 });
