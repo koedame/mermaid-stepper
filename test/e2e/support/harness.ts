@@ -138,14 +138,16 @@ const rectOf = (el: Element): Rect => {
 };
 
 /**
- * True when an element can be seen: its box on screen is not empty and lies at least partly inside
+ * True when an element can be seen: its box on screen is not empty (a line's may be flat) and lies at least partly inside
  * the SVG's viewport, and neither it nor any element around it is hidden by `display`, by
  * `visibility` or by an opacity of 0, whether set by an attribute or by CSS.
  */
 export function isSeen(el: Element): boolean {
   const svg = el.closest('svg');
   const r = el.getBoundingClientRect();
-  if (!(r.width > 0 && r.height > 0)) return false;
+  // A straight line has a box of no height (or width); anything else needs both.
+  const line = el instanceof SVGPathElement || el instanceof SVGLineElement || el instanceof SVGPolylineElement;
+  if (line ? !(r.width > 0 || r.height > 0) : !(r.width > 0 && r.height > 0)) return false;
   if (svg) {
     const v = svg.getBoundingClientRect();
     if (r.right <= v.left || r.left >= v.right || r.bottom <= v.top || r.top >= v.bottom) return false;

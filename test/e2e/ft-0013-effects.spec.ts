@@ -22,17 +22,18 @@ const SOURCE = [
   '  %% @do Z end',
 ].join('\n');
 
-/** The overlay's parts that are shown, by class, and a few facts about them. */
+/** The overlay's parts that can be seen, by class, and a few facts about them. */
 const shown = (page: import('@playwright/test').Page) => page.evaluate(() => {
   const svg = document.querySelector('#d1 svg') as SVGSVGElement;
-  const visible = (el: Element) => !el.closest('[display="none"]') && getComputedStyle(el).display !== 'none' && Number(el.closest('[opacity]')?.getAttribute('opacity') ?? '1') > 0;
+  const visible = (el: Element) => window.__T.isSeen(el);
   const count = (sel: string) => Array.from(svg.querySelectorAll(sel)).filter(visible).length;
   const item = (id: string) => svg.querySelector(`[data-ms-item="${id}"]`);
   const toneOf = (id: string) => { const r = item(id)?.querySelector('rect'); return r && visible(r) ? getComputedStyle(r).fill : null; };
-  const dashedEdges = Array.from(svg.querySelectorAll('.edgePaths path, path[data-edge]')).filter((p) => getComputedStyle(p).strokeDasharray !== 'none').length;
+  // Mermaid draws its own edges with dash patterns of its own; the library dashes an edge 5 and 5.
+  const dashedEdges = Array.from(svg.querySelectorAll('.edgePaths path, path[data-edge]')).filter((p) => visible(p) && getComputedStyle(p).strokeDasharray === '5px, 5px').length;
   return {
     cells: count('.ms-cell'),
-    bar: count('.ms-track') > 0 && count('.ms-fill') > 0 && Number(svg.querySelector('.ms-fill:not([display="none"])')?.getAttribute('width') ?? 0) > 0,
+    bar: count('.ms-track') === 1 && count('.ms-fill') === 1,
     flagOk: count('.ms-flag.ms-ok'),
     markOk: count('[data-ms-item="X"] .ms-mark.ms-ok'),
     toneX: toneOf('X'),
@@ -40,7 +41,8 @@ const shown = (page: import('@playwright/test').Page) => page.evaluate(() => {
     untaken: dashedEdges + count('.ms-line-alt'),
     crosses: count('.ms-x:not(.ms-bad)'),
     lostCross: count('.ms-x.ms-bad'),
-    copy: item('Z') && visible(item('Z') as Element) ? 1 : 0,
+    copy: item('Z') && visible(item('Z')?.querySelector('rect') as Element) ? 1 : 0,
+    items: Array.from(svg.querySelectorAll('[data-ms-item]')).filter((g) => visible(g.querySelector('rect') as Element)).map((g) => g.getAttribute('data-ms-item')).sort(),
     note: svg.querySelector('[data-ms-note="c"]')?.textContent ?? '',
     badges: Array.from(svg.querySelectorAll('.ms-badge')).filter(visible).map((b) => b.textContent).sort(),
   };
@@ -56,8 +58,10 @@ test('FT-0013: when a script uses every effect, each one is drawn on the diagram
 
   await go(1, 0.2);
   const choosing = await shown(page);
-  expect(choosing.untaken, 'the paths to choose from are dashed').toBeGreaterThan(0);
+  // The edge to b and the way to d (no edge joins a and d) are dashed while X chooses.
+  expect(choosing.untaken, 'the paths to choose from are dashed').toBe(2);
   expect(choosing.crosses, 'no × before the choice').toBe(0);
+  expect(choosing.items, 'items seen').toEqual(['X']);
 
   await go(1, 1);
   const one = await shown(page);
@@ -66,19 +70,21 @@ test('FT-0013: when a script uses every effect, each one is drawn on the diagram
   expect(one.flagOk, 'result on b').toBe(1);
   expect(one.markOk, 'mark on X').toBe(1);
   expect(one.toneX).toBe(await rgb(page, one.tone3));
-  expect(one.untaken, 'the path not taken stays dashed').toBeGreaterThan(0);
+  expect(one.untaken, 'the path not taken stays dashed').toBe(1);
   expect(one.crosses, 'with an ×').toBe(1);
+  expect(one.items, 'items seen').toEqual(['X']);
 
   await go(2, 1);
   const two = await shown(page);
   expect(two.copy, 'the copy Z').toBe(1);
+  expect(two.items, 'items seen').toEqual(['X', 'Z']);
   expect(two.note).toBe('arrived');
 
   await go(3, 0.9);
   expect((await shown(page)).lostCross, 'the × of the lost item').toBe(1);
 
   await page.evaluate(() => window.mermaidStepper.players[0]!.view('overview'));
-  expect((await shown(page)).badges.length, 'step numbers in the overview').toBeGreaterThan(0);
+  expect((await shown(page)).badges, 'step numbers in the overview').toEqual(['1', '2', '3']);
   expect(site.problems).toEqual([]);
 });
 
