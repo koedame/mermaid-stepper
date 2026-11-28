@@ -9,12 +9,12 @@ import type {
   ParseResult,
   Script,
   ScriptError,
-  ScriptEvent,
   Step,
 } from './types.js';
 import { isOptionName, optionRange, readOption, toNumber } from './options.js';
 import { isError, parseEvent, RESERVED_ITEM_IDS } from './event.js';
 import { buildTimeline } from './timeline.js';
+import { Budget, eventItems } from './budget.js';
 import { DIRECTIVES, EFFECTS, isOneOf } from './vocabulary.js';
 
 /**
@@ -174,7 +174,7 @@ class Reader {
   private readonly legend: LegendText[] = [];
   private readonly options: Partial<Options> = {};
   private readonly steps: Step[] = [];
-  private readonly itemIds = new Set<string>();
+  private readonly budget = new Budget();
   private current: Step | null = null;
   private beat: string | null = null;
   private group = 0;
@@ -205,6 +205,9 @@ class Reader {
     if (this.stopped) return;
     const m = DIRECTIVE_LINE.exec(text);
     if (!m) return;
+    if (text.length > LIMITS.lineLength) {
+      return this.overLimit(line, `A script line can have at most ${LIMITS.lineLength} characters; the diagram is left static`);
+    }
     const word = m[1] as string;
     const body = (m[2] as string).trim();
     if (!isOneOf(DIRECTIVES, word)) {
@@ -239,15 +242,11 @@ class Reader {
     this.stopped = true;
   }
 
-  /** Counts a new item ID. Returns `false` (and stops reading) when it goes over the limit. */
-  private countItem(id: string, line: number): boolean {
-    if (this.itemIds.has(id)) return true;
-    if (this.itemIds.size >= LIMITS.items) {
-      this.overLimit(line, `More than ${LIMITS.items} items; the diagram is left static`);
-      return false;
-    }
-    this.itemIds.add(id);
-    return true;
+  /** Counts what a directive uses. Returns `false` (and stops reading) when it goes over a limit. */
+  private count(over: string | null, line: number): boolean {
+    if (over === null) return true;
+    this.overLimit(line, `The script has ${over}; the diagram is left static`);
+    return false;
   }
 
   private readItem(body: string, line: number): void {
@@ -277,7 +276,7 @@ class Reader {
       }
     }
     if (label.length > 0) decl.label = label.join(' ');
-    if (!this.countItem(id, line)) return;
+    if (!this.count(this.budget.take([id], []), line)) return;
     this.items.push(decl);
   }
 
@@ -294,7 +293,9 @@ class Reader {
   private readNote(body: string, line: number): void {
     const m = /^(\S+)\s*(.*)$/s.exec(body);
     if (!m) return this.error('bad-value', line, 'Write "@note <node> <text>"');
-    this.notes.push({ node: m[1] as string, value: m[2] as string, line });
+    const node = m[1] as string;
+    if (!this.count(this.budget.take([], [node]), line)) return;
+    this.notes.push({ node, value: m[2] as string, line });
   }
 
   private readLegend(body: string, line: number): void {
@@ -345,19 +346,16 @@ class Reader {
     if (!this.current) return this.error('do-before-step', line, '"@do" must come after a "@step"');
     const event = parseEvent(body, line);
     if (isError(event)) {
+      if (event.kind === 'over-limit') return this.overLimit(line, `${event.message}; the diagram is left static`);
       this.errors.push(event);
       return;
     }
     if (this.current.events.length >= LIMITS.eventsPerStep) {
       return this.overLimit(line, `More than ${LIMITS.eventsPerStep} "@do" lines in one step; the diagram is left static`);
     }
-    for (const id of eventItems(event)) if (!this.countItem(id, line)) return;
+    if (!this.count(this.budget.takeEvents([event]), line)) return;
     this.current.events.push(event);
   }
 }
 
-/** The item IDs an event names. */
-export function eventItems(e: ScriptEvent): string[] {
-  if (e.type === 'busy' || e.type === 'flag' || e.type === 'note') return [];
-  return e.type === 'copy' ? [e.item, e.as] : [e.item];
-}
+export { eventItems };

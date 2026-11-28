@@ -171,10 +171,22 @@ export interface ParseResult {
   errors: ScriptError[];
 }
 
-/** Size limits that keep a large script from freezing the page. */
+/**
+ * Size limits that keep a large script from freezing the page. They are checked before the
+ * script is played through or drawn, for sources and for steps added with `push` alike.
+ */
 export const LIMITS = {
   steps: 500,
   items: 200,
   eventsPerStep: 100,
-  sourceLength: 200_000,
+  /** The same as Mermaid's default `maxTextSize`: Mermaid itself does not draw a longer source. */
+  sourceLength: 50_000,
+  /** Nodes that get a note from `@note` or a `note` event. */
+  notedNodes: 200,
+  /** Different paths not taken in one `-> y not …`. */
+  untaken: 20,
+  /** Characters in one script line, or in one event given to `push`. */
+  lineLength: 2_000,
+  /** Characters of all the text given to `push`, added up over every call. */
+  pushedText: 50_000,
 } as const;

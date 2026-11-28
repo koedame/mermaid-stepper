@@ -1,4 +1,5 @@
 import type { Mark, ScriptError, ScriptEvent } from './types.js';
+import { LIMITS } from './types.js';
 import { toNumber } from './options.js';
 import type { ItemEventWord, NodeEventWord } from './vocabulary.js';
 import { isOneOf, ITEM_EVENT_WORDS, NODE_EVENT_WORDS } from './vocabulary.js';
@@ -114,7 +115,13 @@ function route(item: string, from: string | null, words: string[], shown: string
   if (arrow === '->') {
     if (rest.length === 0) return { type: 'move', item, from, to: target, not: [], line };
     const [word, ...others] = rest;
-    if (word === 'not' && others.length > 0) return { type: 'move', item, from, to: target, not: others, line };
+    if (word === 'not' && others.length > 0) {
+      const not = [...new Set(others)];
+      if (not.length > LIMITS.untaken) {
+        return { kind: 'over-limit', line, message: `A path choice can list at most ${LIMITS.untaken} different paths not taken` };
+      }
+      return { type: 'move', item, from, to: target, not, line };
+    }
     return badDo(shown, line, `unexpected "${rest.join(' ')}"`);
   }
   if (rest.length === 0) return { type: 'bounce', item, from, via: target, to: null, line };
