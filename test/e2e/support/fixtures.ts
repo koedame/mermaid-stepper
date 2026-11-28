@@ -1,0 +1,108 @@
+import { test as base, expect, type Page } from '@playwright/test';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+export const ORIGIN = 'http://ms.test';
+
+export interface SiteOptions {
+  /** The npm alias of the Mermaid build served at /node_modules/mermaid/. */
+  mermaid: string;
+}
+
+export interface Site {
+  /** Serves `html` at `pathname` (default /index.html) and opens it. */
+  open(html: string, options?: { pathname?: string; waitUntil?: 'load' | 'domcontentloaded' }): Promise<void>;
+  /** Requests to anything other than this test site. They are blocked, and kept here. */
+  blocked: string[];
+  /** Console messages of the warning and error levels, and uncaught errors. */
+  problems: string[];
+  /** Every console message. */
+  console: { type: string; text: string }[];
+}
+
+const TYPES: Record<string, string> = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.mmd': 'text/plain; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json',
+};
+
+const cache = new Map<string, Buffer>();
+
+function readCached(file: string): Buffer | null {
+  const hit = cache.get(file);
+  if (hit) return hit;
+  if (!existsSync(file) || statSync(file).isDirectory()) return null;
+  const body = readFileSync(file);
+  // Mermaid and the built files do not change during a run; test pages are not cached.
+  if (file.includes(`${path.sep}node_modules${path.sep}`)) cache.set(file, body);
+  return body;
+}
+
+/** Maps a path of the test site to a file in the repository. */
+function fileFor(pathname: string, mermaid: string): string | null {
+  const p = decodeURIComponent(pathname);
+  if (p.startsWith('/node_modules/mermaid/')) return path.join(ROOT, 'node_modules', mermaid, p.slice('/node_modules/mermaid/'.length));
+  for (const dir of ['/dist/', '/test-dist/', '/examples/', '/node_modules/']) {
+    if (p.startsWith(dir)) {
+      const file = path.join(ROOT, p);
+      return file.startsWith(ROOT) ? file : null;
+    }
+  }
+  return null;
+}
+
+export const test = base.extend<SiteOptions & { site: Site }>({
+  mermaid: ['mermaid-12', { option: true }],
+  site: async ({ page, mermaid }, use) => {
+    const pages = new Map<string, string>();
+    const site: Site = {
+      blocked: [],
+      problems: [],
+      console: [],
+      async open(html, options = {}) {
+        const pathname = options.pathname ?? '/index.html';
+        pages.set(pathname, html);
+        await page.goto(ORIGIN + pathname, { waitUntil: options.waitUntil ?? 'load' });
+      },
+    };
+    page.on('console', (m) => {
+      site.console.push({ type: m.type(), text: m.text() });
+      if (m.type() === 'warning' || m.type() === 'error') site.problems.push(`${m.type()}: ${m.text()}`);
+    });
+    page.on('pageerror', (e) => site.problems.push(`pageerror: ${e.message}`));
+    await page.route('**/*', async (route) => {
+      const url = new URL(route.request().url());
+      if (url.origin !== ORIGIN) {
+        site.blocked.push(url.href);
+        return route.abort();
+      }
+      const inline = pages.get(url.pathname);
+      if (inline !== undefined) return route.fulfill({ status: 200, contentType: TYPES['.html'], body: inline });
+      const file = fileFor(url.pathname, mermaid);
+      const body = file ? readCached(file) : null;
+      if (!file || !body) return route.fulfill({ status: 404, body: 'not found' });
+      return route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] ?? 'application/octet-stream', body });
+    });
+    await use(site);
+  },
+});
+
+export { expect };
+
+/** Waits until Mermaid has processed every `.mermaid` element on the page. */
+export async function waitForDiagrams(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const els = Array.from(document.querySelectorAll('.mermaid'));
+    return els.length > 0 && els.every((e) => e.getAttribute('data-processed') && (e.querySelector('svg') || e.querySelector('iframe')));
+  });
+}
+
+/** Waits for the page's own `window.done` flag (set by the page when its rendering code has finished). */
+export async function waitForDone(page: Page): Promise<void> {
+  await page.waitForFunction(() => (window as unknown as { done?: boolean }).done === true);
+}

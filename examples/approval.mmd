@@ -1,0 +1,43 @@
+stateDiagram-v2
+  direction LR
+  draft: Draft
+  mgr: Manager review
+  acc: Finance review
+  ok: Approved
+  draft --> mgr: submit
+  mgr --> draft: send back
+  mgr --> acc: manager approves
+  acc --> ok: finance approves
+
+  %% @title Expense claim approval
+  %% @claim A claim with something missing is sent back and goes no further until it is fixed and sent again
+  %% @item r #128 at=draft
+  %% @note draft sent back 0 times
+
+  %% @beat First submission
+  %% @step Submit: the claim goes in without a receipt
+  %% @do r -> mgr
+  %% @step Review: the manager checks it. The receipt is missing
+  %% @do busy mgr checking…
+  %% @do r ng
+  %% @step Send back: it cannot go on to finance and returns to the sender
+  %% @do r -> draft not acc
+  %% @do note draft sent back 1 time
+  %% @step Fix: the sender attaches the receipt
+  %% @dur 1.5
+  %% @do busy draft fixing…
+  %% @do r clear
+  %% @do r = #128 v2
+
+  %% @beat Second submission
+  %% @step Resubmit: the same review again
+  %% @do r -> mgr
+  %% @step Review: the manager checks it. Nothing is missing this time
+  %% @do busy mgr checking…
+  %% @do r ok
+  %% @step Manager approves: on to finance review
+  %% @do r -> acc not draft
+  %% @step Finance review: finance checks the amount against the receipt
+  %% @do busy acc checking…
+  %% @step Approve: the claim is approved and goes to payment
+  %% @do r -> ok

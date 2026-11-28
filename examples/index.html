@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>mermaid-stepper examples</title>
+    <style>
+      body { margin: 0 auto; max-width: 64rem; padding: 1.5rem 1rem 3rem; font-family: system-ui, sans-serif; color: #1d2733; }
+      section { margin-block: 2.5rem; }
+    </style>
+  </head>
+  <body>
+    <h1>mermaid-stepper examples</h1>
+    <p>Each diagram below is plain Mermaid with <code>%% @</code> comment lines. Run <code>npm install</code> and <code>npm run build</code>, then serve the repository root and open this page.</p>
+    <section>
+      <pre class="mermaid" id="queue">
+flowchart LR
+  src[Intake] --&gt; q[Queue] --&gt; w[Worker] --&gt; done[Done]
+  q -. full .-&gt; lost[Turned away]
+
+  %% @title A queue in front of a worker
+  %% @claim When requests arrive faster than they are handled, the queue fills up and new ones are turned away
+  %% @cap q 3
+  %% @legend bounce Turning back at the queue means it was full
+
+  %% @step Arrive: request A joins the queue
+  %% @do A src -&gt; q
+  %% @step Start: the worker is free and starts on A at once. The work takes a while
+  %% @do A -&gt; w
+  %% @do busy w 5 working…
+  %% @step Arrive: B comes in while A is being handled and waits
+  %% @do B src -&gt; q
+  %% @step Arrive: C comes in too
+  %% @do C src -&gt; q
+  %% @step Arrive: D fills the queue
+  %% @do D src -&gt; q
+  %% @step Overflow: there is no room, so E is turned away
+  %% @do E src ~&gt; q -&gt; lost
+  %% @do flag q ng
+  %% @do E ng
+  %% @step Hand over: A is done and the worker takes B. The queue moves up and a slot opens
+  %% @do A -&gt; done
+  %% @do A ok
+  %% @do B -&gt; w
+  %% @do busy w 2 working…
+  %% @step Arrive: F takes the open slot
+  %% @do F src -&gt; q
+      </pre>
+    </section>
+    <section>
+      <pre class="mermaid" id="approval">
+stateDiagram-v2
+  direction LR
+  draft: Draft
+  mgr: Manager review
+  acc: Finance review
+  ok: Approved
+  draft --&gt; mgr: submit
+  mgr --&gt; draft: send back
+  mgr --&gt; acc: manager approves
+  acc --&gt; ok: finance approves
+
+  %% @title Expense claim approval
+  %% @claim A claim with something missing is sent back and goes no further until it is fixed and sent again
+  %% @item r #128 at=draft
+  %% @note draft sent back 0 times
+
+  %% @beat First submission
+  %% @step Submit: the claim goes in without a receipt
+  %% @do r -&gt; mgr
+  %% @step Review: the manager checks it. The receipt is missing
+  %% @do busy mgr checking…
+  %% @do r ng
+  %% @step Send back: it cannot go on to finance and returns to the sender
+  %% @do r -&gt; draft not acc
+  %% @do note draft sent back 1 time
+  %% @step Fix: the sender attaches the receipt
+  %% @dur 1.5
+  %% @do busy draft fixing…
+  %% @do r clear
+  %% @do r = #128 v2
+
+  %% @beat Second submission
+  %% @step Resubmit: the same review again
+  %% @do r -&gt; mgr
+  %% @step Review: the manager checks it. Nothing is missing this time
+  %% @do busy mgr checking…
+  %% @do r ok
+  %% @step Manager approves: on to finance review
+  %% @do r -&gt; acc not draft
+  %% @step Finance review: finance checks the amount against the receipt
+  %% @do busy acc checking…
+  %% @step Approve: the claim is approved and goes to payment
+  %% @do r -&gt; ok
+      </pre>
+    </section>
+    <section>
+      <pre class="mermaid" id="cpu">
+flowchart LR
+  mem[(Memory)] -.-&gt; fetch[Fetch]
+  fetch --&gt; decode[Decode] --&gt; exec[Execute] --&gt; next[Advance] --&gt; fetch
+  exec -.-&gt; regA[Register A]
+  exec -.-&gt; out[Output]
+  next -.-&gt; pc["PC (next address)"]
+
+  %% @title How a CPU runs instructions
+  %% @claim Every instruction goes round the same four-stage loop
+  %% @note pc 2
+  %% @note regA 32
+  %% @note out 32
+  %% @note mem 2: ADD / 3: OUT / 4: JMP 2
+  %% @item i1 ADD tone=1
+  %% @item i2 OUT tone=2
+  %% @item i3 JMP 2 tone=4
+
+  %% @beat Loop 1: ADD
+  %% @step Fetch: take the instruction at address 2, where the PC points
+  %% @do i1 mem -&gt; fetch
+  %% @step Decode: it means "add 3 to A"
+  %% @do i1 -&gt; decode
+  %% @step Execute: work out 32 + 3 and write it to A
+  %% @do i1 -&gt; exec
+  %% @do note regA 35
+  %% @step Advance: move the PC on by one
+  %% @do i1 -&gt; next
+  %% @do note pc 3
+
+  %% @beat Loop 2: OUT
+  %% @step Fetch: take the instruction at address 3
+  %% @do i1 end
+  %% @do i2 mem -&gt; fetch
+  %% @step Decode: it means "write A to the output"
+  %% @do i2 -&gt; decode
+  %% @step Execute: write the value of A, 35, to the output
+  %% @do i2 -&gt; exec
+  %% @do note out 35
+  %% @step Advance: move the PC on by one
+  %% @do i2 -&gt; next
+  %% @do note pc 4
+
+  %% @beat Loop 3: JMP
+  %% @step Fetch: take the instruction at address 4
+  %% @do i2 end
+  %% @do i3 mem -&gt; fetch
+  %% @step Decode: it means "jump to address 2"
+  %% @do i3 -&gt; decode
+  %% @step Execute: set the PC to 2
+  %% @do i3 -&gt; exec
+  %% @do note pc 2
+  %% @step Advance: the PC stays, so address 2 comes next and the same loop goes round again
+  %% @do i3 -&gt; next
+      </pre>
+    </section>
+    <section>
+      <pre class="mermaid" id="cache">
+flowchart LR
+  ui[User screen] &lt;--&gt; app[App]
+  app &lt;--&gt; cache[(Cache)]
+  app &lt;--&gt; db[(Database)]
+
+  %% @title How a cache works
+  %% @claim The second request for the same thing is answered without going to the database
+  %% @option item 68
+  %% @cap cache 2
+  %% @note db searched 0 times
+  %% @item q1 item 7?
+  %% @item q2 item 7?
+  %% @item c1 7: $9.80 tone=3
+  %% @legend bounce Going and turning back means it looked in the cache
+
+  %% @beat First request
+  %% @step Request: ask for the price of item 7
+  %% @do q1 ui -&gt; app
+  %% @step Look: look in the cache first. It is not there
+  %% @do q1 ~&gt; cache
+  %% @do flag cache ng
+  %% @step Long way: so get it from the database
+  %% @do q1 -&gt; db not ui
+  %% @step Search: a database search takes time
+  %% @dur 2
+  %% @do busy db searching…
+  %% @do note db searched 1 time
+  %% @do q1 = $9.80
+  %% @do q1 tone 3
+  %% @step Fetch: bring the answer back to the app
+  %% @do q1 -&gt; app
+  %% @step Store: keep a copy in the cache for next time
+  %% @do q1 copy c1 -&gt; cache
+  %% @step Reply: show it on the screen. It took 120 ms
+  %% @do q1 -&gt; ui
+
+  %% @beat Second request
+  %% @step Request: ask for item 7 again
+  %% @do q1 end
+  %% @do q2 ui -&gt; app
+  %% @step Look: look in the cache. This time it is there
+  %% @do q2 ~&gt; cache
+  %% @do flag cache ok
+  %% @do q2 = $9.80
+  %% @do q2 tone 3
+  %% @step Short cut: answer without going to the database. It took 3 ms
+  %% @do q2 -&gt; ui not db
+      </pre>
+    </section>
+
+    <script src="../node_modules/mermaid/dist/mermaid.min.js"></script>
+    <!-- The one added line. On your own page, use the CDN URL from the README. -->
+    <script src="../dist/mermaid-stepper.min.js"></script>
+  </body>
+</html>

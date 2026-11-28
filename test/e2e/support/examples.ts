@@ -1,0 +1,36 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { ROOT } from './fixtures';
+
+export const EXAMPLE_NAMES = ['queue', 'approval', 'cpu', 'cache'] as const;
+export type ExampleName = (typeof EXAMPLE_NAMES)[number];
+
+export function example(name: ExampleName): string {
+  return readFileSync(path.join(ROOT, 'examples', `${name}.mmd`), 'utf8').trimEnd();
+}
+
+/** The two examples most browser tests use: a flowchart and a state diagram. */
+export const QUEUE = example('queue');
+export const APPROVAL = example('approval');
+export const PAIR: [string, string][] = [
+  ['queue (flowchart)', QUEUE],
+  ['approval (stateDiagram-v2)', APPROVAL],
+];
+
+/** Removes every script line, leaving plain Mermaid. */
+export function withoutScript(source: string): string {
+  return source.split('\n').filter((l) => !/^\s*%%\s*@/.test(l)).join('\n');
+}
+
+/** Adds lines at the end of a source. */
+export function withLines(source: string, ...lines: string[]): string {
+  return [source, ...lines].join('\n');
+}
+
+/** The node IDs written in each example's source. */
+export const EXAMPLE_NODES: Record<ExampleName, string[]> = {
+  queue: ['src', 'q', 'w', 'done', 'lost'],
+  approval: ['draft', 'mgr', 'acc', 'ok'],
+  cpu: ['mem', 'fetch', 'decode', 'exec', 'next', 'regA', 'out', 'pc'],
+  cache: ['ui', 'app', 'cache', 'db'],
+};

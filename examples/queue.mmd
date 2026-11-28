@@ -1,0 +1,31 @@
+flowchart LR
+  src[Intake] --> q[Queue] --> w[Worker] --> done[Done]
+  q -. full .-> lost[Turned away]
+
+  %% @title A queue in front of a worker
+  %% @claim When requests arrive faster than they are handled, the queue fills up and new ones are turned away
+  %% @cap q 3
+  %% @legend bounce Turning back at the queue means it was full
+
+  %% @step Arrive: request A joins the queue
+  %% @do A src -> q
+  %% @step Start: the worker is free and starts on A at once. The work takes a while
+  %% @do A -> w
+  %% @do busy w 5 working…
+  %% @step Arrive: B comes in while A is being handled and waits
+  %% @do B src -> q
+  %% @step Arrive: C comes in too
+  %% @do C src -> q
+  %% @step Arrive: D fills the queue
+  %% @do D src -> q
+  %% @step Overflow: there is no room, so E is turned away
+  %% @do E src ~> q -> lost
+  %% @do flag q ng
+  %% @do E ng
+  %% @step Hand over: A is done and the worker takes B. The queue moves up and a slot opens
+  %% @do A -> done
+  %% @do A ok
+  %% @do B -> w
+  %% @do busy w 2 working…
+  %% @step Arrive: F takes the open slot
+  %% @do F src -> q

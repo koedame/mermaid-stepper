@@ -1,0 +1,47 @@
+flowchart LR
+  ui[User screen] <--> app[App]
+  app <--> cache[(Cache)]
+  app <--> db[(Database)]
+
+  %% @title How a cache works
+  %% @claim The second request for the same thing is answered without going to the database
+  %% @option item 68
+  %% @cap cache 2
+  %% @note db searched 0 times
+  %% @item q1 item 7?
+  %% @item q2 item 7?
+  %% @item c1 7: $9.80 tone=3
+  %% @legend bounce Going and turning back means it looked in the cache
+
+  %% @beat First request
+  %% @step Request: ask for the price of item 7
+  %% @do q1 ui -> app
+  %% @step Look: look in the cache first. It is not there
+  %% @do q1 ~> cache
+  %% @do flag cache ng
+  %% @step Long way: so get it from the database
+  %% @do q1 -> db not ui
+  %% @step Search: a database search takes time
+  %% @dur 2
+  %% @do busy db searching…
+  %% @do note db searched 1 time
+  %% @do q1 = $9.80
+  %% @do q1 tone 3
+  %% @step Fetch: bring the answer back to the app
+  %% @do q1 -> app
+  %% @step Store: keep a copy in the cache for next time
+  %% @do q1 copy c1 -> cache
+  %% @step Reply: show it on the screen. It took 120 ms
+  %% @do q1 -> ui
+
+  %% @beat Second request
+  %% @step Request: ask for item 7 again
+  %% @do q1 end
+  %% @do q2 ui -> app
+  %% @step Look: look in the cache. This time it is there
+  %% @do q2 ~> cache
+  %% @do flag cache ok
+  %% @do q2 = $9.80
+  %% @do q2 tone 3
+  %% @step Short cut: answer without going to the database. It took 3 ms
+  %% @do q2 -> ui not db

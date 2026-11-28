@@ -1,0 +1,121 @@
+/*
+ * Helpers loaded into test pages as `window.__T`. They read what is on the page; they are not
+ * part of the library.
+ */
+import { parse } from '../../../src/script/parse.js';
+import { buildTimeline } from '../../../src/script/timeline.js';
+import { distanceToBox, readDiagram, type Point } from '../../../src/diagram/read.js';
+
+export { parse, readDiagram };
+
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+
+function svgIn(target: Element | string): SVGSVGElement {
+  const el = typeof target === 'string' ? document.querySelector(target) : target;
+  const svg = el instanceof SVGSVGElement ? el : el?.querySelector('svg');
+  if (!svg) throw new Error(`no svg in ${String(target)}`);
+  return svg as SVGSVGElement;
+}
+
+/** Node boxes (in the coordinates of the outer svg) by node ID. */
+export function nodes(target: Element | string): Record<string, Box> {
+  const map = readDiagram(svgIn(target));
+  const out: Record<string, Box> = {};
+  if (!map) return out;
+  for (const [id, n] of map.nodes) out[id] = { x0: n.x0, y0: n.y0, x1: n.x1, y1: n.y1 };
+  return out;
+}
+
+/** Edges as "from>to" with their points. */
+export function edges(target: Element | string): { from: string; to: string; points: Point[] }[] {
+  const map = readDiagram(svgIn(target));
+  return map ? map.edges.map((e) => ({ from: e.from, to: e.to, points: e.points })) : [];
+}
+
+export interface ItemSeen { x: number; y: number; visible: boolean; opacity: number; label: string }
+
+/** The items the overlay shows, by item ID. */
+export function items(target: Element | string): Record<string, ItemSeen> {
+  const svg = svgIn(target);
+  const out: Record<string, ItemSeen> = {};
+  for (const g of Array.from(svg.querySelectorAll<SVGGElement>('[data-ms-item]'))) {
+    const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(g.getAttribute('transform') ?? '');
+    out[g.getAttribute('data-ms-item') as string] = {
+      x: m ? Number(m[1]) : NaN,
+      y: m ? Number(m[2]) : NaN,
+      visible: g.getAttribute('visibility') !== 'hidden' && Number(g.getAttribute('opacity') ?? '1') > 0,
+      opacity: Number(g.getAttribute('opacity') ?? '1'),
+      label: g.querySelector('text')?.textContent ?? '',
+    };
+  }
+  return out;
+}
+
+/** The node nearest to each visible item: where the item sits. */
+export function itemNodes(target: Element | string): Record<string, string> {
+  const boxes = nodes(target);
+  const out: Record<string, string> = {};
+  for (const [id, it] of Object.entries(items(target))) {
+    if (!it.visible) continue;
+    let best = '';
+    let bestDistance = Infinity;
+    for (const [node, box] of Object.entries(boxes)) {
+      const d = distanceToBox(box, [it.x, it.y]);
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = node;
+      }
+    }
+    out[id] = best;
+  }
+  return out;
+}
+
+/** Where the script says each item is once `step` has finished. */
+export function expectedNodes(source: string, step: number): Record<string, string> {
+  const { script } = parse(source);
+  if (!script) return {};
+  const world = buildTimeline(script).worlds[step];
+  const out: Record<string, string> = {};
+  if (world) for (const [id, s] of world.items) out[id] = s.node;
+  return out;
+}
+
+export function distanceToPolyline(p: Point, points: Point[]): number {
+  let best = Infinity;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1] as Point;
+    const b = points[i] as Point;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    const u = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+    best = Math.min(best, Math.hypot(p[0] - (a[0] + u * dx), p[1] - (a[1] + u * dy)));
+  }
+  return best;
+}
+
+/** Errors shown on the page for a diagram, from its own list or the list after it. */
+export function shownErrors(id: string): { kind: string; line: number | null; text: string }[] {
+  const host = document.getElementById(id);
+  if (!host) return [];
+  const inside = host.querySelector('[data-ms-part="errors"]');
+  const after = host.nextElementSibling?.matches('[data-ms-part="errors"]') ? host.nextElementSibling : null;
+  const box = inside ?? after;
+  if (!box || (box as HTMLElement).hidden) return [];
+  return Array.from(box.querySelectorAll('li')).map((li) => ({
+    kind: li.getAttribute('data-ms-kind') ?? '',
+    line: li.hasAttribute('data-ms-line') ? Number(li.getAttribute('data-ms-line')) : null,
+    text: li.textContent ?? '',
+  }));
+}
+
+/** Node IDs (sorted) and edges as "from>to" (sorted) read from a diagram. `unordered` writes edges as "a|b". */
+export function ids(target: Element | string, unordered = false): { nodes: string[]; edges: string[] } {
+  const map = readDiagram(svgIn(target));
+  if (!map) return { nodes: [], edges: [] };
+  return {
+    nodes: [...map.nodes.keys()].sort(),
+    edges: map.edges.map((e) => (unordered ? [e.from, e.to].sort().join('|') : `${e.from}>${e.to}`)).sort(),
+  };
+}

@@ -1,0 +1,53 @@
+flowchart LR
+  mem[(Memory)] -.-> fetch[Fetch]
+  fetch --> decode[Decode] --> exec[Execute] --> next[Advance] --> fetch
+  exec -.-> regA[Register A]
+  exec -.-> out[Output]
+  next -.-> pc["PC (next address)"]
+
+  %% @title How a CPU runs instructions
+  %% @claim Every instruction goes round the same four-stage loop
+  %% @note pc 2
+  %% @note regA 32
+  %% @note out 32
+  %% @note mem 2: ADD / 3: OUT / 4: JMP 2
+  %% @item i1 ADD tone=1
+  %% @item i2 OUT tone=2
+  %% @item i3 JMP 2 tone=4
+
+  %% @beat Loop 1: ADD
+  %% @step Fetch: take the instruction at address 2, where the PC points
+  %% @do i1 mem -> fetch
+  %% @step Decode: it means "add 3 to A"
+  %% @do i1 -> decode
+  %% @step Execute: work out 32 + 3 and write it to A
+  %% @do i1 -> exec
+  %% @do note regA 35
+  %% @step Advance: move the PC on by one
+  %% @do i1 -> next
+  %% @do note pc 3
+
+  %% @beat Loop 2: OUT
+  %% @step Fetch: take the instruction at address 3
+  %% @do i1 end
+  %% @do i2 mem -> fetch
+  %% @step Decode: it means "write A to the output"
+  %% @do i2 -> decode
+  %% @step Execute: write the value of A, 35, to the output
+  %% @do i2 -> exec
+  %% @do note out 35
+  %% @step Advance: move the PC on by one
+  %% @do i2 -> next
+  %% @do note pc 4
+
+  %% @beat Loop 3: JMP
+  %% @step Fetch: take the instruction at address 4
+  %% @do i2 end
+  %% @do i3 mem -> fetch
+  %% @step Decode: it means "jump to address 2"
+  %% @do i3 -> decode
+  %% @step Execute: set the PC to 2
+  %% @do i3 -> exec
+  %% @do note pc 2
+  %% @step Advance: the PC stays, so address 2 comes next and the same loop goes round again
+  %% @do i3 -> next
