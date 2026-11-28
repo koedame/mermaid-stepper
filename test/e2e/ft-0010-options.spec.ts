@@ -95,3 +95,37 @@ test('FT-0010: when stepMs is 1000, a step takes 1000 ms, a step with @dur 2 tak
   await page.clock.runFor(300);
   expect(await t()).toBe(1);
 });
+
+/** A source that asks to play by itself, fast and for ever, without controls. */
+const PLAYS_ITSELF = 'flowchart LR\n  a --> b\n  %% @option mode play\n  %% @option loop on\n  %% @option controls off\n  %% @option holdMs 0\n  %% @option stepMs 200\n  %% @option speed 2\n  %% @step s1\n  %% @dur 0.0001\n  %% @do X a -> b\n  %% @step s2\n  %% @dur 0.0001\n  %% @do X -> a';
+
+test('FT-0010: when the page enforces mode step, a source that asks to play by itself, fast, for ever and without controls does not play', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [PLAYS_ITSELF], script: "mermaidStepper.install(mermaid, { enforce: { mode: 'step' } });" }));
+  await waitForDiagrams(page);
+  await expect.poll(() => page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.clock.runFor(2000);
+  expect(await state(page)).toMatchObject({ step: 0, playing: false });
+  expect(await page.evaluate(() => window.events.filter((e) => e.type === 'step').length)).toBe(0);
+});
+
+test('FT-0010: when the page enforces a value, it wins over the @option of the diagram and over the defaults; the other options still come from the diagram', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [PLAYS_ITSELF], script: "mermaidStepper.install(mermaid, { speed: 2, loop: 'off', enforce: { mode: 'step', controls: 'on', speed: 1 } });" }));
+  await waitForDiagrams(page);
+  await expect(page.locator('#d1 [data-ms-part="next"]')).toHaveCount(1);
+  await expect(page.locator('#d1 [data-ms-part="speed"]')).toHaveValue('1');
+  // loop on is written in the diagram, and only the default says off.
+  await expect(page.locator('#d1 [data-ms-part="loop"]')).toBeChecked();
+  expect((await state(page)).playing).toBe(false);
+});
+
+test('FT-0010: when the page enforces an unknown option, a value out of range, or something that is not an object, it is ignored and one warning says what was ignored', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [QUEUE], script: "mermaidStepper.install(mermaid, { enforce: { speed: 3, nonsense: true, mode: 'step' } }); mermaidStepper.install(mermaid, { enforce: 'step' });" }));
+  await waitForDiagrams(page);
+  await expect(page.locator('#d1 [data-ms-part="speed"]')).toHaveValue('1');
+  expect(site.problems).toEqual([
+    'warning: mermaid-stepper: ignored enforce options: speed (takes 0.5, 1 or 2), nonsense (not an option).',
+    "warning: mermaid-stepper: \"enforce\" takes an object of option values, such as { mode: 'step' }; it was ignored.",
+  ]);
+});

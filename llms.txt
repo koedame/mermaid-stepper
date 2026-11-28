@@ -10,6 +10,8 @@ mermaid-stepper is a JavaScript library that turns an ordinary Mermaid `flowchar
 - [Script syntax](docs/syntax.md): every directive, event, option, value range, reserved word and mistake, on one page
 - [Skill for AI agents](skills/mermaid-stepper/SKILL.md): how to design a diagram, write its script, put it on a page and check it
 
+A page that shows diagrams written by others can call `install(mermaid, { enforce: { mode: 'step' } })`, so that no diagram plays by itself; a diagram that plays by itself can always be paused, and each of its steps lasts at least 0.2 seconds.
+
 ## Examples
 
 - [Queue](examples/queue.mmd): a queue in front of a worker fills up and turns requests away (flowchart)

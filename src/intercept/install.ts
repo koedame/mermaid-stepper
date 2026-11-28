@@ -1,8 +1,8 @@
 import type { Direction, Options, ParseResult, ScriptError } from '../script/types.js';
 import { FATAL_KINDS } from '../script/types.js';
 import { hasScript, parse } from '../script/parse.js';
-import { isOptionName, optionRange, readOption, resolveOptions } from '../script/options.js';
-import { attachInserted, attachRendered, currentDefaults, internalError, isDrawing, rememberSandboxed, rememberSource, renderFinished, sandboxedInserted, setDefaults, setRendering, showStaticErrors, watchPage } from '../registry.js';
+import { isOptionName, optionRange, readOption } from '../script/options.js';
+import { attachInserted, attachRendered, internalError, isDrawing, pageOptions, rememberSandboxed, rememberSource, renderFinished, sandboxedInserted, setDefaults, setRendering, showStaticErrors, watchPage } from '../registry.js';
 import { SANDBOXED } from '../report.js';
 import { elementSource, withWideSpacing } from './source.js';
 
@@ -32,23 +32,44 @@ function isMermaid(value: unknown): value is MermaidLike {
     && typeof (value as MermaidLike).run === 'function' && typeof (value as MermaidLike).render === 'function';
 }
 
-/** Reads the defaults given to `install`; values that `@option` would not accept are left out. */
-function readDefaults(options: unknown): Partial<Options> {
+/** What `install` takes: defaults for the `@option` names, and under `enforce` values no `@option` can change. */
+export type InstallOptions = Partial<Record<keyof Options, unknown>> & { enforce?: Partial<Record<keyof Options, unknown>> };
+
+/**
+ * Reads option values given to `install`; values that `@option` would not accept are left out,
+ * and named in one warning. `enforce` is read by the caller.
+ */
+function readOptions(options: object, what: string): Partial<Options> {
   const out: Record<string, unknown> = {};
   const ignored: string[] = [];
-  if (options && typeof options === 'object') {
-    for (const [name, value] of Object.entries(options)) {
-      if (!isOptionName(name)) {
-        ignored.push(`${name} (not an option)`);
-        continue;
-      }
-      const read = readOption(name, String(value));
-      if (read === undefined) ignored.push(`${name} (takes ${optionRange(name)})`);
-      else out[name] = read;
+  for (const [name, value] of Object.entries(options)) {
+    if (what === 'install options' && name === 'enforce') continue;
+    if (!isOptionName(name)) {
+      ignored.push(`${name} (not an option)`);
+      continue;
     }
+    const read = typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? readOption(name, String(value)) : undefined;
+    if (read === undefined) ignored.push(`${name} (takes ${optionRange(name)})`);
+    else out[name] = read;
   }
-  if (ignored.length > 0) console.warn(`mermaid-stepper: ignored install options: ${ignored.join(', ')}.`);
+  if (ignored.length > 0) console.warn(`mermaid-stepper: ignored ${what}: ${ignored.join(', ')}.`);
   return out as Partial<Options>;
+}
+
+/** Reads the defaults and the enforced values given to `install`. */
+function readInstallOptions(options: unknown): { defaults: Partial<Options>; enforce: Partial<Options> } {
+  if (!options || typeof options !== 'object') {
+    console.warn('mermaid-stepper: install() takes an object of options as its second argument; it was ignored.');
+    return { defaults: {}, enforce: {} };
+  }
+  const enforce = (options as { enforce?: unknown }).enforce;
+  if (enforce !== undefined && (!enforce || typeof enforce !== 'object')) {
+    console.warn('mermaid-stepper: "enforce" takes an object of option values, such as { mode: \'step\' }; it was ignored.');
+  }
+  return {
+    defaults: readOptions(options, 'install options'),
+    enforce: enforce && typeof enforce === 'object' ? readOptions(enforce, 'enforce options') : {},
+  };
 }
 
 /** A diagram Mermaid is about to draw from an element. */
@@ -76,7 +97,7 @@ const spaced = new WeakMap<Element, { text: string; source: string }>();
 /** Whether to give Mermaid a copy of the source with the spacing directive. */
 function wantsWideSpacing(parsed: ParseResult): boolean {
   const fatal = parsed.errors.some((e) => FATAL_KINDS.has(e.kind));
-  return !!parsed.script && !fatal && resolveOptions(parsed.script.options, currentDefaults()).spacing === 'wide';
+  return !!parsed.script && !fatal && pageOptions(parsed.script.options).spacing === 'wide';
 }
 
 /**
@@ -268,12 +289,15 @@ function warnBreaking(id: string, parsed: ParseResult | null): void {
  * drawn from now on with a script get a player. Calling it again changes only the defaults.
  * Returns the object it was given.
  */
-export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, unknown>>): T {
+export function install<T>(mermaid: T, options?: InstallOptions): T {
   if (!isMermaid(mermaid)) {
     console.warn('mermaid-stepper: install() needs the Mermaid object (with run and render); nothing was attached.');
     return mermaid;
   }
-  if (options !== undefined) setDefaults(readDefaults(options));
+  if (options !== undefined) {
+    const read = readInstallOptions(options);
+    setDefaults(read.defaults, read.enforce);
+  }
   const m = mermaid as MermaidLike & { [INSTALLED]?: boolean };
   if (m[INSTALLED]) return mermaid;
 

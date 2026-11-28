@@ -13,6 +13,8 @@ declare const __MERMAID_RANGE__: string;
 export let players: readonly Player[] = Object.freeze([]);
 
 let defaults: Partial<Options> = {};
+/** Values given to `install` as `enforce`: no `@option` can change them. */
+let enforced: Partial<Options> = {};
 const sourcesByElement = new WeakMap<Element, string>();
 /** The source each SVG with a player was attached with. It stays after the page takes the SVG out. */
 const sourcesBySvg = new WeakMap<Element, string>();
@@ -35,12 +37,14 @@ const rendering = new Map<string, number>();
 const released = new WeakSet<Element>();
 let warnedUnreadable = false;
 
-export function setDefaults(options: Partial<Options>): void {
+export function setDefaults(options: Partial<Options>, enforce: Partial<Options> = {}): void {
   defaults = { ...defaults, ...options };
+  enforced = { ...enforced, ...enforce };
 }
 
-export function currentDefaults(): Partial<Options> {
-  return defaults;
+/** The options a diagram with these `@option` values opens with on this page. */
+export function pageOptions(written: Partial<Options>): Options {
+  return resolveOptions(written, defaults, enforced);
 }
 
 /** Keeps the source of an element that Mermaid is about to replace with its drawing. */
@@ -213,7 +217,7 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
       showStaticErrors(host, [...result.errors, { kind: 'unreadable-diagram', line: null, message: 'This diagram was drawn while hidden, and this browser cannot tell when it is shown' }], svg);
       return null;
     }
-    const options = resolveOptions(result.script.options, defaults);
+    const options = pageOptions(result.script.options);
     player = new Player(host, svg, result.script, result.errors, map, options, remove);
   } catch (error) {
     const entry = internalError(error, { phase: 'attach', element: host });

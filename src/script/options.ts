@@ -21,12 +21,12 @@ export function defaultProgress(mode: Options['mode']): number {
 }
 
 /**
- * The settings a diagram opens with: what its script wrote, then the defaults given to
- * `install`, then the built-in defaults.
+ * The settings a diagram opens with: the values the page enforces, then what its script wrote,
+ * then the defaults given to `install`, then the built-in defaults.
  */
-export function resolveOptions(written: Partial<Options>, defaults: Partial<Options> = {}): Options {
-  const merged = { ...DEFAULT_OPTIONS, ...defaults, ...written };
-  return { ...merged, t: written.t ?? defaults.t ?? defaultProgress(merged.mode) };
+export function resolveOptions(written: Partial<Options>, defaults: Partial<Options> = {}, enforced: Partial<Options> = {}): Options {
+  const merged = { ...DEFAULT_OPTIONS, ...defaults, ...written, ...enforced };
+  return { ...merged, t: enforced.t ?? written.t ?? defaults.t ?? defaultProgress(merged.mode) };
 }
 
 const NUMBER = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;

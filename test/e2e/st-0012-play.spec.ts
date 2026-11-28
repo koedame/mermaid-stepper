@@ -91,3 +91,98 @@ test('ST-0012: when a diagram that opens playing is drawn in a hidden section, i
   await expect.poll(() => page.evaluate(() => window.mermaidStepper.players[0]!.state.playing)).toBe(true);
   expect(await page.evaluate(() => window.mermaidStepper.players[0]!.state.step)).toBeLessThanOrEqual(1);
 });
+
+/** A source that asks to play as fast as it can, for ever, with long captions to read out. */
+const caption = 'x'.repeat(1_900);
+const HOSTILE = `flowchart LR\n  a --> b\n  %% @option mode play\n  %% @option loop on\n  %% @option holdMs 0\n  %% @option stepMs 200\n  %% @option speed 2\n  %% @step s1: ${caption}\n  %% @dur 0.0001\n  %% @do X a -> b\n  %% @do flag a ok\n  %% @step s2: ${caption}\n  %% @dur 0.0001\n  %% @do X tone 5\n  %% @do flag b ng`;
+
+/** Records when each step shows, on the page's clock. */
+const RECORD = `
+  window.shownAt = [];
+  document.getElementById('wrap').addEventListener('mermaid-stepper:step', () => window.shownAt.push(performance.now()));`;
+
+/** Records every text written to the live region of the diagram, once it is there. */
+const watchLive = (page: import('@playwright/test').Page) => page.evaluate(() => {
+  window.liveWrites = [] as string[];
+  const live = document.querySelector('#d1 .ms-live');
+  if (live) new MutationObserver(() => (window.liveWrites as string[]).push(live.textContent ?? '')).observe(live, { childList: true, characterData: true, subtree: true });
+});
+
+for (const controls of ['on', 'off'] as const) {
+  test(`ST-0012: when a script asks for steps of a fraction of a millisecond with no pause, at speed 2, looping (controls ${controls}), each step played by itself lasts at least 0.2 s, nothing is read out while it plays, and a button pauses it`, async ({ page, site }) => {
+    await page.clock.install();
+    const source = controls === 'off' ? HOSTILE.replace('%% @option mode play', '%% @option mode play\n  %% @option controls off') : HOSTILE;
+    await site.open(scriptPage({ diagrams: [source], script: RECORD }));
+    await waitForDiagrams(page);
+    await page.clock.pauseAt(Date.now() + 1000);
+    await watchLive(page);
+    await page.evaluate(() => { (window.shownAt as number[]).length = 0; });
+    await page.clock.runFor(4000);
+    const r = await page.evaluate(() => ({ shown: window.shownAt as number[], writes: (window.liveWrites as string[]).length, playing: window.mermaidStepper.players[0]!.state.playing }));
+    expect(r.playing).toBe(true);
+    expect(r.shown.length, 'steps shown in 4 s').toBeGreaterThan(10);
+    expect(r.shown.length, 'steps shown in 4 s').toBeLessThanOrEqual(21);
+    for (let k = 1; k < r.shown.length; k++) expect(r.shown[k]! - r.shown[k - 1]!, `from step ${k} to ${k + 1}`).toBeGreaterThanOrEqual(199.9);
+    expect(r.writes, 'texts read out while playing').toBe(0);
+    // One button, reached with Tab, pauses it.
+    const buttons = page.locator('#d1 button');
+    if (controls === 'off') await expect(buttons).toHaveCount(1);
+    const play = page.locator('#d1 [data-ms-part="play"]');
+    await expect(play).toHaveText('Pause');
+    await page.keyboard.press('Tab');
+    if (controls === 'off') await expect(play).toBeFocused();
+    else await play.focus();
+    await page.keyboard.press('Enter');
+    expect(await page.evaluate(() => window.mermaidStepper.players[0]!.state.playing)).toBe(false);
+    await expect(play).toHaveText('Play');
+    await page.clock.runFor(2000);
+    expect(await page.evaluate(() => window.mermaidStepper.players[0]!.state.playing)).toBe(false);
+  });
+}
+
+test('ST-0012: when a diagram plays by itself, the live region says nothing until it stops and then names the step it stopped at; stepping by hand reads out each step', async ({ page, site }) => {
+  const [, source] = FAST[0] as [string, string];
+  await page.clock.install();
+  await site.open(scriptPage({ diagrams: [source] }));
+  await waitForDiagrams(page);
+  await page.clock.pauseAt(Date.now() + 1000);
+  await watchLive(page);
+  await page.evaluate(() => window.mermaidStepper.players[0]!.play());
+  await page.clock.runFor(1500);
+  expect(await page.evaluate(() => (window.liveWrites as string[]).length), 'while playing').toBe(0);
+  const stopped = await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    p.pause();
+    return p.state.step;
+  });
+  expect(stopped).toBeGreaterThan(1);
+  const { script } = await page.evaluate((s) => window.mermaidStepper.parse(s), source);
+  const said = (k: number) => { const st = script!.steps[k - 1]!; return st.caption ? `${st.name}: ${st.caption}` : st.name; };
+  expect(await page.evaluate(() => window.liveWrites)).toEqual([said(stopped)]);
+  for (let k = 0; k < 2; k++) await page.evaluate(() => window.mermaidStepper.players[0]!.next());
+  expect(await page.evaluate(() => window.liveWrites)).toEqual([said(stopped), said(stopped + 1), said(stopped + 2)]);
+});
+
+test('ST-0012: when a diagram without controls does not play by itself, it has no button; once the page calls play(), a button to pause it is there', async ({ page, site }) => {
+  const [, source] = FAST[0] as [string, string];
+  await site.open(scriptPage({ diagrams: [source.replace('\n', '\n  %% @option controls off\n')] }));
+  await waitForDiagrams(page);
+  await expect(page.locator('#d1 button')).toHaveCount(0);
+  await page.evaluate(() => window.mermaidStepper.players[0]!.play());
+  await expect(page.locator('#d1 button')).toHaveCount(1);
+  await expect(page.locator('#d1 [data-ms-part="play"]')).toHaveText('Pause');
+  await page.locator('#d1 [data-ms-part="play"]').click();
+  expect(await page.evaluate(() => window.mermaidStepper.players[0]!.state.playing)).toBe(false);
+});
+
+test('ST-0012: when a diagram that opens playing is drawn in a hidden section and paused before it is shown, it does not start once shown', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @option stepMs 200\n  %% @option holdMs 50\n  %% @option mode play\n  %% @item X at=a\n  %% @step one\n  %% @do X -> b\n  %% @step two\n  %% @do X -> a';
+  await site.open(scriptPage({ diagrams: [source], before: '<style>#wrap:not(.open) { display: none; }</style>', init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await page.waitForFunction(() => window.done === true);
+  await page.evaluate(() => window.mermaidStepper.players[0]!.pause());
+  await page.clock.install();
+  await page.evaluate(() => document.getElementById('wrap')!.classList.add('open'));
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll('#d1 [data-ms-item]:not([display="none"])').length)).toBeGreaterThan(0);
+  await page.clock.runFor(2000);
+  expect(await page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }))).toMatchObject({ step: 0, playing: false });
+});

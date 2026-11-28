@@ -48,6 +48,11 @@ const SVG_ATTRS = ['viewBox', 'width', 'height', 'style', 'role', 'aria-label'] 
 const PAD = 12;
 /** How many mistakes `push` adds to the list; after them, one entry says that later ones are not listed. */
 export const PUSH_MISTAKES = 100;
+/**
+ * The shortest a step lasts while the diagram plays by itself, its movement and the pause after
+ * it together, whatever `@dur`, `speed`, `stepMs` and `holdMs` say: a diagram cannot flash.
+ */
+export const MIN_PLAYED_STEP_MS = 200;
 
 /** Numbers the players, so that each one's highlight rules apply to its own wrapper only. */
 let playerCount = 0;
@@ -178,6 +183,9 @@ export class Player {
     if (options.legend !== 'none') this.buildLegend();
     this.root.appendChild(this.parts.errors);
     if (this.controlsShown) this.parts.live = htmlEl('div', { class: 'ms-live', 'aria-live': 'polite' }, '', this.root);
+
+    // A diagram that plays by itself can always be paused, also without its controls.
+    if (!this.controlsShown && options.mode === 'play') this.addPauseButton();
 
     this.saved.parent.insertBefore(this.root, svg);
     this.stage.appendChild(svg);
@@ -310,6 +318,7 @@ export class Player {
   play(): void {
     this.guard('play', () => {
       if (this.currentView !== 'anim' || this.playing || this.total === 0) return;
+      this.addPauseButton();
       this.playing = true;
       if (this.stepNo >= this.total) {
         this.show(0, 1);
@@ -323,6 +332,8 @@ export class Player {
 
   pause(): void {
     this.guard('control', () => {
+      // A diagram drawn while hidden that would start playing once shown does not.
+      this.playWhenShown = false;
       if (!this.playing) return;
       this.stopPlaying();
     });
@@ -551,6 +562,16 @@ export class Player {
     this.fillSteps();
   }
 
+  /** Without the controls, one button to pause and play again, under the diagram. */
+  private addPauseButton(): void {
+    if (this.parts.play) return;
+    const bar = htmlEl('div', { class: 'ms-controls' });
+    const play = htmlEl('button', { type: 'button', 'data-ms-part': 'play' }, 'Play', bar);
+    play.addEventListener('click', () => this.toggle());
+    this.stage.after(bar);
+    this.parts.play = play;
+  }
+
   private buildLegend(): void {
     const legend = htmlEl('details', { 'data-ms-part': 'legend' }, undefined, this.root);
     htmlEl('summary', {}, 'How to read this diagram', legend);
@@ -666,6 +687,7 @@ export class Player {
 
   /** Stops playing (and any running animation) and shows the current step finished. */
   private stopPlaying(): void {
+    this.playWhenShown = false;
     const wasMoving = this.frame !== 0 || this.playing;
     this.stopTimers();
     this.playing = false;
@@ -704,8 +726,14 @@ export class Player {
     this.frame = requestAnimationFrame(tick);
   }
 
+  /** The pause after a step played by itself: with its movement, at least MIN_PLAYED_STEP_MS. */
+  private holdAfter(movement: number): number {
+    return Math.max(this.options.holdMs / this.speed, MIN_PLAYED_STEP_MS - movement);
+  }
+
   private chain(): void {
-    this.animate(this.stepNo + 1, () => {
+    const step = this.stepNo + 1;
+    this.animate(step, () => {
       this.timer = setTimeout(() => this.guard('play', () => {
         if (!this.playing) return;
         if (this.stepNo < this.total) this.chain();
@@ -715,12 +743,12 @@ export class Player {
           if (!this.playing || this.frame !== 0) return;
           this.timer = setTimeout(() => this.guard('play', () => {
             if (this.playing) this.chain();
-          }), this.options.holdMs / this.speed);
+          }), this.holdAfter(0));
         } else {
           this.playing = false;
           this.sync();
         }
-      }), this.options.holdMs / this.speed);
+      }), this.holdAfter(this.stepLength(step)));
     });
   }
 
@@ -802,7 +830,8 @@ export class Player {
       htmlEl('span', { class: 'ms-name' }, overview ? 'Overview' : step ? step.name : 'Before start', p.caption);
       htmlEl('span', { class: 'ms-text' }, overview ? 'Numbers show the order of the steps' : step?.caption ?? '', p.caption);
     }
-    if (p.live && this.announced !== this.stepNo && this.currentView === 'anim') {
+    // While it plays by itself, the steps are not read out one by one: the step it stops at is.
+    if (p.live && this.announced !== this.stepNo && this.currentView === 'anim' && !this.playing) {
       this.announced = this.stepNo;
       const step = this.script.steps[this.stepNo - 1];
       if (!this.building) p.live.textContent = step ? (step.caption ? `${step.name}: ${step.caption}` : step.name) : 'Before start';

@@ -44,12 +44,12 @@ flowchart LR
 
 ## Options
 
-`@option` settings win over the defaults a page passes to `install(mermaid, options)`, which win over the built-in defaults.
+`@option` settings win over the defaults a page passes to `install(mermaid, options)`, which win over the built-in defaults. Values the page passes as `install(mermaid, { enforce: { … } })` win over all of them: a page that shows diagrams written by others can use `{ enforce: { mode: 'step' } }`, so that no diagram plays by itself.
 
 <!-- list: options -->
 | Name | Values | Default | Meaning |
 |---|---|---|---|
-| `mode` | `step` `play` `static` | `step` | `play` starts playing when the diagram opens, unless the first view is not `anim` or the system asks for reduced motion; `static` shows the picture of `step` and `t` with no controls, whatever `controls` says |
+| `mode` | `step` `play` `static` | `step` | `play` starts playing when the diagram opens, unless the first view is not `anim` or the system asks for reduced motion; it plays through the steps by itself, and the reader can pause it (with `controls off`, a single Play/Pause button is shown). `static` shows the picture of `step` and `t` with no controls, whatever `controls` says |
 | `step` | integer, 0 or more | `0` | The step shown first; 0 is before the first step |
 | `t` | 0 to 1 | `0.45` with `mode static`, otherwise `1` | Progress within that step |
 | `group` | integer, 1 or more | `1` | The round the overview shows; past the last round, the last one |
@@ -58,7 +58,7 @@ flowchart LR
 | `view` | `anim` `mermaid` `overview` | `anim` | The first view: animated, plain Mermaid, or the overview (the step numbers of one round on the edges they use) |
 | `legend` | `closed` `open` `none` | `closed` | The legend |
 | `controls` | `on` `off` | `on` | Show the controls |
-| `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds, at `@dur 1` |
+| `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds, at `@dur 1`. While the diagram plays by itself, a step and the pause after it last at least 200 ms together, whatever `@dur`, `speed`, `stepMs` and `holdMs` say |
 | `holdMs` | 0 to 20000 | `600` | Pause between steps while playing, in milliseconds |
 | `item` | 24 to 240 | `60` | Width of items |
 | `spacing` | `keep` `wide` | `keep` | `wide` draws this one diagram with Mermaid's dagre layout and wider gaps, so items have room |

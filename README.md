@@ -105,7 +105,7 @@ The legend effects are `item` `move` `active` `slot` `work` `alt` `bounce` `flag
 <!-- list: options -->
 | Option | Values | Default | Meaning |
 |---|---|---|---|
-| `mode` | `step` `play` `static` | `step` | `play` starts playing when the diagram opens; `static` shows one picture without controls |
+| `mode` | `step` `play` `static` | `step` | `play` starts playing when the diagram opens, and can always be paused; `static` shows one picture without controls |
 | `step` | integer ≥ 0 | `0` | The step shown first (0 is before the first step) |
 | `t` | 0 to 1 | `0.45` with `static`, else `1` | Progress within that step |
 | `group` | integer ≥ 1 | `1` | The group shown by the overview |
@@ -114,7 +114,7 @@ The legend effects are `item` `move` `active` `slot` `work` `alt` `bounce` `flag
 | `view` | `anim` `mermaid` `overview` | `anim` | First view: animated, plain Mermaid, or the overview of one group |
 | `legend` | `closed` `open` `none` | `closed` | The legend |
 | `controls` | `on` `off` | `on` | Show the controls |
-| `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds (at `@dur 1`) |
+| `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds (at `@dur 1`). While playing, a step and the pause after it last at least 200 ms together |
 | `holdMs` | 0 to 20000 | `600` | Pause between steps while playing |
 | `item` | 24 to 240 | `60` | Width of items |
 | `spacing` | `keep` `wide` | `keep` | `wide` draws this one diagram with Mermaid's dagre layout and wider gaps, so items have room |
@@ -211,7 +211,9 @@ However long Mermaid draws an edge, items follow it by at most 200 points along 
 
 Each scripted diagram gets its own controls: the list of steps (press a name to go to that step), Previous, Play/Pause, Next, speed, loop, and the views *Animated*, *Mermaid* (the same drawing without the animation layer) and *Overview* (the step numbers of one group on the edges they use), and a legend that lists only the effects the diagram uses.
 
-With the diagram focused, ← and → go back and forward, Space plays and pauses, and Home goes back to the start. Keys are not taken when anything else on the page has focus. When the system asks for reduced motion, Next and Play show each step finished without the movement, and `mode play` does not start by itself. The name and caption of each new step are announced to screen readers.
+With the diagram focused, ← and → go back and forward, Space plays and pauses, and Home goes back to the start. Keys are not taken when anything else on the page has focus. When the system asks for reduced motion, Next and Play show each step finished without the movement, and `mode play` does not start by itself. The name and caption of each step you go to are announced to screen readers; while the diagram plays by itself, only the step it stops at is.
+
+A diagram that plays by itself (`mode play`, or after `play()`) can always be paused: with `controls off` it gets a single Play/Pause button. While it plays, each step lasts at least 0.2 seconds, its movement and the pause after it together, whatever `@dur`, `speed`, `stepMs` and `holdMs` say.
 
 The parts use the page's font and text colour, and take their colours from the diagram. Each part has a `data-ms-part` attribute (`title`, `claim`, `stage`, `steps`, `caption`, `prev`, `next`, `play`, `speed`, `loop`, `view`, `legend`, `errors`) for styling.
 
@@ -221,7 +223,7 @@ In a page that uses the `<script>` file, the API is `window.mermaidStepper`. Wit
 
 | Name | What it does |
 |---|---|
-| `install(mermaid, options?)` | Attaches to a Mermaid object and returns it. `options` are defaults for the `@option` names, for example `{ speed: 2 }`. Calling it again only changes the defaults |
+| `install(mermaid, options?)` | Attaches to a Mermaid object and returns it. `options` are defaults for the `@option` names, for example `{ speed: 2 }`, which a diagram's `@option` lines override. `options.enforce` holds values that no `@option` line can change, with the same names and values, for example `{ enforce: { mode: 'step' } }`. Unknown names and wrong values are left out, and the console says which. Calling it again only changes the defaults and the enforced values |
 | `parse(source)` | Reads the script of a source without drawing: `{ script, errors }`; `script` is `null` without `%% @` lines, or when no `%% @` word is a directive. Never throws |
 | `attach(element, source?)` | Attaches to a diagram already drawn in `element`. Without `source`, the source kept when Mermaid drew it is used. On a diagram that already has a player, a different `source` replaces that player. Returns the player, or `null` |
 | `get(target)` | The player of a diagram, found by its element, an element inside it, or the id of its SVG |
@@ -273,7 +275,9 @@ To work on it: `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test`, `
 
 ## Security
 
-See [SECURITY.md](./SECURITY.md).
+mermaid-stepper shows every text of a script as text, and adds no network requests. A script can still ask for a diagram that plays by itself: for pages that show diagrams written by others, use `install(mermaid, { enforce: { mode: 'step' } })`, so that a diagram moves only when the reader steps or presses Play. Keep Mermaid's own `securityLevel` as such a page needs; mermaid-stepper does not change it.
+
+To report a vulnerability, see [SECURITY.md](./SECURITY.md).
 
 ## Trademarks
 

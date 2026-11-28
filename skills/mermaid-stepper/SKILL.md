@@ -172,6 +172,8 @@ Pin every URL to an exact version. Pick one of three ways:
 
 Diagrams drawn with `mermaid.render()` get the controls once the SVG is put into the page. To attach by hand, call `attach(container, source)`.
 
+When the page shows diagrams that other people write, install with `install(mermaid, { enforce: { mode: 'step' } })` (with the `<script>` file, call `mermaidStepper.install(mermaid, { enforce: { mode: 'step' } })` right after it): no diagram can then play by itself, whatever its `@option` lines say. `enforce` takes the same names and values as `@option`.
+
 ## Check the script
 
 `parse()` reads a source the way the page will and lists its mistakes, with no browser and no Mermaid. Save this as `check.mjs` inside a project that has `mermaid-stepper` installed (any folder after `npm install mermaid-stepper` will do, even when the page itself only uses the `<script>` file), save the diagram as `diagram.mmd`, and run `node check.mjs diagram.mmd`:
