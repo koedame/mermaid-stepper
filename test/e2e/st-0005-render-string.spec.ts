@@ -202,3 +202,96 @@ test('ST-0005: when a page draws under one id again before the last drawing has 
   expect(await page.evaluate(() => window.returned)).toEqual([false, false]);
   expect(await page.evaluate(() => window.mermaidStepper.players.map((p) => p.state.total))).toEqual([await page.evaluate((s) => window.mermaidStepper.parse(s).script!.steps.length, second)]);
 });
+
+const SCRIPTED = 'flowchart LR\n  a --> b\n  %% @step Go\n  %% @do A a -> b';
+const PLAIN = 'flowchart LR\n  a --> b --> c';
+
+test('ST-0005: when a page draws a scripted source and then one without a script under one id before the first has finished (a live preview whose last script line was just removed), the second comes back as Mermaid drew it, and putting it in gives no player and no list of mistakes', async ({ page, site }) => {
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="box"></div>',
+    init: { startOnLoad: false },
+    script: `
+      (async () => {
+        const a = mermaid.render('live', ${JSON.stringify(SCRIPTED)});
+        const b = mermaid.render('live', ${JSON.stringify(PLAIN)});
+        await a;
+        const rb = await b;
+        window.returned = rb.svg;
+        document.getElementById('box').innerHTML = rb.svg;
+        await new Promise((r) => setTimeout(r, 100));
+        window.done = true;
+      })();`,
+  }));
+  await waitForDone(page);
+  const r = await page.evaluate(() => ({
+    marked: /ms-errors|ms-player|ms-overlay|data-ms-/.test(window.returned as string),
+    players: window.mermaidStepper.players.length,
+    lists: document.querySelectorAll('.ms-errors').length,
+    nodes: document.querySelectorAll('#box svg g.node').length,
+  }));
+  expect(r).toEqual({ marked: false, players: 0, lists: 0, nodes: 3 });
+});
+
+test('ST-0005: when a page draws a scripted source and then one without a script under one id, and puts the first in while the second is drawn, the first gets its player and the second, put in its place, gets none', async ({ page, site }) => {
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="box"></div>',
+    init: { startOnLoad: false },
+    script: `
+      (async () => {
+        const a = mermaid.render('live', ${JSON.stringify(SCRIPTED)});
+        const b = mermaid.render('live', ${JSON.stringify(PLAIN)});
+        const ra = await a;
+        document.getElementById('box').innerHTML = ra.svg;
+        await new Promise((r) => setTimeout(r, 100));
+        window.first = { players: mermaidStepper.players.length, controls: document.querySelectorAll('#box [data-ms-part="next"]').length };
+        const rb = await b;
+        window.returned = rb.svg;
+        document.getElementById('box').innerHTML = rb.svg;
+        await new Promise((r) => setTimeout(r, 100));
+        window.done = true;
+      })();`,
+  }));
+  await waitForDone(page);
+  expect(await page.evaluate(() => window.first)).toEqual({ players: 1, controls: 1 });
+  const r = await page.evaluate(() => ({
+    marked: /ms-errors|ms-player|ms-overlay|data-ms-/.test(window.returned as string),
+    players: window.mermaidStepper.players.length,
+    lists: document.querySelectorAll('.ms-errors').length,
+  }));
+  expect(r).toEqual({ marked: false, players: 0, lists: 0 });
+});
+
+for (const together of [true, false]) {
+  test(`ST-0005: when the label of a diagram drawn from a string holds an <svg> with the id of another drawing, and both are put in ${together ? 'at once' : 'one after the other'}, each diagram gets its own player and the label gets nothing`, async ({ page, site }) => {
+    const withSvg = 'flowchart LR\n  a["hello <svg id=\'r2\' width=\'10\' height=\'10\'></svg>"] --> b[B]\n  %% @title First\n  %% @step s1\n  %% @do X a -> b';
+    const other = 'flowchart LR\n  p[P] --> q[Q]\n  %% @title Second\n  %% @step s1\n  %% @do Y p -> q';
+    await site.open(scriptPage({
+      diagrams: [],
+      before: '<div id="out"></div>',
+      init: { startOnLoad: false, securityLevel: 'strict' },
+      script: `
+        (async () => {
+          const ra = await mermaid.render('r1', ${JSON.stringify(withSvg)});
+          const rb = await mermaid.render('r2', ${JSON.stringify(other)});
+          const out = document.getElementById('out');
+          if (${together}) out.innerHTML = '<div id="ha">' + ra.svg + '</div><div id="hb">' + rb.svg + '</div>';
+          else {
+            out.innerHTML = '<div id="ha">' + ra.svg + '</div>';
+            await new Promise((r) => setTimeout(r, 100));
+            out.insertAdjacentHTML('beforeend', '<div id="hb">' + rb.svg + '</div>');
+          }
+          await new Promise((r) => setTimeout(r, 100));
+          window.done = true;
+        })();`,
+    }));
+    await waitForDone(page);
+    const r = await page.evaluate(() => ({
+      labelSvg: !!document.querySelector('#ha foreignObject svg#r2, #ha g.node svg#r2'),
+      players: window.mermaidStepper.players.map((p) => ({ host: p.element.id, title: p.element.querySelector('[data-ms-part="title"]')?.textContent })),
+      lists: document.querySelectorAll('.ms-errors:not([hidden])').length,
+    }));
+    expect(r).toEqual({ labelSvg: true, players: [{ host: 'ha', title: 'First' }, { host: 'hb', title: 'Second' }], lists: 0 });
+  });
+}

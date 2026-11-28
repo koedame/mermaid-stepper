@@ -2,7 +2,7 @@ import type { Direction, Options, ParseResult, ScriptError } from '../script/typ
 import { FATAL_KINDS } from '../script/types.js';
 import { hasScript, parse } from '../script/parse.js';
 import { isOptionName, optionRange, readOption, resolveOptions } from '../script/options.js';
-import { attachInserted, attachRendered, currentDefaults, forgetRenderSource, internalError, rememberRenderSource, rememberSandboxed, rememberSource, sandboxedInserted, setDefaults, setRendering, showStaticErrors, watchPage } from '../registry.js';
+import { attachInserted, attachRendered, currentDefaults, internalError, isDrawing, rememberSandboxed, rememberSource, renderFinished, sandboxedInserted, setDefaults, setRendering, showStaticErrors, watchPage } from '../registry.js';
 import { SANDBOXED } from '../report.js';
 import { elementSource, withWideSpacing } from './source.js';
 
@@ -324,37 +324,44 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
     let call = text;
     let scripted = false;
     let parsed: ParseResult | null = null;
+    // Every drawing is counted, with a script or without: while one is under way, the SVG Mermaid
+    // has put into the page under this id is not finished, whichever source it is drawing.
+    setRendering(id, true);
     try {
-      // A new drawing under this id replaces whatever was drawn under it before.
-      forgetRenderSource(id);
       if (typeof text === 'string' && hasScript(text)) {
         scripted = true;
         parsed = parse(text);
         if (parsed.script && wantsWideSpacing(parsed)) call = withWideSpacing(text, parsed.script.direction);
-        setRendering(id, true);
         watchPage();
       }
     } catch (error) {
       internalError(error, { phase: 'render', id });
     }
-    const result = originalRender.call(this, id, call, container);
-    if (!scripted) return result;
-    const after = () => {
+    let result: Promise<RenderResult>;
+    try {
+      result = originalRender.call(this, id, call, container);
+    } catch (error) {
       setRendering(id, false);
-    };
+      throw error;
+    }
     return Promise.resolve(result).then(
       (r) => {
-        after();
+        setRendering(id, false);
+        if (!scripted) {
+          // The latest drawing under this id has no script: an earlier one's source does not apply to it.
+          renderFinished(id, null);
+          return r;
+        }
         try {
           // With securityLevel "sandbox", Mermaid gives a frame instead of an SVG.
           const frame = typeof r.svg === 'string' && /^\s*<iframe\b/.test(r.svg) ? /\bsrc="([^"]*)"/.exec(r.svg)?.[1] : undefined;
           if (frame !== undefined) rememberSandboxed(frame);
-          else rememberRenderSource(id, text);
+          renderFinished(id, frame === undefined ? text : null);
           const bind = r.bindFunctions;
           r.bindFunctions = (element: Element) => {
             bind?.(element);
             try {
-              const svg = Array.from(element.querySelectorAll('svg')).find((s) => s.id === id);
+              const svg = Array.from(element.querySelectorAll('svg')).find((s) => s.id === id && isDrawing(s));
               if (svg) attachInserted(svg);
               const shown = frame === undefined ? undefined : Array.from(element.querySelectorAll('iframe')).find((f) => f.getAttribute('src') === frame);
               if (shown) sandboxedInserted(shown);
@@ -368,7 +375,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
         return r;
       },
       (error: unknown) => {
-        after();
+        setRendering(id, false);
         warnBreaking(id, parsed);
         throw error;
       },
