@@ -5,7 +5,7 @@
  * --ms-surface, --ms-ink, --ms-line and --ms-muted), plus six tones for items.
  */
 const CSS = `
-:where(pre:has(> .ms-player)) { font-family: inherit; }
+:where(pre:has(> .ms-player, > .ms-errors)) { font-family: inherit; }
 :where(.ms-player) {
   --ms-t1: #2c6cb0; --ms-t2: #0f7a70; --ms-t3: #b0580c; --ms-t4: #6a4aa5; --ms-t5: #b02a5b; --ms-t6: #4a5868;
   --ms-ok: #1a7f4e; --ms-bad: #b3261e; --ms-on-tone: #ffffff;

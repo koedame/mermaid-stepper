@@ -149,7 +149,7 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
   const fatal = result.errors.some((e) => FATAL_KINDS.has(e.kind));
   if (fatal || !result.script) {
     // Without a fatal mistake and without a script, the `%% @` words were only comments.
-    showStaticErrors(host, fatal ? result.errors : []);
+    showStaticErrors(host, fatal ? result.errors : [], svg);
     return null;
   }
   const snapshot = { parent: svg.parentNode, next: svg.nextSibling, attrs: svg.getAttributeNames().map((n) => [n, svg.getAttribute(n) as string] as const) };
@@ -161,12 +161,12 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
         warnedUnreadable = true;
         console.warn(`mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static. Supported Mermaid versions: ${__MERMAID_RANGE__}.`);
       }
-      showStaticErrors(host, [...result.errors, unreadableDiagram()]);
+      showStaticErrors(host, [...result.errors, unreadableDiagram()], svg);
       return null;
     }
     if (!hasSize(map) && typeof ResizeObserver !== 'function') {
       // Drawn while hidden, in a browser that cannot say when it is shown: there is nothing to lay out.
-      showStaticErrors(host, [...result.errors, { kind: 'unreadable-diagram', line: null, message: 'This diagram was drawn while hidden, and this browser cannot tell when it is shown' }]);
+      showStaticErrors(host, [...result.errors, { kind: 'unreadable-diagram', line: null, message: 'This diagram was drawn while hidden, and this browser cannot tell when it is shown' }], svg);
       return null;
     }
     const options = resolveOptions(result.script.options, defaults);
@@ -174,10 +174,10 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
   } catch (error) {
     const entry = internalError(error, { phase: 'attach', element: host });
     restore(svg, snapshot);
-    showStaticErrors(host, [...result.errors, entry]);
+    showStaticErrors(host, [...result.errors, entry], svg);
     return null;
   }
-  showStaticErrors(host, []);
+  showStaticErrors(host, [], svg);
   released.delete(svg);
   sourcesBySvg.set(svg, source);
   register(player);

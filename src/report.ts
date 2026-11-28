@@ -10,10 +10,16 @@ declare const __MERMAID_RANGE__: string;
 
 const panels = new WeakMap<Element, HTMLElement>();
 
-/** Shows the mistakes of a diagram that stays static, right after its element. */
-export function showStaticErrors(host: Element, errors: ScriptError[]): void {
-  panels.get(host)?.remove();
-  panels.delete(host);
+/**
+ * Shows the mistakes of a diagram that stays static. The list goes right after the drawing (the
+ * SVG, or Mermaid's sandboxed frame) inside the diagram's element, or at the end of the element
+ * when nothing was drawn. So it goes away with the drawing when the page or Mermaid replaces
+ * or removes it, and two drawings in one element each have their own list.
+ */
+export function showStaticErrors(host: Element, errors: ScriptError[], drawing?: Element | null): void {
+  const key = drawing ?? host;
+  panels.get(key)?.remove();
+  panels.delete(key);
   if (errors.length === 0) return;
   ensureStyles(host.ownerDocument);
   const panel = htmlEl('div', { class: 'ms-errors', 'data-ms-part': 'errors' });
@@ -23,8 +29,9 @@ export function showStaticErrors(host: Element, errors: ScriptError[]): void {
     if (e.line !== null) attrs['data-ms-line'] = e.line;
     htmlEl('li', attrs, e.line === null ? e.message : `Line ${e.line}: ${e.message}`, ul);
   }
-  host.after(panel);
-  panels.set(host, panel);
+  if (drawing && drawing.parentElement === host) drawing.after(panel);
+  else host.append(panel);
+  panels.set(key, panel);
 }
 
 /** Where the library was when something went wrong inside it. */

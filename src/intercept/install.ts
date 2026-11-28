@@ -81,6 +81,8 @@ function prepare(elements: Element[]): Prepared {
     // One element that cannot be read must not keep the others from getting a player.
     try {
       if (element.getAttribute('data-processed')) continue;
+      // Mermaid is about to draw this element again: an old list of mistakes no longer applies.
+      showStaticErrors(element, []);
       const source = elementSource(element);
       rememberSource(element, source);
       if (!hasScript(source)) continue;
@@ -137,6 +139,8 @@ function drawn(id: string, pending: Pending[]): void {
   }
 }
 
+const SANDBOXED: ScriptError = { kind: 'sandboxed', line: null, message: 'Mermaid draws this diagram in a sandboxed frame (securityLevel "sandbox"), so it cannot be animated' };
+
 /** After Mermaid has finished: report diagrams it could not draw, sandboxed ones, and ones that could not be read. */
 function finish({ pending, failed }: Prepared): void {
   for (const { element, entry } of failed) showStaticErrors(element, [entry]);
@@ -148,7 +152,7 @@ function finish({ pending, failed }: Prepared): void {
       item.drawn = true;
       attachRendered(item.element as HTMLElement, svg, item.source, item.parsed);
     } else if (item.element.querySelector(':scope > iframe') && !item.element.querySelector('svg')) {
-      showStaticErrors(item.element, [{ kind: 'sandboxed', line: null, message: 'Mermaid draws this diagram in a sandboxed frame (securityLevel "sandbox"), so it cannot be animated' }]);
+      showStaticErrors(item.element, [SANDBOXED], item.element.querySelector(':scope > iframe'));
     } else {
       const errors = item.parsed.errors.filter((e) => FATAL_KINDS.has(e.kind));
       if (errors.length > 0) showStaticErrors(item.element, item.parsed.errors);

@@ -236,7 +236,7 @@ export class Player {
     } catch (error) {
       console.error('mermaid-stepper: the player could not be removed after the failure above.', error);
     }
-    showStaticErrors(this.element, this.errorList);
+    showStaticErrors(this.element, this.errorList, this.svg);
     this.dispatch(EVENT.error, { errors: this.errors });
   }
 
