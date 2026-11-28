@@ -73,3 +73,25 @@ test('ST-0009: when the page passes a selector that is not valid CSS, Mermaid re
   expect(withLib).toBe(without);
   expect(site.problems.filter((p) => p.includes('mermaid-stepper'))).toEqual([]);
 });
+
+for (const [what, part] of [['the bar of busy', '.ms-track'], ['the result on its corner', '.ms-flag']] as const) {
+  test(`ST-0009: when a node has a click callback and ${what} is drawn over it, a real click there still reaches Mermaid's callback`, async ({ page, site }) => {
+    const source = 'flowchart LR\n  a[Check the request] --> b[Done]\n  click a pressed\n  %% @step one\n  %% @do busy a 2 checking\n  %% @do flag a ok\n  %% @do X a -> b\n  %% @step two\n  %% @do X -> a';
+    await site.open(scriptPage({
+      diagrams: [source],
+      init: { startOnLoad: false, securityLevel: 'loose' },
+      // Mermaid calls the callback by its global name.
+      script: "window.clicks = []; window.eval('function pressed(id) { window.clicks.push(id); }'); mermaid.run().then(() => { window.done = true; });",
+    }));
+    await waitForDone(page);
+    await page.evaluate(() => window.mermaidStepper.players[0]!.goto(1, 1));
+    const box = await page.locator(`#d1 ${part}:not([display="none"])`).first().boundingBox();
+    expect(box, `${part} is drawn`).not.toBeNull();
+    const node = await page.locator('#d1 g.node').first().boundingBox();
+    const x = box!.x + box!.width / 2;
+    const y = box!.y + box!.height / 2;
+    expect(x > node!.x && x < node!.x + node!.width && y > node!.y && y < node!.y + node!.height, `${part} is over the node`).toBe(true);
+    await page.mouse.click(x, y);
+    await expect.poll(() => page.evaluate(() => window.clicks)).toEqual(['a']);
+  });
+}

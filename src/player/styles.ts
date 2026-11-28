@@ -59,6 +59,8 @@ const CSS = `
 :where(.ms-errors ul) { margin: 0; padding-inline-start: 1.1em; }
 :where(.ms-player .ms-live) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ms-view-mermaid .ms-overlay { display: none; }
+/* What is drawn over the diagram never takes a click or a hover meant for Mermaid's nodes. */
+.ms-overlay { pointer-events: none; }
 .ms-overlay .ms-line-on { fill: none; stroke: var(--ms-tone); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
 .ms-overlay .ms-arrow { fill: var(--ms-tone); stroke: none; }
 .ms-overlay .ms-line-alt { fill: none; stroke: var(--ms-muted); stroke-width: 2; stroke-dasharray: 5 5; }
