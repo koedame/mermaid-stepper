@@ -30,7 +30,7 @@ describe('ST-0025: pinned URLs and integrity', () => {
     expect(written).toBeDefined();
     const url = `https://cdn.jsdelivr.net/npm/mermaid-stepper@${pkg.version}/dist/mermaid-stepper.min.js`;
     for (const file of ['README.md', 'skills/mermaid-stepper/SKILL.md']) {
-      const tags = [...read(file).matchAll(/<script\b[^>]*>/g)].map((m) => m[0]).filter((t) => t.includes(url));
+      const tags = [...read(file).matchAll(/<script\b[^>]*>/gi)].map((m) => m[0]).filter((t) => t.includes(url));
       expect(tags.length, `${file}: script tags for ${url}`).toBe(1);
       for (const tag of tags) {
         expect(/\bintegrity="([^"]*)"/.exec(tag)?.[1], `${file}: integrity`).toBe(written);

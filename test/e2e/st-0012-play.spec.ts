@@ -1,6 +1,6 @@
 import { test, expect, waitForDiagrams } from './support/fixtures';
 import { scriptPage } from './support/pages';
-import { FAST, PLACES } from './support/examples';
+import { FAST, PLACES, withOptions } from './support/examples';
 
 for (const [name, source] of FAST) {
   test(`ST-0012: when Play is pressed and Stop is pressed as step 3 shows (${name}), it stops at step 3 finished; played again it stops at the end; with loop on it carries on from the start`, { tag: '@engines' }, async ({ page, site }) => {
@@ -165,7 +165,7 @@ test('ST-0012: when a diagram plays by itself, the live region says nothing unti
 
 test('ST-0012: when a diagram without controls does not play by itself, it has no button; once the page calls play(), a button to pause it is there', async ({ page, site }) => {
   const [, source] = FAST[0] as [string, string];
-  await site.open(scriptPage({ diagrams: [source.replace('\n', '\n  %% @option controls off\n')] }));
+  await site.open(scriptPage({ diagrams: [withOptions(source, 'controls off')] }));
   await waitForDiagrams(page);
   await expect(page.locator('#d1 button')).toHaveCount(0);
   await page.evaluate(() => window.mermaidStepper.players[0]!.play());
