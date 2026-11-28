@@ -1,6 +1,6 @@
 import { test, expect, waitForDone } from './support/fixtures';
 import { scriptPage } from './support/pages';
-import { ORDER } from './support/examples';
+import { APPROVAL, ORDER } from './support/examples';
 
 const SOURCE = [
   'flowchart LR',
@@ -123,4 +123,27 @@ test('FT-0013: when a state diagram starts and ends with [*], the label of each 
     expect(r.item, `step ${step}: the item's colour`).toEqual(r.t1);
   }
   expect(site.problems).toEqual([]);
+});
+
+test('FT-0013: when a path not taken has a label (the approval example), its × is drawn where it does not cover the label, at each step that chooses a path', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [APPROVAL], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  const steps = await page.evaluate((s) => window.mermaidStepper.parse(s).script!.steps.flatMap((st, i) => (st.events.some((e) => e.type === 'move' && e.not.length > 0) ? [i + 1] : [])), APPROVAL);
+  expect(steps).toEqual([3, 7]);
+  for (const step of steps) {
+    const r = await page.evaluate((k) => {
+      window.mermaidStepper.players[0]!.goto(k, 1);
+      const rect = (el: Element) => { const b = el.getBoundingClientRect(); return { x0: b.left, y0: b.top, x1: b.right, y1: b.bottom }; };
+      const crosses = Array.from(document.querySelectorAll('#d1 .ms-x:not(.ms-bad)')).filter((x) => x.getAttribute('display') !== 'none').map(rect);
+      const labels = Array.from(document.querySelectorAll('#d1 g.edgeLabel')).filter((l) => (l.textContent ?? '').trim() !== '').map((l) => ({ text: (l.textContent ?? '').trim(), ...rect(l) }));
+      return { crosses, labels };
+    }, step);
+    expect(r.crosses, `step ${step}: one ×`).toHaveLength(1);
+    expect(r.labels.length, `step ${step}: edge labels`).toBe(4);
+    const x = r.crosses[0]!;
+    for (const l of r.labels) {
+      const covers = Math.min(x.x1, l.x1) > Math.max(x.x0, l.x0) && Math.min(x.y1, l.y1) > Math.max(x.y0, l.y0);
+      expect(covers, `step ${step}: the × covers "${l.text}"`).toBe(false);
+    }
+  }
 });

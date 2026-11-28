@@ -36,6 +36,10 @@ const GAP_COLUMN = 8;
 const SPACE = 4;
 /** Room kept under a node for its note or the label of its bar, above items waiting below it. */
 const NOTE_ROOM = 22;
+/** Points along a path not taken (as fractions of the way) where its × may go, in the order they are tried. */
+const CROSS_AT = [0.18, 0.12, 0.25, 0.08, 0.32, 0.05, 0.4, 0.6, 0.75, 0.9];
+/** Half the width and half the height of the ×, with its outline. */
+const CROSS_HALF: Point = [9, 11];
 /** How far an item's mark reaches out of its tag (up and to the right), and room kept around each tag. */
 const MARK_OUT = 7;
 const MARGIN = 2;
@@ -656,9 +660,23 @@ export class Overlay {
         el.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
         el.classList.toggle('ms-consider', !decided);
       }
-      // The × sits near the fork; the middle of the edge is where Mermaid puts its label.
-      if (decided) this.putX(pointAt(way, 0.18), false);
+      if (decided) this.putX(this.crossOn(way), false);
     }
+  }
+
+  /**
+   * Where the × of a path not taken goes: near the fork, at the first of a few points along the
+   * way where it covers no text written on an edge (Mermaid puts that text at different points
+   * along an edge in different versions).
+   */
+  private crossOn(way: Point[]): Point {
+    const labels = this.scene.map.labels;
+    for (const at of CROSS_AT) {
+      const [x, y] = pointAt(way, at);
+      const box = { x0: x - CROSS_HALF[0], y0: y - CROSS_HALF[1], x1: x + CROSS_HALF[0], y1: y + CROSS_HALF[1] };
+      if (labels.every((l) => overlap(box, l) === 0)) return [x, y];
+    }
+    return pointAt(way, CROSS_AT[0] as number);
   }
 
   /** The overview: step numbers of one group placed on the edges they use. */

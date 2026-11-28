@@ -7,6 +7,7 @@
  *   edge    <path> under an element with the class "edgePaths", or with data-edge="true".
  *           State diagram edges carry no hint of their ends, so the ends of every edge are
  *           found by geometry: the node nearest to each end of the path.
+ *   label   <g class="edgeLabel"> (the text written on an edge), read only for where it is.
  *
  * Labels are left out: with HTML labels, a label is a <foreignObject> whose content the author
  * wrote, and it may hold SVG that looks like nodes or edges.
@@ -41,6 +42,10 @@ export interface DiagramEdge {
 export interface DiagramMap {
   nodes: Map<string, DiagramNode>;
   edges: DiagramEdge[];
+  /** Where the text written on edges is. */
+  labels: Box[];
+  /** Edges Mermaid drew whose ends are not both at a node (an edge to a subgraph, say); they are not followed. */
+  unmatched: number;
 }
 
 /** How far (in SVG units) the end of an edge may be from a node and still belong to it. */
@@ -121,6 +126,7 @@ export function readDiagram(svg: SVGSVGElement): DiagramMap | null {
   };
 
   const edges: DiagramEdge[] = [];
+  let unmatched = 0;
   const paths = new Set(ownElements<SVGPathElement>(svg, '.edgePaths path, path[data-edge="true"]'));
   // An edge has count + 1 points; this many fit for each edge within the diagram's limit.
   const share = Math.floor(DIAGRAM_POINTS / Math.max(1, paths.size)) - 1;
@@ -136,10 +142,23 @@ export function readDiagram(svg: SVGSVGElement): DiagramMap | null {
     }
     const from = nearest(points[0] as Point);
     const to = nearest(points[points.length - 1] as Point);
-    if (from === null || to === null) continue;
+    if (from === null || to === null) {
+      unmatched++;
+      continue;
+    }
     edges.push({ from, to, points, element: path, markerStart: markerOf(path, 'start'), markerEnd: markerOf(path, 'end') });
   }
-  return { nodes, edges };
+  const labels: Box[] = [];
+  for (const el of ownElements<SVGGraphicsElement>(svg, 'g.edgeLabel')) {
+    if ((el.textContent ?? '').trim() === '') continue;
+    const bb = el.getBBox();
+    if (!(bb.width > 0 && bb.height > 0)) continue;
+    const map = toRoot(el);
+    const a = map(bb.x, bb.y);
+    const b = map(bb.x + bb.width, bb.y + bb.height);
+    labels.push({ x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]) });
+  }
+  return { nodes, edges, labels, unmatched };
 }
 
 /**
