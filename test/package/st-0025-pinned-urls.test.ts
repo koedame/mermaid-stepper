@@ -1,0 +1,26 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, test } from 'vitest';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const read = (f: string) => readFileSync(path.join(ROOT, f), 'utf8');
+const pkg = JSON.parse(read('package.json')) as { version: string };
+
+describe('ST-0025: pinned URLs and integrity', () => {
+  test('ST-0025: when the README and the examples are searched, every URL that loads mermaid-stepper pins major.minor.patch', () => {
+    const urls = ['README.md', 'examples/index.html'].flatMap((f) => (read(f).match(/https?:\/\/[^\s"'`<>)]*mermaid-stepper[^\s"'`<>)]*/g) ?? []).map((u) => [f, u]));
+    const loading = urls.filter(([, u]) => !/github\.com\/koedame\/mermaid-stepper/.test(u as string));
+    expect(loading.length).toBeGreaterThan(0);
+    for (const [file, url] of loading) expect(url, `${file}: ${url}`).toMatch(/mermaid-stepper@\d+\.\d+\.\d+\//);
+  });
+
+  test('ST-0025: when the release notes of this version are read, they give the sha384 integrity of the script file, matching the built file', () => {
+    const changelog = read('CHANGELOG.md');
+    const section = changelog.split(/^## /m).find((s) => s.startsWith(`${pkg.version} `) || s.startsWith(`[${pkg.version}]`)) ?? '';
+    const written = /sha384-[A-Za-z0-9+/=]+/.exec(section)?.[0];
+    const built = `sha384-${createHash('sha384').update(readFileSync(path.join(ROOT, 'dist/mermaid-stepper.min.js'))).digest('base64')}`;
+    expect(written).toBe(built);
+  });
+});
