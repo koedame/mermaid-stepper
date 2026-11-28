@@ -1,0 +1,341 @@
+import { EFFECTS, LIMITS } from './types.js';
+import type {
+  DiagramKind,
+  Direction,
+  Effect,
+  ItemDecl,
+  LegendText,
+  NodeValue,
+  Options,
+  ParseResult,
+  Script,
+  ScriptError,
+  ScriptEvent,
+  Step,
+} from './types.js';
+import { isOptionName, optionRange, readOption, toNumber } from './options.js';
+import { isError, parseEvent, RESERVED_ITEM_IDS } from './event.js';
+import { buildTimeline } from './timeline.js';
+
+/** A line that is a script directive: `%% @word rest`, indented or not. */
+const DIRECTIVE_LINE = /^\s*%%\s*@(\S*)(.*)$/;
+const COMMENT_LINE = /^\s*%%/;
+const HAS_SCRIPT = /%%\s*@/;
+
+/** Splits source text into lines the way Mermaid sees them (CRLF and CR become LF). */
+export function splitLines(source: string): string[] {
+  return source.replace(/\r\n?/g, '\n').split('\n');
+}
+
+/** True when the source has any `%% @`, which is what makes it a scripted diagram. */
+export function hasScript(source: string): boolean {
+  return HAS_SCRIPT.test(source);
+}
+
+/**
+ * Reads the script out of a Mermaid source. Never throws: anything it cannot read becomes
+ * an entry in `errors`. Returns `{ script: null, errors: [] }` for a source without `%% @`.
+ */
+export function parse(source: string): ParseResult {
+  if (typeof source !== 'string' || !hasScript(source)) return { script: null, errors: [] };
+  if (source.length > LIMITS.sourceLength) {
+    return {
+      script: null,
+      errors: [{
+        kind: 'over-limit',
+        line: null,
+        message: `The source is ${source.length} characters long; at most ${LIMITS.sourceLength} can be animated`,
+      }],
+    };
+  }
+  const lines = splitLines(source);
+  const errors = lint(lines);
+  const header = readHeader(lines);
+  if (header.kind === null) {
+    errors.push({
+      kind: 'unsupported-diagram',
+      line: null,
+      message: `"${header.word}" diagrams cannot be animated; only flowchart, graph and stateDiagram can`,
+    });
+    return { script: null, errors: sortErrors(errors) };
+  }
+  const reader = new Reader(header.kind, header.direction, errors);
+  lines.forEach((text, i) => reader.read(text, i + 1));
+  const read = reader.finish();
+  const timeline = buildTimeline(read);
+  errors.push(...timeline.errors);
+  return { script: timeline.script, errors: sortErrors(errors) };
+}
+
+export function sortErrors(errors: ScriptError[]): ScriptError[] {
+  return errors
+    .map((e, i) => ({ e, i }))
+    .sort((a, b) => (a.e.line ?? Infinity) - (b.e.line ?? Infinity) || a.i - b.i)
+    .map(({ e }) => e);
+}
+
+/**
+ * Finds the three ways of writing comments that break Mermaid or make it change the diagram
+ * without a word. They are looked for on every line, not only on script lines.
+ */
+function lint(lines: string[]): ScriptError[] {
+  const errors: ScriptError[] = [];
+  lines.forEach((text, i) => {
+    const line = i + 1;
+    if (/^[^\S\n]*%%$/.test(text)) {
+      errors.push({ kind: 'bare-comment', line, message: 'A line with only "%%" breaks flowcharts; write some text after it or remove it' });
+    } else if (DIRECTIVE_LINE.test(text)) {
+      if (text.includes('%%{')) {
+        errors.push({ kind: 'directive-in-script', line, message: 'Mermaid reads "%%{" as a directive even inside a comment; remove it from the script line' });
+      }
+    } else if (!COMMENT_LINE.test(text) && HAS_SCRIPT.test(text)) {
+      errors.push({ kind: 'trailing-script', line, message: 'A script must be on a line of its own; move "%% @…" to a new line' });
+    }
+  });
+  return errors;
+}
+
+interface Header {
+  kind: DiagramKind | null;
+  direction: Direction;
+  word: string;
+}
+
+const KIND = /^(flowchart|graph|stateDiagram-v2|stateDiagram)(?=[\s;]|$)[^\S\n]*(TB|TD|BT|LR|RL)?/;
+const DIRECTION = /^direction\s+(TB|TD|BT|LR|RL)\b/;
+
+function toDirection(word: string | undefined): Direction | null {
+  if (word === undefined) return null;
+  return word === 'TD' ? 'TB' : (word as Direction);
+}
+
+/**
+ * Reads the diagram type and direction. Skips the front matter, directives (`%%{…}%%`),
+ * comments and blank lines before the first line of the diagram.
+ */
+function readHeader(lines: string[]): Header {
+  let i = 0;
+  const at = (k: number) => (lines[k] ?? '').trim();
+  if (at(0) === '---') {
+    i = 1;
+    while (i < lines.length && at(i) !== '---') i++;
+    i++;
+  }
+  for (; i < lines.length; i++) {
+    const t = at(i);
+    if (t === '') continue;
+    if (t.startsWith('%%{') && !t.includes('}%%')) {
+      while (i < lines.length && !at(i).includes('}%%')) i++;
+      continue;
+    }
+    if (t.startsWith('%%')) continue;
+    break;
+  }
+  const first = at(i);
+  const m = KIND.exec(first);
+  if (!m) return { kind: null, direction: 'TB', word: first.split(/\s+/)[0] ?? '' };
+  const kind: DiagramKind = m[1] === 'flowchart' || m[1] === 'graph' ? 'flowchart' : 'stateDiagram';
+  let direction = toDirection(m[2]);
+  if (direction === null) {
+    for (let k = i + 1; k < lines.length && direction === null; k++) {
+      direction = toDirection(DIRECTION.exec(at(k))?.[1]);
+    }
+  }
+  return { kind, direction: direction ?? 'TB', word: m[1] as string };
+}
+
+const KNOWN = new Set(['title', 'claim', 'item', 'cap', 'note', 'legend', 'option', 'beat', 'step', 'dur', 'do']);
+
+/** Reads directive lines one at a time and keeps count of the size limits. */
+class Reader {
+  private title: string | null = null;
+  private claim: string | null = null;
+  private readonly items: ItemDecl[] = [];
+  private readonly caps: NodeValue<number>[] = [];
+  private readonly notes: NodeValue<string>[] = [];
+  private readonly legend: LegendText[] = [];
+  private readonly options: Partial<Options> = {};
+  private readonly steps: Step[] = [];
+  private readonly itemIds = new Set<string>();
+  private current: Step | null = null;
+  private beat: string | null = null;
+  private group = 0;
+  private stopped = false;
+
+  constructor(
+    private readonly kind: DiagramKind,
+    private readonly direction: Direction,
+    private readonly errors: ScriptError[],
+  ) {}
+
+  finish(): Script {
+    return {
+      kind: this.kind,
+      direction: this.direction,
+      title: this.title,
+      claim: this.claim,
+      items: this.items,
+      caps: this.caps,
+      notes: this.notes,
+      legend: this.legend,
+      options: this.options,
+      steps: this.steps,
+    };
+  }
+
+  read(text: string, line: number): void {
+    if (this.stopped) return;
+    const m = DIRECTIVE_LINE.exec(text);
+    if (!m) return;
+    const word = m[1] as string;
+    const body = (m[2] as string).trim();
+    if (!KNOWN.has(word)) {
+      this.error('unknown-directive', line, word === '' ? 'Write a directive name after "@"' : `Unknown directive "@${word}"`);
+      return;
+    }
+    switch (word) {
+      case 'title': this.title = body; break;
+      case 'claim': this.claim = body; break;
+      case 'item': this.readItem(body, line); break;
+      case 'cap': this.readCap(body, line); break;
+      case 'note': this.readNote(body, line); break;
+      case 'legend': this.readLegend(body, line); break;
+      case 'option': this.readOption(body, line); break;
+      case 'beat': this.beat = body; break;
+      case 'step': this.readStep(body, line); break;
+      case 'dur': this.readDur(body, line); break;
+      case 'do': this.readDo(body, line); break;
+    }
+  }
+
+  private error(kind: ScriptError['kind'], line: number | null, message: string): void {
+    this.errors.push({ kind, line, message });
+  }
+
+  private overLimit(line: number, message: string): void {
+    this.error('over-limit', line, message);
+    this.stopped = true;
+  }
+
+  /** Counts a new item ID. Returns `false` (and stops reading) when it goes over the limit. */
+  private countItem(id: string, line: number): boolean {
+    if (this.itemIds.has(id)) return true;
+    if (this.itemIds.size >= LIMITS.items) {
+      this.overLimit(line, `More than ${LIMITS.items} items; the diagram is left static`);
+      return false;
+    }
+    this.itemIds.add(id);
+    return true;
+  }
+
+  private readItem(body: string, line: number): void {
+    const [id, ...words] = body.split(/\s+/).filter((w) => w !== '');
+    if (id === undefined) return this.error('bad-value', line, 'Write an item ID after "@item"');
+    if (RESERVED_ITEM_IDS.has(id)) return this.error('bad-value', line, `"${id}" cannot be an item ID`);
+    const decl: ItemDecl = { id, label: null, tone: null, at: null, width: null, line };
+    const label: string[] = [];
+    for (const w of words) {
+      const kv = /^(tone|at|w)=(.*)$/.exec(w);
+      if (!kv) {
+        label.push(w);
+        continue;
+      }
+      const value = kv[2] as string;
+      if (kv[1] === 'at') {
+        if (value === '') return this.error('bad-value', line, 'Write a node ID after "at="');
+        decl.at = value;
+      } else if (kv[1] === 'tone') {
+        const n = toNumber(value);
+        if (n === null || !Number.isInteger(n) || n < 1 || n > 6) return this.error('bad-value', line, 'tone must be an integer from 1 to 6');
+        decl.tone = n;
+      } else {
+        const n = toNumber(value);
+        if (n === null || n < 24 || n > 240) return this.error('bad-value', line, 'w must be a number from 24 to 240');
+        decl.width = n;
+      }
+    }
+    if (label.length > 0) decl.label = label.join(' ');
+    if (!this.countItem(id, line)) return;
+    this.items.push(decl);
+  }
+
+  private readCap(body: string, line: number): void {
+    const [node, count, ...extra] = body.split(/\s+/).filter((w) => w !== '');
+    if (node === undefined) return this.error('bad-value', line, 'Write "@cap <node> <count>"');
+    const n = count === undefined ? 1 : toNumber(count);
+    if (extra.length > 0 || n === null || !Number.isInteger(n) || n < 1 || n > 50) {
+      return this.error('bad-value', line, 'The count after "@cap <node>" must be an integer from 1 to 50');
+    }
+    this.caps.push({ node, value: n, line });
+  }
+
+  private readNote(body: string, line: number): void {
+    const m = /^(\S+)\s*(.*)$/.exec(body);
+    if (!m) return this.error('bad-value', line, 'Write "@note <node> <text>"');
+    this.notes.push({ node: m[1] as string, value: m[2] as string, line });
+  }
+
+  private readLegend(body: string, line: number): void {
+    const m = /^(\S+)\s*(.*)$/.exec(body);
+    const effect = m?.[1];
+    const text = m?.[2] ?? '';
+    if (effect === undefined || !(EFFECTS as readonly string[]).includes(effect)) {
+      return this.error('bad-value', line, `"@legend" takes one of: ${EFFECTS.join(', ')}`);
+    }
+    if (text === '') return this.error('bad-value', line, `Write the text for "${effect}", or "off" to hide it`);
+    this.legend.push({ effect: effect as Effect, text: text === 'off' ? null : text, line });
+  }
+
+  private readOption(body: string, line: number): void {
+    const [name, value, ...extra] = body.split(/\s+/).filter((w) => w !== '');
+    if (name === undefined || !isOptionName(name)) {
+      return this.error('bad-value', line, `Unknown option "${name ?? ''}"`);
+    }
+    const read = value === undefined || extra.length > 0 ? undefined : readOption(name, value);
+    if (read === undefined) {
+      return this.error('bad-value', line, `Option "${name}" takes ${optionRange(name)}; the default is used`);
+    }
+    (this.options as Record<string, unknown>)[name] = read;
+  }
+
+  private readStep(body: string, line: number): void {
+    if (this.steps.length >= LIMITS.steps) {
+      return this.overLimit(line, `More than ${LIMITS.steps} steps; the diagram is left static`);
+    }
+    const cut = body.search(/[:：]/);
+    const name = (cut < 0 ? body : body.slice(0, cut)).trim();
+    const caption = cut < 0 ? '' : body.slice(cut + 1).trim();
+    if (this.group === 0 || (this.beat !== null && this.steps.length > 0)) this.group++;
+    const step: Step = { name, caption, dur: 1, beat: this.beat, group: this.group, line, events: [] };
+    this.beat = null;
+    this.steps.push(step);
+    this.current = step;
+  }
+
+  private readDur(body: string, line: number): void {
+    if (!this.current) return this.error('do-before-step', line, '"@dur" must come after a "@step"');
+    const n = toNumber(body);
+    if (n === null || n <= 0 || n > 20) return this.error('bad-value', line, '"@dur" takes a number greater than 0 and up to 20');
+    this.current.dur = n;
+  }
+
+  private readDo(body: string, line: number): void {
+    if (!this.current) return this.error('do-before-step', line, '"@do" must come after a "@step"');
+    const event = parseEvent(body, line);
+    if (isError(event)) {
+      this.errors.push(event);
+      return;
+    }
+    if (this.current.events.length >= LIMITS.eventsPerStep) {
+      return this.overLimit(line, `More than ${LIMITS.eventsPerStep} "@do" lines in one step; the diagram is left static`);
+    }
+    for (const id of eventItems(event)) if (!this.countItem(id, line)) return;
+    this.current.events.push(event);
+  }
+}
+
+/** The item IDs an event names. */
+export function eventItems(e: ScriptEvent): string[] {
+  if (e.type === 'busy' || e.type === 'flag' || e.type === 'note') return [];
+  return e.type === 'copy' ? [e.item, e.as] : [e.item];
+}

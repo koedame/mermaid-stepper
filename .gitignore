@@ -1,0 +1,8 @@
+node_modules/
+dist/
+test-dist/
+coverage/
+playwright-report/
+test-results/
+screenshots/
+*.tgz

@@ -1,0 +1,72 @@
+{
+  "name": "mermaid-stepper",
+  "version": "0.1.0",
+  "description": "Step-by-step animation for Mermaid flowcharts and state diagrams, written as %% @ comment lines",
+  "keywords": [
+    "mermaid",
+    "diagram",
+    "flowchart",
+    "state-diagram",
+    "animation",
+    "step",
+    "visualization"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/koedame/mermaid-stepper.git"
+  },
+  "homepage": "https://github.com/koedame/mermaid-stepper#readme",
+  "bugs": {
+    "url": "https://github.com/koedame/mermaid-stepper/issues"
+  },
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./mermaid": {
+      "types": "./dist/mermaid.d.ts",
+      "import": "./dist/mermaid.js"
+    },
+    "./dist/mermaid-stepper.min.js": "./dist/mermaid-stepper.min.js",
+    "./package.json": "./package.json"
+  },
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist/*.js",
+    "dist/**/*.d.ts"
+  ],
+  "sideEffects": [
+    "./dist/mermaid.js",
+    "./dist/mermaid-stepper.min.js"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
+    "test:package": "vitest run --config vitest.package.config.ts",
+    "screenshots": "node scripts/screenshots.mjs"
+  },
+  "peerDependencies": {
+    "mermaid": "^11.17.2 || ^12.3.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.1",
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "eslint": "10.15.0",
+    "mermaid-10": "npm:mermaid@10.9.8",
+    "mermaid-11": "npm:mermaid@11.17.2",
+    "mermaid-11-min": "npm:mermaid@11.17.2",
+    "mermaid-12": "npm:mermaid@12.4.0",
+    "mermaid-12-min": "npm:mermaid@12.3.0",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.73.0",
+    "vitest": "5.1.1"
+  }
+}
