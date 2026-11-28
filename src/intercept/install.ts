@@ -19,6 +19,7 @@ interface RenderResult {
 }
 interface MermaidLike {
   mermaidAPI?: { reset?: () => void };
+  registerExternalDiagrams?: (diagrams: unknown[]) => unknown;
   run: (options?: RunOptions) => Promise<void>;
   render: (id: string, text: string, container?: Element) => Promise<RenderResult>;
   init?: (config?: unknown, nodes?: unknown, callback?: Callback) => Promise<void>;
@@ -54,9 +55,13 @@ interface Pending {
   drawn: boolean;
 }
 
-/** What `prepare` found. `resetAfter` is set when Mermaid's last diagram got a spacing directive from us. */
+/**
+ * What `prepare` found. `spaced` is set when a source got a spacing directive from us;
+ * `resetAfter` when that was the last diagram Mermaid draws.
+ */
 interface Prepared {
   pending: Pending[];
+  spaced: boolean;
   resetAfter: boolean;
 }
 
@@ -73,6 +78,7 @@ function wantsWideSpacing(parsed: ParseResult): boolean {
  */
 function prepare(elements: Element[]): Prepared {
   const pending: Pending[] = [];
+  let spaced = false;
   let resetAfter = false;
   for (const element of elements) {
     if (element.getAttribute('data-processed')) continue;
@@ -84,10 +90,22 @@ function prepare(elements: Element[]): Prepared {
     pending.push({ element, source, parsed, drawn: false });
     if (parsed.script && wantsWideSpacing(parsed)) {
       element.textContent = withWideSpacing(source, parsed.script.direction);
+      spaced = true;
       resetAfter = !hasOwnConfig(source);
     }
   }
-  return { pending, resetAfter };
+  return { pending, spaced, resetAfter };
+}
+
+/**
+ * Mermaid's `run` reads directives from each source before it has registered its diagram types
+ * when the page never called `initialize`, and then fails on any source with an init directive.
+ * Registering an empty list of extra diagrams registers the built-in types without touching
+ * the config, so the spacing directive cannot make the page's diagrams fail.
+ */
+function registerDiagramTypes(m: MermaidLike): void {
+  const result = m.registerExternalDiagrams?.([]);
+  if (result && typeof (result as Promise<void>).catch === 'function') (result as Promise<void>).catch(() => undefined);
 }
 
 function targets(options: RunOptions): Element[] {
@@ -208,12 +226,13 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
   const originalRun = m.run;
   m.run = function (this: unknown, options?: RunOptions) {
     let call = options;
-    let prepared: Prepared = { pending: [], resetAfter: false };
+    let prepared: Prepared = { pending: [], spaced: false, resetAfter: false };
     try {
       const opts: RunOptions = { ...(options ?? {}) };
       // Mermaid needs one of the two; with neither it fails. Fill in its own default.
       if (!opts.nodes && !opts.querySelector) opts.querySelector = '.mermaid';
       prepared = prepare(targets(opts));
+      if (prepared.spaced) registerDiagramTypes(m);
       opts.postRenderCallback = chainCallback(prepared.pending, options?.postRenderCallback);
       call = opts;
     } catch (error) {
@@ -226,7 +245,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
   if (typeof originalInit === 'function') {
     m.init = function (this: unknown, config?: unknown, nodes?: unknown, callback?: Callback) {
       let wrapped = callback;
-      let prepared: Prepared = { pending: [], resetAfter: false };
+      let prepared: Prepared = { pending: [], spaced: false, resetAfter: false };
       try {
         // The same targets Mermaid's init picks: a selector, one element, or a list of them.
         const list = typeof nodes === 'string'
@@ -237,6 +256,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
               ? Array.from(nodes as ArrayLike<Element>)
               : Array.from(document.querySelectorAll('.mermaid'));
         prepared = prepare(list);
+        if (prepared.spaced) registerDiagramTypes(m);
         wrapped = chainCallback(prepared.pending, callback);
       } catch (error) {
         internalError(error);

@@ -43,3 +43,11 @@ for (const [name, source] of PAIR) {
     expect(withLib.configBefore).toBe(without.configBefore);
   });
 }
+
+test('IT-0002: when the page draws on load without ever calling initialize, a "spacing wide" diagram is still drawn and animated', async ({ page, site }) => {
+  const wide = (PAIR[0]?.[1] as string).replace(/\n/, '\n  %% @option spacing wide\n');
+  await site.open(scriptPage({ diagrams: [wide, PAIR[1]?.[1] as string] }));
+  await page.waitForFunction(() => Array.from(document.querySelectorAll('.mermaid')).every((e) => e.getAttribute('data-processed')));
+  await expect.poll(() => page.evaluate(() => window.mermaidStepper.players.length)).toBe(2);
+  expect(await page.locator('#d1 [data-ms-part="stage"] > svg').count()).toBe(1);
+});
