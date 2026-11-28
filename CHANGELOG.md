@@ -10,4 +10,4 @@ First release.
 - Mistakes in a script are listed under the diagram with line numbers, including the three comment forms that break Mermaid.
 - JavaScript API: `install`, `parse`, `attach`, `get`, `players`, `version`, and per-diagram `next`, `prev`, `goto`, `play`, `pause`, `reset`, `view`, `push`, `state`, `errors`, `destroy`, with `mermaid-stepper:ready`, `mermaid-stepper:step` and `mermaid-stepper:error` events.
 
-Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-PENDING`
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-2qYsE8pHPGV0EbfSnGShKUU8F8LcxPdtLIzVuwzzR6zpZqY47byy9m1is6ERtR39`
