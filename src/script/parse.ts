@@ -31,14 +31,38 @@ export function splitLines(source: string): string[] {
   return source.replace(/\r\n?/g, '\n').split('\n');
 }
 
-/** True when the source has any `%% @`, which is what makes it a scripted diagram. */
+/** True when the source has any `%% @`: it may be a scripted diagram, and `parse` tells. */
 export function hasScript(source: string): boolean {
   return HAS_SCRIPT.test(source);
 }
 
+const TRAILING_WORD = /%%\s*@(\S*)/;
+
+function unknownDirective(word: string, line: number): ScriptError {
+  return { kind: 'unknown-directive', line, message: word === '' ? 'Write a directive name after "@"' : `Unknown directive "@${word}"` };
+}
+
+/**
+ * A diagram is scripted when some `%% @word` (on a line of its own or after diagram code)
+ * names a directive. Comments such as `%% @todo` alone leave it a plain diagram; their words
+ * are returned so that `parse` can still list them.
+ */
+function scriptWords(lines: string[]): { scripted: boolean; unknown: ScriptError[] } {
+  const unknown: ScriptError[] = [];
+  let scripted = false;
+  lines.forEach((text, i) => {
+    const word = (DIRECTIVE_LINE.exec(text) ?? (COMMENT_LINE.test(text) ? null : TRAILING_WORD.exec(text)))?.[1];
+    if (word === undefined) return;
+    if (isOneOf(DIRECTIVES, word)) scripted = true;
+    else unknown.push(unknownDirective(word, i + 1));
+  });
+  return { scripted, unknown };
+}
+
 /**
  * Reads the script out of a Mermaid source. Never throws: anything it cannot read becomes
- * an entry in `errors`. Returns `{ script: null, errors: [] }` for a source without `%% @`.
+ * an entry in `errors`. Returns `{ script: null, errors: [] }` for a source without `%% @`,
+ * and `script: null` with the unknown words for one whose `%% @` words are no directives.
  */
 export function parse(source: string): ParseResult {
   if (typeof source !== 'string' || !hasScript(source)) return { script: null, errors: [] };
@@ -53,6 +77,8 @@ export function parse(source: string): ParseResult {
     };
   }
   const lines = splitLines(source);
+  const words = scriptWords(lines);
+  if (!words.scripted) return { script: null, errors: words.unknown };
   const errors = lint(lines);
   const header = readHeader(lines);
   if (header.kind === null) {
@@ -211,7 +237,7 @@ class Reader {
     const word = m[1] as string;
     const body = (m[2] as string).trim();
     if (!isOneOf(DIRECTIVES, word)) {
-      this.error('unknown-directive', line, word === '' ? 'Write a directive name after "@"' : `Unknown directive "@${word}"`);
+      this.errors.push(unknownDirective(word, line));
       return;
     }
     switch (word) {

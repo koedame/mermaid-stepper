@@ -190,6 +190,18 @@ describe('FT-0001: directives that are not in the table', () => {
     expect(script?.steps).toHaveLength(1);
   });
 
+  test('FT-0001: when no "%% @" word is a directive (an existing "%% @todo" comment), there is no script and only the unknown words are listed', () => {
+    expect(parse(flow('%% @todo tidy this up', '%%', '%% @fixme'))).toEqual({
+      script: null,
+      errors: [
+        { kind: 'unknown-directive', line: 3, message: 'Unknown directive "@todo"' },
+        { kind: 'unknown-directive', line: 5, message: 'Unknown directive "@fixme"' },
+      ],
+    });
+    expect(parse('pie\n  "a" : 1\n  %% @todo').script).toBeNull();
+    expect(parse('pie\n  "a" : 1\n  %% @todo').errors.map((e) => e.kind)).toEqual(['unknown-directive']);
+  });
+
   test('FT-0001: when a source has no "%% @" at all, there is no script and no error is looked for', () => {
     expect(parse('flowchart LR\n  a --> b\n%%\n  %% plain comment')).toEqual({ script: null, errors: [] });
   });

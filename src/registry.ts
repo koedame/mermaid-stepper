@@ -108,7 +108,8 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
   const result = parsed ?? parse(source);
   const fatal = result.errors.some((e) => FATAL_KINDS.has(e.kind));
   if (fatal || !result.script) {
-    showStaticErrors(host, result.errors);
+    // Without a fatal mistake and without a script, the `%% @` words were only comments.
+    showStaticErrors(host, fatal ? result.errors : []);
     return null;
   }
   const snapshot = { parent: svg.parentNode, next: svg.nextSibling, attrs: svg.getAttributeNames().map((n) => [n, svg.getAttribute(n) as string] as const) };

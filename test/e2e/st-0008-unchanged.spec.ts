@@ -4,12 +4,14 @@ import { PAIR } from './support/examples';
 
 const PLAIN_FLOW = 'flowchart TD\n  a[Start] --> b{Check}\n  b -->|yes| c[Done]\n  b -->|no| a';
 const SEQUENCE = 'sequenceDiagram\n  Alice->>Bob: Hello\n  Bob-->>Alice: Hi';
+/** A comment that starts with "@" but names no directive: still a diagram without a script. */
+const TODO = 'flowchart LR\n  a --> b\n  %% @todo tidy this up';
 
 for (const [name, scripted] of PAIR) {
-  test(`ST-0008: when the add-on is added to a page with its own theme and layout, diagrams without a script, the config, and the node positions of a scripted diagram (${name}) are unchanged`, async ({ page, site }) => {
+  test(`ST-0008: when the add-on is added to a page with its own theme and layout, diagrams without a script (one with a "%% @todo" comment), the config, and the node positions of a scripted diagram (${name}) are unchanged`, async ({ page, site }) => {
     const capture = async (addOn: AddOn) => {
       await site.open(scriptPage({
-        diagrams: [PLAIN_FLOW, SEQUENCE, scripted],
+        diagrams: [PLAIN_FLOW, SEQUENCE, TODO, scripted],
         addOn,
         harness: true,
         init: { startOnLoad: false, deterministicIds: true, theme: 'forest', layout: 'dagre', flowchart: { nodeSpacing: 60 } },
@@ -17,10 +19,10 @@ for (const [name, scripted] of PAIR) {
       }));
       await waitForDone(page);
       return page.evaluate(() => ({
-        plain: [document.querySelector('#d1 svg')?.outerHTML, document.querySelector('#d2 svg')?.outerHTML],
+        plain: ['#d1', '#d2', '#d3'].map((id) => document.querySelector(id)?.innerHTML),
         configBefore: window.configBefore,
         configAfter: JSON.stringify(window.mermaid.mermaidAPI.getConfig()),
-        nodes: window.__T.nodes('#d3'),
+        nodes: window.__T.nodes('#d4'),
       }));
     };
     const without = await capture('none');
@@ -33,7 +35,9 @@ for (const [name, scripted] of PAIR) {
       const other = withLib.nodes[id] as typeof box;
       for (const k of ['x0', 'y0', 'x1', 'y1'] as const) expect(Math.abs(other[k] - box[k]), `${id}.${k}`).toBeLessThan(0.01);
     }
-    expect(await page.locator('#d3 [data-ms-part="next"]').count()).toBe(1);
+    expect(await page.locator('#d4 [data-ms-part="next"]').count()).toBe(1);
+    expect(await page.locator('#d3 [data-ms-part]').count()).toBe(0);
+    expect(site.problems).toEqual([]);
   });
 }
 
