@@ -251,14 +251,9 @@ for (const flow of ['LR', 'RL', 'TB', 'BT'] as const) {
   test(`FT-0009: when the first sides of a node in a ${flow} diagram have no room, its item waits on the next side in the order the syntax page gives (${order.join(', ')}), at full size`, async ({ page, site }) => {
     const hosts = order.map((_, k) => `w${k}`);
     const source = (sides: SideName[]) => [`flowchart ${flow}`, '  c', ...sides.map((s) => `  ${s}`), '  %% @item X at=c', '  %% @step wait', '  %% @do X ok'].join('\n');
-    await site.open(scriptPage({
-      diagrams: [],
-      harness: true,
-      before: hosts.map((h, k) => walled(h, order.slice(0, k))).join('\n'),
-      init: { startOnLoad: false },
-      script: `${JSON.stringify(hosts)}.forEach((h, k) => window.mermaidStepper.attach(document.getElementById(h), ${JSON.stringify(order.map((_, k) => source(order.slice(0, k))))}[k])); window.done = true;`,
-    }));
-    await waitForDone(page);
+    await site.open(scriptPage({ diagrams: [], harness: true, before: hosts.map((h, k) => walled(h, order.slice(0, k))).join('\n'), init: { startOnLoad: false } }));
+    const sources = order.map((_, k) => source(order.slice(0, k)));
+    await page.evaluate(([hs, srcs]) => hs.forEach((h, k) => window.mermaidStepper.attach(document.getElementById(h)!, srcs[k])), [hosts, sources] as const);
     for (const [k, host] of hosts.entries()) {
       const seen = await page.evaluate((h) => {
         window.mermaidStepper.get(document.getElementById(h))!.goto(1, 1);
@@ -354,12 +349,11 @@ test('FT-0009: when an edge comes into a node of a left-to-right diagram from ab
     <g class="edgePaths"><path d="M200,90 L200,185" fill="none" stroke="black"></path></g>
   </svg></div>`;
   const source = 'flowchart LR\n  n --> c\n  %% @item X at=c\n  %% @step wait\n  %% @do X ok';
-  await site.open(scriptPage({ diagrams: [], harness: true, before: drawing, init: { startOnLoad: false }, script: `window.mermaidStepper.attach(document.getElementById('d1'), ${JSON.stringify(source)}); window.done = true;` }));
-  await waitForDone(page);
-  const seen = await page.evaluate(() => {
-    window.mermaidStepper.players[0]!.goto(1, 1);
+  await site.open(scriptPage({ diagrams: [], harness: true, before: drawing, init: { startOnLoad: false } }));
+  const seen = await page.evaluate((src) => {
+    window.mermaidStepper.attach(document.getElementById('d1')!, src)!.goto(1, 1);
     return { ...window.__T.onScreen('#d1'), unit: window.__T.unitsPerPixel('#d1') };
-  });
+  }, source);
   const tag = seen.items['X']!;
   expect(sideOf(tag, seen.nodes['c']!)).toBe('below');
   expect((tag.x1 - tag.x0) * seen.unit, 'the width of the tag, in units').toBeCloseTo(60, 0);
