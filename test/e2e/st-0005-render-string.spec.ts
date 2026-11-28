@@ -179,3 +179,26 @@ test('ST-0005: when Mermaid rejects a scripted source drawn from a string, drawi
   await waitForDone(page);
   await expect.poll(() => page.evaluate(() => document.querySelectorAll('#box [data-ms-part="next"]').length)).toBe(1);
 });
+
+test('ST-0005: when a page draws under one id again before the last drawing has finished (a live preview), the drawing it puts in gets one player for its own script and Mermaid\'s unfinished drawing gets none', async ({ page, site }) => {
+  const [, first] = PAIR[0] as [string, string];
+  const second = `${first}\n  %% @step extra\n  %% @do A -> q`;
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="box"></div>',
+    init: { startOnLoad: false },
+    script: `
+      (async () => {
+        const a = mermaid.render('preview', ${JSON.stringify(first)});
+        const b = mermaid.render('preview', ${JSON.stringify(second)});
+        const [ra, rb] = await Promise.all([a, b]);
+        window.returned = [ra.svg, rb.svg].map((s) => s.includes('ms-player') || s.includes('ms-overlay'));
+        document.getElementById('box').innerHTML = rb.svg;
+        window.done = true;
+      })();`,
+  }));
+  await waitForDone(page);
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll('#box [data-ms-part="next"]').length)).toBe(1);
+  expect(await page.evaluate(() => window.returned)).toEqual([false, false]);
+  expect(await page.evaluate(() => window.mermaidStepper.players.map((p) => p.state.total))).toEqual([await page.evaluate((s) => window.mermaidStepper.parse(s).script!.steps.length, second)]);
+});

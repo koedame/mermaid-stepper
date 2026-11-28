@@ -22,8 +22,12 @@ const sourcesById = new Map<string, string>();
 const RENDER_SOURCES = 100;
 /** Frames Mermaid made for scripted diagrams drawn from a string (`securityLevel: 'sandbox'`), by their `src`. */
 const sandboxedFrames = new Set<string>();
-/** Render ids Mermaid is drawing right now; their SVG is in the page while it draws, but not finished. */
-const rendering = new Set<string>();
+/**
+ * Render ids Mermaid is drawing right now, with how many drawings under each are under way: its
+ * SVG is in the page while it draws, but not finished. A page may start the next drawing under
+ * an id before the last one has finished (a live preview).
+ */
+const rendering = new Map<string, number>();
 /** SVGs put back by `destroy()`; seeing them inserted again must not attach a new player. */
 const released = new WeakSet<Element>();
 let warnedUnreadable = false;
@@ -78,7 +82,8 @@ export function sandboxedInserted(frame: HTMLIFrameElement): void {
 
 /** Marks a render id as being drawn (its SVG is not finished), or as finished. */
 export function setRendering(id: string, busy: boolean): void {
-  if (busy) rendering.add(id);
+  const count = (rendering.get(id) ?? 0) + (busy ? 1 : -1);
+  if (count > 0) rendering.set(id, count);
   else rendering.delete(id);
 }
 
