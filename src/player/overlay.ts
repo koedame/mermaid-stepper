@@ -175,7 +175,6 @@ export class Overlay {
       for (const t of plan.touches.values()) if (t.spawnAt !== null) atLeast(t.spawnAt, 1);
       for (const m of plan.moves) atLeast(m.from, 1);
     }
-    const nodes = [...this.boxes.values()];
     /** What a node shows at a place after each step: the box of its items and free places, if any. */
     const shown = (id: string, place: Place): (Box | null)[] => {
       const counts = waiting.get(id);
@@ -206,7 +205,8 @@ export class Overlay {
           const place = { side, scale };
           const region = this.region(id, place, n);
           let cover = 0;
-          for (const b of nodes) cover += overlap(region, b);
+          // The node's own box does not count: its items are beside it by construction.
+          for (const [other, b] of this.boxes) if (other !== id) cover += overlap(region, b);
           let mine: (Box | null)[] | null = null;
           for (const other of chosen) {
             // Only nodes whose items could reach each other are compared step by step.
@@ -361,7 +361,8 @@ export class Overlay {
       case 'top': return row(box.y0 - h / 2 - GAP_ROW);
       case 'bottom': return row(box.y1 + NOTE_ROOM + h / 2);
       case 'right': return column(box.x1 + w / 2 + GAP_COLUMN);
-      case 'left': return column(box.x0 - w / 2 - GAP_COLUMN);
+      // A tag's mark sticks out on its right, so on the left the column keeps the gap from the mark.
+      case 'left': return column(box.x0 - w / 2 - GAP_COLUMN - MARK_OUT * place.scale);
     }
   }
 

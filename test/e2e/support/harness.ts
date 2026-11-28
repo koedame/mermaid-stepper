@@ -150,6 +150,12 @@ export function isSeen(el: Element): boolean {
   return true;
 }
 
+/** How many units of the SVG's own coordinates one pixel on screen is. */
+export function unitsPerPixel(target: Element | string): number {
+  const ctm = svgIn(target).getScreenCTM();
+  return ctm ? 1 / Math.hypot(ctm.a, ctm.b) : 1;
+}
+
 /**
  * Where things are on screen, read with getBoundingClientRect and not through the library's own
  * coordinates: the SVG, each node (by node ID), and each item that can be seen (its tag).

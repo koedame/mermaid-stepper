@@ -214,3 +214,85 @@ test('FT-0009: when a node has another node close on every side, its item is dra
   const tag = seen.items['X']!;
   expect(tag.x1 - tag.x0, 'the width of the tag').toBeLessThan(60);
 });
+
+type SideName = 'above' | 'below' | 'left' | 'right';
+
+/** The sides the items of a node are tried on, in order, for each direction, as docs/syntax.md gives them. */
+const SIDE_ORDER: Record<Flow, SideName[]> = {
+  LR: ['above', 'below', 'right', 'left'],
+  RL: ['above', 'below', 'left', 'right'],
+  TB: ['right', 'left', 'below', 'above'],
+  BT: ['right', 'left', 'above', 'below'],
+};
+
+/**
+ * A drawing made by hand in the shape Mermaid draws: node c, and on each side named a node 10 units
+ * away, which leaves no room there for an item at any size.
+ */
+const walled = (host: string, sides: SideName[]) => {
+  const at: Record<SideName, [number, number]> = { above: [170, 145], below: [170, 225], left: [100, 185], right: [240, 185] };
+  const node = (id: string, k: number, [x, y]: [number, number]) => `<g class="node" id="${host}-svg-flowchart-${id}-${k}"><rect x="${x}" y="${y}" width="60" height="30"></rect></g>`;
+  return `<div id="${host}"><svg id="${host}-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400" style="max-width: 400px">
+    ${node('c', 0, [170, 185])}${sides.map((s, k) => node(s, k + 1, at[s])).join('')}
+  </svg></div>`;
+};
+
+/** Which side of a node a box is on, or null when it is on none of them. */
+const sideOf = (box: Rect, node: Rect): SideName | null => {
+  if (box.y1 <= node.y0 + 0.5) return 'above';
+  if (box.y0 >= node.y1 - 0.5) return 'below';
+  if (box.x1 <= node.x0 + 0.5) return 'left';
+  if (box.x0 >= node.x1 - 0.5) return 'right';
+  return null;
+};
+
+for (const flow of ['LR', 'RL', 'TB', 'BT'] as const) {
+  const order = SIDE_ORDER[flow];
+  test(`FT-0009: when the first sides of a node in a ${flow} diagram have no room, its item waits on the next side in the order the syntax page gives (${order.join(', ')}), at full size`, async ({ page, site }) => {
+    const hosts = order.map((_, k) => `w${k}`);
+    const source = (sides: SideName[]) => [`flowchart ${flow}`, '  c', ...sides.map((s) => `  ${s}`), '  %% @item X at=c', '  %% @step wait', '  %% @do X ok'].join('\n');
+    await site.open(scriptPage({
+      diagrams: [],
+      harness: true,
+      before: hosts.map((h, k) => walled(h, order.slice(0, k))).join('\n'),
+      init: { startOnLoad: false },
+      script: `${JSON.stringify(hosts)}.forEach((h, k) => window.mermaidStepper.attach(document.getElementById(h), ${JSON.stringify(order.map((_, k) => source(order.slice(0, k))))}[k])); window.done = true;`,
+    }));
+    await waitForDone(page);
+    for (const [k, host] of hosts.entries()) {
+      const seen = await page.evaluate((h) => {
+        window.mermaidStepper.get(document.getElementById(h))!.goto(1, 1);
+        return { ...window.__T.onScreen(`#${h}`), unit: window.__T.unitsPerPixel(`#${h}`) };
+      }, host);
+      const tag = seen.items['X']!;
+      expect(sideOf(tag, seen.nodes['c']!), `${order.slice(0, k).join(', ') || 'nothing'} walled off`).toBe(order[k]);
+      expect((tag.x1 - tag.x0) * seen.unit, 'the width of the tag, in units').toBeCloseTo(60, 0);
+      for (const [node, box] of Object.entries(seen.nodes)) expect(overlap(tag, box), `X covers ${node}`).toBe(0);
+    }
+  });
+}
+
+test('FT-0009: when a node of a top-down diagram has a neighbour close on its right and room on its left, its items wait on its left at full size, covering no node', async ({ page, site }) => {
+  const source = [
+    'flowchart TB',
+    '  top1[Top one] & top2[Top two] --> b[Busy node]',
+    '  top2 --> c[Neighbour]',
+    '  b --> d[Below one] & e[Below two]',
+    '  %% @step s1',
+    '  %% @do X at b',
+    '  %% @do Y at b',
+  ].join('\n');
+  await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  const seen = await page.evaluate(() => {
+    window.mermaidStepper.players[0]!.goto(1, 1);
+    return { ...window.__T.onScreen('#d1'), unit: window.__T.unitsPerPixel('#d1') };
+  });
+  const busy = seen.nodes['b']!;
+  for (const id of ['X', 'Y']) {
+    const tag = seen.items[id]!;
+    expect(sideOf(tag, busy), id).toBe('left');
+    expect((tag.x1 - tag.x0) * seen.unit, `the width of ${id}, in units`).toBeCloseTo(60, 0);
+    for (const [node, box] of Object.entries(seen.nodes)) expect(overlap(tag, box), `${id} covers ${node}`).toBe(0);
+  }
+});
