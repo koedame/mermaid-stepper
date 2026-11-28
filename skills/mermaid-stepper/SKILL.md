@@ -14,11 +14,11 @@ The script is only comments, so the same source still renders as a static diagra
 **Do not use it** when:
 
 - The diagram is not a `flowchart` / `graph` or `stateDiagram-v2` / `stateDiagram`. Sequence, class, ER, Gantt and other diagrams stay static.
-- Items would have to sit on a subgraph or a composite state. Those cannot be places.
+- Items would have to sit on a subgraph, a composite state or a state diagram's `[*]`. Those cannot be places; draw a named node instead.
 - Nothing changes over time. A plain diagram says it better.
 - The page draws Mermaid with `securityLevel: 'sandbox'`. Nothing can be laid over such diagrams.
 
-**More to read**: every rule of the syntax is in [docs/syntax.md](../../docs/syntax.md), and four worked examples are in [examples/](../../examples/): a queue (`queue.mmd`), an approval state diagram (`approval.mmd`), a CPU loop (`cpu.mmd`) and a cache with a hit and a miss (`cache.mmd`). Both are also in the npm package (`node_modules/mermaid-stepper/`) and at https://github.com/koedame/mermaid-stepper.
+**More to read**: every rule of the syntax is in [docs/syntax.md](../../docs/syntax.md), and four worked examples are in [examples/](../../examples/): a queue (`queue.mmd`), an approval state diagram (`approval.mmd`), a CPU loop (`cpu.mmd`) and a cache with a hit and a miss (`cache.mmd`). Those links work inside the repository and the npm package; if this folder was copied out on its own, find both under `node_modules/mermaid-stepper/` or at https://github.com/koedame/mermaid-stepper.
 
 ## Design the diagram
 
@@ -43,12 +43,12 @@ Go through these five before writing a line. When the motion does not match what
 
    Mermaid does the layout, so a loop is drawn as a row with an arrow back, not a circle. Prefer `LR`: items sit above the nodes in a left-to-right diagram and to their right in a top-down one.
 3. **Choose the items and the places.** Items are what the eye follows: a request, a form, an instruction. Make them countable nouns. Places are Mermaid nodes; in a state diagram they are states, not people or parts. A count or an amount at a place (searches so far, stock left) goes in a `note`, not in an item. Keep to 3 to 8 nodes and leave out anything the claim does not need.
-4. **Write the steps.** For each step, write down what happens, the `@do` lines, and what that motion tells the viewer. Drop any line whose third part you cannot write. A claim such as "faster" or "safer" needs a comparison: run the same input twice and start each run with `@beat`.
-5. **Watch it without the text.** Skip the captions and watch only the motion. If the claim does not come through, go back to steps 2 to 4 rather than adding words. Then switch to the Mermaid view: with the animation off, the diagram must still make sense, so put edge labels and anything else Mermaid can say into the Mermaid code.
+4. **Write the steps.** For each step, write down what happens, the `@do` lines, and what that motion tells the viewer. Drop any line whose third part you cannot write. A claim such as "faster" or "safer" needs a comparison: run the same input twice and start each run with `@beat`. Items stay where they are across `@beat`, so give the second run new item IDs and take the old ones off with `end`.
+5. **Watch it without the text.** Skip the captions and watch only the motion (if you cannot open a browser, ask the person to). If the claim does not come through, go back to steps 2 to 4 rather than adding words. Then switch to the Mermaid view: with the animation off, the diagram must still make sense, so put edge labels and anything else Mermaid can say into the Mermaid code.
 
 ## Cheat sheet
 
-A script line is a line of its own: indentation, `%%`, `@directive`, then its text. Name nodes by their Mermaid node ID, never by their label. With every `%% @` line removed, the rest must be valid Mermaid.
+A script line is a line of its own: indentation, `%%`, `@directive`, a space, then its text. Name nodes by their Mermaid node ID, never by their label. With every `%% @` line removed, the rest must be valid Mermaid.
 
 <!-- list: directives -->
 | Directive | Form | What it does |
@@ -61,19 +61,19 @@ A script line is a line of its own: indentation, `%%`, `@directive`, then its te
 | `@legend` | `@legend <effect> <text>` or `@legend <effect> off` | Rewords or hides a row of the legend |
 | `@option` | `@option <name> <value>` | A display setting |
 | `@beat` | `@beat <name>` | A new round starts at the next step |
-| `@step` | `@step <name>[: <caption>]` | Starts a step; the caption follows the first `:` |
+| `@step` | `@step <name>[: <caption>]` | Starts a step; the caption follows the first `:` or `：` |
 | `@dur` | `@dur <factor>` | Length of this step, above 0 and up to 20 |
 | `@do` | `@do <event>` | Something that happens in this step. Several `@do` lines happen together |
 
-Events after `@do` (`A`, `B` are items; `x`, `y`, `z` are nodes):
+Events after `@do` (`A`, `B` are items; `x`, `y`, `z` are nodes; `[x]` is where A appears, skipped when A is already on the diagram):
 
 | Event | Form |
 |---|---|
 | Appear at x, move to y | `A x -> y` |
 | Move | `A -> y` |
-| Take y; show the paths not taken | `A -> y not z` |
-| Go to y and come back | `A ~> y` |
-| Turned back at y, then to z | `A ~> y -> z` |
+| Take y; show the paths not taken | `A [x] -> y not z` |
+| Go to y and come back | `A [x] ~> y` |
+| Turned back at y, then to z | `A [x] ~> y -> z` |
 | Appear | `A at x` |
 | Copy to y; A stays | `A copy B -> y` |
 | Leave (fades) / be lost (leaves ×) | `A end` / `A lost` |
@@ -123,9 +123,9 @@ The legend under the diagram lists the effects the diagram uses. Reword the ones
 <!-- list: effects -->
 | Effect | Comes from | Means |
 |---|---|---|
-| `item` | any item | A thing that flows. While it sits on a node, it is there |
-| `move` | `->`, `~>` | It changed place; the lit arrow is the path and its direction |
-| `active` | any event | The node takes part in what happens now |
+| `item` | every diagram | A thing that flows. While it sits on a node, it is there |
+| `move` | `->`, `~>` | The lit arrow is the path being taken, and its direction |
+| `active` | every diagram | The node takes part in what happens now |
 | `slot` | `@cap` | Free places: how many more fit |
 | `work` | `busy` | Time is spent there; the bar is the progress |
 | `alt` | `not` | A path that was not taken |
@@ -139,10 +139,8 @@ The legend under the diagram lists the effects the diagram uses. Reword the ones
 ## Writing tips
 
 - Keep labels short: a word or two at the default item width of 60. Widen with `@option item 80`.
-- Step names: one or two words. Captions: one short sentence. `busy` labels: one word.
-- 4 to 8 steps per round and 16 in all. Split a longer story into several diagrams.
-- Do not put more items on a node than its `@cap`. When it is full, turn arrivals away with `~>`.
-- Draw an arrow for every path an item takes. Without one, the item flies in a straight line.
+- Step names: one or two words. Captions: one short sentence. `busy` labels: one word. 4 to 8 steps per round and 16 in all; split a longer story into several diagrams.
+- Do not put more items on a node than its `@cap`; when it is full, turn arrivals away with `~>`. Draw an arrow for every path an item takes, or it flies in a straight line.
 - `busy w 5 working…` spans 5 steps, and other events can happen meanwhile: that is how "arrivals while it works" is drawn.
 - Quote Mermaid labels that contain brackets or symbols: `pc["PC (next address)"]`.
 
@@ -176,7 +174,7 @@ Diagrams drawn with `mermaid.render()` get the controls once the SVG is put into
 
 ## Check the script
 
-`parse()` reads a source the way the page will and lists its mistakes, with no browser and no Mermaid. In a project with `mermaid-stepper` installed, save the diagram as `diagram.mmd`, save this as `check.mjs`, and run `node check.mjs diagram.mmd`:
+`parse()` reads a source the way the page will and lists its mistakes, with no browser and no Mermaid. Save this as `check.mjs` inside a project that has `mermaid-stepper` installed (any folder after `npm install mermaid-stepper` will do, even when the page itself only uses the `<script>` file), save the diagram as `diagram.mmd`, and run `node check.mjs diagram.mmd`:
 
 ```js
 import { readFileSync } from 'node:fs';
@@ -190,7 +188,7 @@ process.exitCode = script && errors.length === 0 ? 0 : 1;
 
 It exits with 0 only when there is a script with no mistakes. Line numbers count from the first line of the file.
 
-`parse()` does not see the drawing, so it cannot find `unknown-node` (a node ID the diagram does not have), nor any `unknown-item` that follows from it. Check every node ID in the script against the Mermaid code, then open the page: mistakes are listed under each diagram, and `mermaidStepper.players.flatMap((p) => p.errors)` in the console lists those of every diagram that plays.
+`parse()` does not see the drawing, so it cannot find `unknown-node` (a node ID the diagram does not have), nor any `unknown-item` that follows from it. Check every node ID in the script against the Mermaid code, then open the page (or ask the person to): mistakes are listed under each diagram. On a page that uses the `<script>` file, `mermaidStepper.players.flatMap((p) => p.errors)` in the console lists those of every diagram that plays; with npm, import `players` from `mermaid-stepper`.
 
 <!-- list: error-kinds -->
 | Kind | How to fix it |

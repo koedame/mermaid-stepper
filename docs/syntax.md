@@ -20,12 +20,12 @@ flowchart LR
 
 ## Lines
 
-- A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@` and a directive name, then the rest of the line. Spaces around the rest are dropped.
+- A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@` and a directive name, then a space and the rest of the line. Spaces around the rest are dropped. Anything other than a space right after the name is part of the name: `@step:Go` is the unknown directive `@step:Go`.
 - Lines that do not start with `%% @` are not part of the script: they are Mermaid, or ordinary comments.
 - A source with no `%% @` anywhere is not a scripted diagram. mermaid-stepper leaves it alone and reports nothing.
 - Directives name nodes by their Mermaid node ID, not by their label.
 - Removing every `%% @` line must leave valid Mermaid.
-- The diagram type and direction are read from the first line after any front matter (`---` … `---`), `%%{…}%%` directives, comments and blank lines. In a state diagram, the direction may come from a `direction` line.
+- The diagram type and direction are read from the first line after any front matter (`---` … `---`), `%%{…}%%` directives, comments and blank lines. Without a direction there, a state diagram takes it from its first `direction` line outside composite states, and a flowchart is top to bottom: Mermaid ignores a `direction` line at the top of a flowchart and applies one in a subgraph or composite state only there.
 - Line numbers in mistakes count from 1 at the first line of the source Mermaid reads: the string given to `mermaid.render()` or `parse()`, or the text of the element after Mermaid trims it and removes the common indentation.
 - Numbers are plain decimals: `3`, `1.5`, `.5`. Forms such as `1e3` are not numbers.
 
@@ -49,7 +49,7 @@ flowchart LR
 <!-- list: options -->
 | Name | Values | Default | Meaning |
 |---|---|---|---|
-| `mode` | `step` `play` `static` | `step` | `play` starts playing when the diagram opens (not when the system asks for reduced motion); `static` shows the picture of `step` and `t` with no controls, whatever `controls` says |
+| `mode` | `step` `play` `static` | `step` | `play` starts playing when the diagram opens, unless the first view is not `anim` or the system asks for reduced motion; `static` shows the picture of `step` and `t` with no controls, whatever `controls` says |
 | `step` | integer, 0 or more | `0` | The step shown first; 0 is before the first step |
 | `t` | 0 to 1 | `0.45` with `mode static`, otherwise `1` | Progress within that step |
 | `group` | integer, 1 or more | `1` | The round the overview shows; past the last round, the last one |
@@ -68,7 +68,7 @@ flowchart LR
 <!-- list: directives -->
 | Directive | Form | Meaning |
 |---|---|---|
-| `@beat` | `@beat <name>` | A new round (group) starts at the next `@step`. The first step is always in round 1 |
+| `@beat` | `@beat <name>` | A new round (group) starts at the next `@step`. The first step is always in round 1. Items stay where they are: to run the same input again, use new item IDs and take the old items off with `end` |
 | `@step` | `@step <name>[: <caption>]` | Starts a step. The first `:` or `：` separates the name from the caption |
 | `@dur` | `@dur <factor>` | Length of the latest step, as a factor: above 0, up to 20. Default 1 |
 | `@do` | `@do <event>` | Something that happens in the latest step. Several `@do` lines in a step happen at the same time |
@@ -85,7 +85,7 @@ What can follow `@do`. Words are separated by spaces. `A` and `B` are item IDs; 
 | Go and come back | `A [x] ~> y` | A goes to y and back to its node, keeping its place in the queue |
 | Turned back | `A [x] ~> y -> z` | A goes to y, turns back and moves to z |
 | Appear | `A at x` | A appears at x. If A is already on the diagram, nothing happens |
-| Copy | `A copy B -> y` | A copy of A, called B, is put on y; A stays. B takes the label and tone of its `@item` if declared, otherwise A's (not A's mark) |
+| Copy | `A copy B -> y` | A copy of A, called B, is put on y; A stays. With an `@item B`, B looks as that declares (its ID as the label when it gives none); without one, B takes A's label, tone and width, but not A's mark. If B is already on the diagram, nothing happens |
 | Leave | `A end` | A fades out and leaves the diagram |
 | Be lost | `A lost` | A disappears and leaves an × |
 | Relabel | `A = <text>` | Changes A's label |
@@ -117,7 +117,7 @@ Any other second word is the node the item appears at. So when a node has the sa
 | `@cap` count (1 when left out) | 1 | 50 | Same |
 | `@item` `w=` | 24 | 240 | Same |
 | `@dur` factor | above 0 | 20 | Same |
-| `busy` steps | 1 | the steps that are left | Below 1: `bad-value`. Past the last step: stops at the last step, no mistake |
+| `busy` steps | 1 | the steps that are left | Not a whole number, or below 1: `bad-value`. Past the last step: stops at the last step, no mistake |
 | `@option` numbers | the table above | the table above | `bad-value`; the default is used |
 
 ## Lines that break Mermaid
@@ -162,8 +162,8 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `do-before-step` | `@do` or `@dur` before the first `@step` | The line is ignored | Yes |
 | `bad-do` | An `@do` matches none of the event forms, is empty, or has words left over | The line is ignored | Yes |
 | `bad-value` | A value is out of range, not a number or not one of the choices; an unknown option or legend effect; `busy`, `flag` or `note` as an item ID | The directive is ignored, or the default is used | Yes |
-| `unknown-node` | A directive or event names a node the diagram does not have | It is ignored | No |
-| `unknown-item` | An event moves, changes or removes an item that has not appeared yet or has already left | The event is ignored | Yes, except those caused by events dropped for `unknown-node` |
+| `unknown-node` | A directive or event names a node the diagram does not have | It is ignored; for `@item … at=`, only `at` is | No |
+| `unknown-item` | An event moves, changes or removes an item that has not appeared yet or has already left | The event is ignored | Yes, except those that follow from what `unknown-node` drops |
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static | Yes |
 | `directive-in-script` | `%%{` in a script line | The diagram stays static | Yes |
 | `bare-comment` | A line with only `%%` | The diagram stays static | Yes |

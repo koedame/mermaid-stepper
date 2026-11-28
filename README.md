@@ -94,8 +94,11 @@ A script line is a whole line of its own: optional indentation, `%%`, optional s
 | `@item` | `@item <id> [label…] [tone=1-6] [at=<node>] [w=24-240]` | Declares an item. Words not starting with `tone=`, `at=` or `w=` are the label. With `at`, the item is on that node from the start. Undeclared items appear with their ID as the label |
 | `@cap` | `@cap <node> [1-50]` | How many items fit on a node; free places show as dashed boxes. Without a count, 1 |
 | `@note` | `@note <node> <text>` | Text under a node at the start |
-| `@legend` | `@legend <effect> <text>` or `@legend <effect> off` | Rewords or hides a row of the legend. Effects: `item` `move` `active` `slot` `work` `alt` `bounce` `flag` `note` `copy` `gone` `drop` |
+| `@legend` | `@legend <effect> <text>` or `@legend <effect> off` | Rewords or hides a row of the legend (effects below) |
 | `@option` | `@option <name> <value>` | A display setting (below) |
+
+<!-- list: effects -->
+The legend effects are `item` `move` `active` `slot` `work` `alt` `bounce` `flag` `note` `copy` `gone` `drop`.
 
 <!-- list: options -->
 | Option | Values | Default | Meaning |
@@ -172,7 +175,7 @@ Mistakes are listed under the diagram with their line numbers, and are available
 | `do-before-step` | `@do` or `@dur` before the first `@step` | The line is ignored |
 | `bad-do` | An `@do` matches none of the forms | The line is ignored |
 | `bad-value` | A value is out of range, not a number or not one of the choices; an unknown option or legend effect; a reserved word as an item ID | The directive is ignored or the default is used |
-| `unknown-node` | A directive names a node the diagram does not have | The directive is ignored |
+| `unknown-node` | A directive or event names a node the diagram does not have | The directive or event is ignored |
 | `unknown-item` | An event moves, changes or removes an item that is not on the diagram | The event is ignored |
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static |
 | `directive-in-script` | `%%{` in a script line | The diagram stays static |

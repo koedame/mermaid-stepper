@@ -38,26 +38,46 @@ function isClosing(line: string, fence: string): boolean {
   return m !== null && (m[1] as string)[0] === fence[0] && (m[1] as string).length >= fence.length;
 }
 
+/** The blocks (a table or a paragraph) right after each `<!-- list: <name> -->` line, trimmed. */
+function markedBlocks(text: string): { name: string; lines: string[] }[] {
+  const lines = text.split('\n');
+  const blocks: { name: string; lines: string[] }[] = [];
+  lines.forEach((line, i) => {
+    const mark = /^\s*<!-- list: ([a-z-]+) -->\s*$/.exec(line);
+    if (!mark) return;
+    const block: string[] = [];
+    for (let j = i + 1; j < lines.length && (lines[j] as string).trim() !== ''; j++) block.push((lines[j] as string).trim());
+    blocks.push({ name: mark[1] as string, lines: block });
+  });
+  return blocks;
+}
+
+/** The cells of each body row of a table, without the outer pipes. */
+function tableRows(block: string[]): string[][] {
+  return block.slice(2).map((row) => row.replace(/^\||\|$/g, '').split('|').map((cell) => cell.trim()));
+}
+
 /**
  * The lists marked with `<!-- list: <name> -->` on the line before a table or a paragraph.
  * From a table, the first code span of the first cell of each row is taken; from a paragraph,
  * every code span. A leading `@` is dropped. A name marked twice gives one list of both.
  */
 export function markedLists(text: string): Map<string, string[]> {
-  const lines = text.split('\n');
   const lists = new Map<string, string[]>();
-  lines.forEach((line, i) => {
-    const mark = /^\s*<!-- list: ([a-z-]+) -->\s*$/.exec(line);
-    if (!mark) return;
-    const block: string[] = [];
-    for (let j = i + 1; j < lines.length && (lines[j] as string).trim() !== ''; j++) block.push((lines[j] as string).trim());
-    const words = block[0]?.startsWith('|')
-      ? block.slice(2).map((row) => codeSpans(row.split('|')[1] ?? '')[0] ?? '')
-      : block.flatMap(codeSpans);
-    const name = mark[1] as string;
+  for (const { name, lines } of markedBlocks(text)) {
+    const words = lines[0]?.startsWith('|')
+      ? tableRows(lines).map((cells) => codeSpans(cells[0] ?? '')[0] ?? '')
+      : lines.flatMap(codeSpans);
     lists.set(name, [...(lists.get(name) ?? []), ...words.map((w) => w.replace(/^@/, ''))]);
-  });
+  }
   return lists;
+}
+
+/** The body rows of the tables marked with `<!-- list: <name> -->`, as cells. */
+export function markedTableRows(text: string, name: string): string[][] {
+  return markedBlocks(text)
+    .filter((b) => b.name === name && b.lines[0]?.startsWith('|'))
+    .flatMap((b) => tableRows(b.lines));
 }
 
 function codeSpans(text: string): string[] {

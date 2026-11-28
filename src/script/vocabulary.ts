@@ -1,6 +1,7 @@
 /*
- * The words of the script language. The parser reads these lists, so they are what it accepts;
- * the documentation tests compare the lists written in the documents with them.
+ * The words of the script language, and the kinds of mistakes. The parser reads the word lists, so
+ * they are what it accepts, and the error kind type comes from ERROR_KINDS. The documentation tests
+ * compare the lists written in the documents with these.
  */
 export { OPTION_NAMES } from './options.js';
 
