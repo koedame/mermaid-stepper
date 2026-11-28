@@ -98,6 +98,11 @@ What can follow `@do`. Words are separated by spaces. `A` and `B` are item IDs; 
 - Items follow Mermaid's edge between the two nodes, in either direction. Without an edge, they go in a straight line.
 - Items wait at a node in a row above it in a left-to-right or right-to-left diagram, and in a column to its right in a top-down or bottom-up one; the first in the queue is the one nearest the way the diagram flows. Where they would cover another node, or the items or free places of a node near it, they wait on another side (below or beside the node; in a top-down diagram, left, below or above) or are drawn smaller, down to half size. Where items wait depends only on the drawing and the script, so a step always looks the same.
 - Events for the same item in one step take effect in the order they are written.
+- Item IDs and node IDs are case-sensitive.
+- After `A ~> y`, A is on the node it left, in the same place in its queue. `A ~> y -> z` goes from y to z in a straight line. Neither needs an edge to y.
+- `not z` needs z to be a node, not an edge to it: without an edge from A's node to z, a dashed straight line shows the path not taken.
+- A node's `flag` shows during its step only. An item's mark (`A ok`, `A ng`, `A wait`) stays until `A clear` or another mark, also while the item moves.
+- The six tones are blue, teal, orange, purple, crimson and slate grey, in that order, with lighter shades on a dark diagram. An item without a tone has tone 1. The nodes lit in a step take the tone of the first item the step names.
 - Subgraphs and composite states cannot be used as places.
 
 ### Reserved words

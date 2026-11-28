@@ -108,6 +108,17 @@ Any other second word is the node the item appears at. If a node's ID is one of 
 | `item` | Item width: `60`, 24 to 240 |
 | `spacing` | `keep` `wide` (wider gaps, so items have room) |
 
+### How the events behave
+
+- IDs are case-sensitive: `A` and `a` are two items, and node IDs are matched exactly as Mermaid writes them. `@title`, `@claim` and `@item` are optional; an item needs `@item` only for a label, a tone, a width or a place to start at.
+- `A x -> y`: `x` is only where A appears. Once A is on the diagram, write `A -> y`; a node written before `->` is then skipped.
+- `A ~> y`: A goes to y and comes back to the node it left, in the same place in its queue; it is never on y. `A ~> y -> z` goes to y, turns back there and goes straight to z. Both follow the edge to y when there is one, and go in a straight line when there is none.
+- `A -> y not z`: z must be a node. The edge from A's node to z is dashed with an ×; with no such edge, a dashed straight line is drawn instead.
+- `flag x ok` (or `ng`, `wait`) shows during that one step; write it again in the next step to keep it. A mark on an item (`A ok`, `A ng`, `A wait`) stays on A, also while it moves, until `A clear` or another mark; a copy does not take it.
+- Tones: 1 blue, 2 teal, 3 orange, 4 purple, 5 crimson, 6 slate grey (lighter shades on a dark diagram). An item without `tone=` is tone 1, so give `tone=` to each item that must be told apart. The nodes lit in a step take the tone of the first item the step names; each path taken, the tone of its item.
+- `@option mode play`: the diagram plays through its steps by itself when it opens (not when the system asks for reduced motion), and starts again with `loop on`; the reader can always pause it. A step lasts `stepMs × @dur ÷ speed`, then `holdMs` (together at least 0.2 seconds).
+- `@dur`: set it on a step that needs more time than the others, such as a long way round or several things at once (`@dur 2`), or less, such as a step that only changes a label (`@dur 0.5`).
+
 **Never write these three.** Each one breaks Mermaid or changes the diagram, and keeps it static:
 
 1. A script after diagram code on the same line, as in `a --> b %% @do A a -> b`
