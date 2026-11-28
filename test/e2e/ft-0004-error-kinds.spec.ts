@@ -7,6 +7,8 @@ interface Case {
   /** Builds the source from the example; returns it with the line of the mistake (null when it has none). */
   make: (source: string, diagram: 'flowchart' | 'state') => { source: string; line: number | null };
   animated: boolean;
+  /** What the library says on the console besides the list (none when left out). */
+  console?: RegExp[];
   addOn?: AddOn;
   init?: Record<string, unknown>;
 }
@@ -29,9 +31,9 @@ const CASES: Case[] = [
   { kind: 'bare-comment', animated: false, make: (s) => second(s, '%%') },
   { kind: 'unsupported-diagram', animated: false, make: () => ({ source: 'sequenceDiagram\n  A->>B: hello\n  %% @step Ask\n  %% @do X A -> B', line: null }) },
   { kind: 'over-limit', animated: false, make: (s) => { const lines = Array.from({ length: 501 }, (_, i) => `  %% @step extra ${i}`); const out = withLines(s, ...lines); return { source: out, line: out.split('\n').length - (501 - 1 - (500 - (s.match(/@step/g) ?? []).length)) }; } },
-  { kind: 'unreadable-diagram', animated: false, make: (_s, d) => ({ source: d === 'flowchart' ? 'flowchart LR\n  %% @step Nothing' : 'stateDiagram-v2\n  %% @step Nothing', line: null }) },
+  { kind: 'unreadable-diagram', animated: false, console: [/^warning: mermaid-stepper: could not find the nodes/], make: (_s, d) => ({ source: d === 'flowchart' ? 'flowchart LR\n  %% @step Nothing' : 'stateDiagram-v2\n  %% @step Nothing', line: null }) },
   { kind: 'sandboxed', animated: false, init: { securityLevel: 'sandbox' }, make: (s) => ({ source: s, line: null }) },
-  { kind: 'internal', animated: false, addOn: 'faulty', make: (s) => ({ source: s, line: null }) },
+  { kind: 'internal', animated: false, addOn: 'faulty', console: [/^error: mermaid-stepper: something went wrong while attaching to the diagram "d1"/], make: (s) => ({ source: s, line: null }) },
 ];
 
 for (const [name, example] of PAIR) {
@@ -56,6 +58,7 @@ for (const [name, example] of PAIR) {
         expect(player).toBeNull();
         expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
       }
+      expect(site.problems).toEqual((c.console ?? []).map((r) => expect.stringMatching(r)));
     });
   }
 }

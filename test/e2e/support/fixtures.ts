@@ -18,8 +18,11 @@ export interface Site {
   serve(pathname: string, body: string, contentType?: string): void;
   /** Requests to anything other than this test site. They are blocked, and kept here. */
   blocked: string[];
-  /** Console messages of the warning and error levels, and uncaught errors. */
-  problems: string[];
+  /**
+   * Console messages of the warning and error levels, and uncaught errors. A test that does not
+   * read this list must end with it empty; a test that reads it checks it itself.
+   */
+  readonly problems: string[];
   /** Every console message. */
   console: { type: string; text: string }[];
 }
@@ -62,9 +65,14 @@ export const test = base.extend<SiteOptions & { site: Site }>({
   mermaid: ['mermaid-12', { option: true }],
   site: async ({ page, mermaid }, use) => {
     const pages = new Map<string, { body: string; type: string }>();
+    const problems: string[] = [];
+    let problemsRead = false;
     const site: Site = {
       blocked: [],
-      problems: [],
+      get problems() {
+        problemsRead = true;
+        return problems;
+      },
       console: [],
       serve(pathname, body, contentType = TYPES['.js'] as string) {
         pages.set(pathname, { body, type: contentType });
@@ -77,12 +85,16 @@ export const test = base.extend<SiteOptions & { site: Site }>({
     };
     page.on('console', (m) => {
       site.console.push({ type: m.type(), text: m.text() });
-      // Firefox's own notes (about Mermaid's code as it reads it, or the test site) are not the page's
-      // warnings; ones about the library's files still count.
-      if (m.text().startsWith('[JavaScript Warning: ') && !m.text().includes(`${ORIGIN}/dist/`) && !m.text().includes(`${ORIGIN}/test-dist/`)) return;
-      if (m.type() === 'warning' || m.type() === 'error') site.problems.push(`${m.type()}: ${m.text()}`);
+      // The browser's own notes are not the page's warnings: Firefox's about code as it reads it (ones
+      // about the library's files still count), images in labels that the test site does not serve,
+      // and scripts that Mermaid's sandboxed frame blocks.
+      const text = m.text();
+      if (text.startsWith('[JavaScript Warning: ') && !text.includes(`${ORIGIN}/dist/`) && !text.includes(`${ORIGIN}/test-dist/`)) return;
+      if (/^Failed to load resource: the server responded with a status of 404/.test(text) && !/\/(test-)?dist\//.test(m.location().url)) return;
+      if (text.startsWith("Blocked script execution in 'data:")) return;
+      if (m.type() === 'warning' || m.type() === 'error') problems.push(`${m.type()}: ${m.text()}`);
     });
-    page.on('pageerror', (e) => site.problems.push(`pageerror: ${e.message}`));
+    page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
     await page.route('**/*', async (route) => {
       const url = new URL(route.request().url());
       if (url.origin !== ORIGIN) {
@@ -97,6 +109,10 @@ export const test = base.extend<SiteOptions & { site: Site }>({
       return route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] ?? 'application/octet-stream', body });
     });
     await use(site);
+    // Whatever a test checks, nothing may throw on the page without being caught; and a test that
+    // does not look at the console itself expects no warning or error there.
+    expect(problems.filter((p) => p.startsWith('pageerror')), 'uncaught errors on the page').toEqual([]);
+    if (!problemsRead) expect(problems, 'warnings and errors on the console').toEqual([]);
   },
 });
 
