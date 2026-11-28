@@ -34,3 +34,12 @@ export const EXAMPLE_NODES: Record<ExampleName, string[]> = {
   cpu: ['mem', 'fetch', 'decode', 'exec', 'next', 'regA', 'out', 'pc'],
   cache: ['ui', 'app', 'cache', 'db'],
 };
+
+/** Adds option lines right after the first line, so the other line numbers move by the same amount. */
+export function withOptions(source: string, ...options: string[]): string {
+  const [head, ...rest] = source.split('\n');
+  return [head, ...options.map((o) => `  %% @option ${o}`), ...rest].join('\n');
+}
+
+/** The examples with short steps, for tests that wait for playback. */
+export const FAST: [string, string][] = PAIR.map(([name, s]) => [name, withOptions(s, 'stepMs 200', 'holdMs 100')]);

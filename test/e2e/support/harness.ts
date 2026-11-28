@@ -43,7 +43,7 @@ export function items(target: Element | string): Record<string, ItemSeen> {
     out[g.getAttribute('data-ms-item') as string] = {
       x: m ? Number(m[1]) : NaN,
       y: m ? Number(m[2]) : NaN,
-      visible: g.getAttribute('visibility') !== 'hidden' && Number(g.getAttribute('opacity') ?? '1') > 0,
+      visible: g.getAttribute('display') !== 'none' && Number(g.getAttribute('opacity') ?? '1') > 0,
       opacity: Number(g.getAttribute('opacity') ?? '1'),
       label: g.querySelector('text')?.textContent ?? '',
     };
@@ -79,6 +79,16 @@ export function expectedNodes(source: string, step: number): Record<string, stri
   const out: Record<string, string> = {};
   if (world) for (const [id, s] of world.items) out[id] = s.node;
   return out;
+}
+
+/**
+ * How far an item is from the way between two nodes along an edge: the edge's points with each
+ * node's centre added at its end. `rise` (how far above its node the item rests) is taken away
+ * first, since items keep that height while they travel.
+ */
+export function routeDistance(item: Point, rise: number, from: Box, to: Box, edge: Point[]): number {
+  const c = (b: Box): Point => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+  return distanceToPolyline([item[0], item[1] - rise], [c(from), ...edge, c(to)]);
 }
 
 export function distanceToPolyline(p: Point, points: Point[]): number {

@@ -14,6 +14,8 @@ export interface SiteOptions {
 export interface Site {
   /** Serves `html` at `pathname` (default /index.html) and opens it. */
   open(html: string, options?: { pathname?: string; waitUntil?: 'load' | 'domcontentloaded' }): Promise<void>;
+  /** Serves `body` at `pathname` (for extra modules a page imports). */
+  serve(pathname: string, body: string, contentType?: string): void;
   /** Requests to anything other than this test site. They are blocked, and kept here. */
   blocked: string[];
   /** Console messages of the warning and error levels, and uncaught errors. */
@@ -59,14 +61,17 @@ function fileFor(pathname: string, mermaid: string): string | null {
 export const test = base.extend<SiteOptions & { site: Site }>({
   mermaid: ['mermaid-12', { option: true }],
   site: async ({ page, mermaid }, use) => {
-    const pages = new Map<string, string>();
+    const pages = new Map<string, { body: string; type: string }>();
     const site: Site = {
       blocked: [],
       problems: [],
       console: [],
+      serve(pathname, body, contentType = TYPES['.js'] as string) {
+        pages.set(pathname, { body, type: contentType });
+      },
       async open(html, options = {}) {
         const pathname = options.pathname ?? '/index.html';
-        pages.set(pathname, html);
+        pages.set(pathname, { body: html, type: TYPES['.html'] as string });
         await page.goto(ORIGIN + pathname, { waitUntil: options.waitUntil ?? 'load' });
       },
     };
@@ -82,7 +87,7 @@ export const test = base.extend<SiteOptions & { site: Site }>({
         return route.abort();
       }
       const inline = pages.get(url.pathname);
-      if (inline !== undefined) return route.fulfill({ status: 200, contentType: TYPES['.html'], body: inline });
+      if (inline !== undefined) return route.fulfill({ status: 200, contentType: inline.type, body: inline.body });
       const file = fileFor(url.pathname, mermaid);
       const body = file ? readCached(file) : null;
       if (!file || !body) return route.fulfill({ status: 404, body: 'not found' });
@@ -99,6 +104,14 @@ export async function waitForDiagrams(page: Page): Promise<void> {
   await page.waitForFunction(() => {
     const els = Array.from(document.querySelectorAll('.mermaid'));
     return els.length > 0 && els.every((e) => e.getAttribute('data-processed') && (e.querySelector('svg') || e.querySelector('iframe')));
+  });
+}
+
+/** Waits until Mermaid has started on every `.mermaid` element, whether or not it could draw it. */
+export async function waitForProcessed(page: Page): Promise<void> {
+  await page.waitForFunction(() => {
+    const els = Array.from(document.querySelectorAll('.mermaid'));
+    return els.length > 0 && els.every((e) => e.getAttribute('data-processed'));
   });
 }
 

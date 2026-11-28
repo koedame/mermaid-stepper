@@ -44,3 +44,14 @@ export function withWideSpacing(source: string, direction: Direction): string {
   lines.splice(at, 0, line);
   return lines.join('\n');
 }
+
+/** True when a source sets Mermaid's config itself, with a directive or in its front matter. */
+export function hasOwnConfig(source: string): boolean {
+  if (source.includes('%%{')) return true;
+  const lines = source.split('\n');
+  if ((lines[0] ?? '').trim() !== '---') return false;
+  for (let i = 1; i < lines.length && (lines[i] ?? '').trim() !== '---'; i++) {
+    if (/^\s*config\s*:/.test(lines[i] ?? '')) return true;
+  }
+  return false;
+}
