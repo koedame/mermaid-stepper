@@ -204,6 +204,8 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Characters in one script line, or in one event given to `push()` | 2,000 |
 | Characters of all the text given to `push()`, added up | 50,000 |
 
+However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick.
+
 ## Controls
 
 Each scripted diagram gets its own controls: the list of steps (press a name to go to that step), Previous, Play/Pause, Next, speed, loop, and the views *Animated*, *Mermaid* (the same drawing without the animation layer) and *Overview* (the step numbers of one group on the edges they use), and a legend that lists only the effects the diagram uses.

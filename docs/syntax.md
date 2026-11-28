@@ -189,6 +189,8 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Characters in one script line, or in one event given to `push()` | 2,000 |
 | Characters of all the text given to `push()`, added up | 50,000 |
 
+However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick.
+
 ## Legend effects
 
 The legend lists only the effects a diagram uses. `@legend <effect> <text>` rewords a row; `@legend <effect> off` hides it.

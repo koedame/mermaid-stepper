@@ -8,6 +8,7 @@ import type { Script } from '../../src/script/types.js';
 import { LEGEND_TEXT } from '../../src/player/legend.js';
 import { DIRECTIVES, EFFECTS, ERROR_KINDS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES } from '../../src/script/vocabulary.js';
 import { LIMITS } from '../../src/script/types.js';
+import { DIAGRAM_POINTS, EDGE_POINTS } from '../../src/diagram/read.js';
 import { codeBlocks, markedLists, markedTableRows, relativeLinks } from '../support/markdown.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -113,6 +114,14 @@ describe('ST-0027: documents for AI agents', () => {
     for (const file of [SYNTAX, 'README.md']) {
       const rows = markedTableRows(read(file), 'limits');
       expect(rows.map((cells) => cells[cells.length - 1]), file).toEqual(values);
+    }
+  });
+
+  test('ST-0027: when the syntax page and the README say how many points along an edge items follow, they give the numbers the library uses', () => {
+    for (const file of [SYNTAX, 'README.md']) {
+      const line = read(file).split('\n').find((l) => l.includes('points along one edge')) ?? '';
+      expect(line, file).toContain(`at most ${EDGE_POINTS.toLocaleString('en-US')} points along one edge`);
+      expect(line, file).toContain(`${DIAGRAM_POINTS.toLocaleString('en-US')} along all the edges of a diagram`);
     }
   });
 

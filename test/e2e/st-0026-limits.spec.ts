@@ -155,3 +155,44 @@ test('ST-0026: when a 2,000-character script line repeats one path not taken a t
   expect(r.took).toBeLessThan(1000);
   expect(r.crosses).toBe(1);
 });
+
+/** A short source whose edges Mermaid draws millions of units long: edges across a long label in a huge font. */
+const longEdges = (letters: number, across: number) =>
+  `flowchart LR\n  A --> B["${'x'.repeat(letters)}"] --> C\n${'  A --> C\n'.repeat(across)}  style B font-size:10000px\n  %% @step s\n  %% @do X A -> C\n`;
+
+for (const [what, source, length] of [
+  ['one edge across a label of 1,000 letters', longEdges(1_000, 1), 1_102],
+  ['four edges across a label of 100 letters', longEdges(100, 4), 232],
+] as const) {
+  test(`ST-0026: when a ${length.toLocaleString('en-US')}-character source makes Mermaid draw very long edges (${what}), the library opens it within a second and moves an item along such an edge within a second`, async ({ page, site }) => {
+    expect(source.length).toBe(length);
+    await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+    await waitForDone(page);
+    // Only the library's own time is measured, as above: opening the diagram again (the best of
+    // three), then twenty pictures of the item on its way along the long edge.
+    const r = await page.evaluate((src) => {
+      const host = document.getElementById('d1') as HTMLElement;
+      let open = Infinity;
+      for (let k = 0; k < 3; k++) {
+        window.mermaidStepper.get(host)?.destroy();
+        const t0 = performance.now();
+        window.mermaidStepper.attach(host, src);
+        open = Math.min(open, performance.now() - t0);
+        // Far over: no pause of the machine explains it, and each attempt would take as long.
+        if (open > 5000) break;
+      }
+      const p = window.mermaidStepper.get(host)!;
+      const longest = Math.max(...Array.from(host.querySelectorAll<SVGPathElement>('.edgePaths path, path[data-edge="true"]')).map((e) => e.getTotalLength()));
+      const t0 = performance.now();
+      for (let k = 0; k <= 20; k++) p.goto(1, k / 20);
+      const frames = performance.now() - t0;
+      return { open, frames, longest, errors: p.errors.map((e) => e.kind), item: !!host.querySelector('[data-ms-item="X"]:not([display="none"])') };
+    }, source);
+    test.info().annotations.push({ type: 'opening', description: `${Math.round(r.open)} ms` }, { type: 'twenty pictures', description: `${Math.round(r.frames)} ms` });
+    expect(r.longest, 'Mermaid drew a long edge').toBeGreaterThan(400_000);
+    expect(r.errors).toEqual([]);
+    expect(r.item).toBe(true);
+    expect(r.open, 'milliseconds to open').toBeLessThan(1000);
+    expect(r.frames, 'milliseconds for twenty pictures').toBeLessThan(1000);
+  });
+}

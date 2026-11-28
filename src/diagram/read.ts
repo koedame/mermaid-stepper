@@ -46,6 +46,18 @@ export interface DiagramMap {
 /** How far (in SVG units) the end of an edge may be from a node and still belong to it. */
 const END_DISTANCE = 30;
 
+/**
+ * Points are read every POINT_SPACING units along an edge, at least MIN_EDGE_POINTS of them, but
+ * never more than EDGE_POINTS along one edge or DIAGRAM_POINTS along all the edges of a diagram:
+ * a few characters of source can make Mermaid draw an edge millions of units long, and reading
+ * it, and moving items along it on every frame, must stay quick. A longer edge is followed with
+ * points further apart.
+ */
+const POINT_SPACING = 6;
+const MIN_EDGE_POINTS = 8;
+export const EDGE_POINTS = 200;
+export const DIAGRAM_POINTS = 20_000;
+
 const NODE_ID = /^(?:flowchart|state)-(.+)-\d+$/s;
 
 /** The Mermaid node ID of a node element, or `null` when its id has another shape. */
@@ -81,8 +93,9 @@ export function readDiagram(svg: SVGSVGElement): DiagramMap | null {
     const id = nodeIdOf(el, svg.id);
     if (id === null || nodes.has(id)) continue;
     const bb = el.getBBox();
-    const a = toRoot(el, bb.x, bb.y);
-    const b = toRoot(el, bb.x + bb.width, bb.y + bb.height);
+    const map = toRoot(el);
+    const a = map(bb.x, bb.y);
+    const b = map(bb.x + bb.width, bb.y + bb.height);
     nodes.set(id, {
       id,
       element: el,
@@ -109,14 +122,17 @@ export function readDiagram(svg: SVGSVGElement): DiagramMap | null {
 
   const edges: DiagramEdge[] = [];
   const paths = new Set(ownElements<SVGPathElement>(svg, '.edgePaths path, path[data-edge="true"]'));
+  // An edge has count + 1 points; this many fit for each edge within the diagram's limit.
+  const share = Math.floor(DIAGRAM_POINTS / Math.max(1, paths.size)) - 1;
   for (const path of paths) {
     const length = path.getTotalLength();
     if (!(length > 0)) continue;
-    const count = Math.max(8, Math.round(length / 6));
+    const count = Math.max(1, Math.min(EDGE_POINTS - 1, share, Math.max(MIN_EDGE_POINTS, Math.round(length / POINT_SPACING))));
+    const map = toRoot(path);
     const points: Point[] = [];
     for (let k = 0; k <= count; k++) {
       const p = path.getPointAtLength((length * k) / count);
-      points.push(toRoot(path, p.x, p.y));
+      points.push(map(p.x, p.y));
     }
     const from = nearest(points[0] as Point);
     const to = nearest(points[points.length - 1] as Point);
@@ -126,15 +142,18 @@ export function readDiagram(svg: SVGSVGElement): DiagramMap | null {
   return { nodes, edges };
 }
 
-/** Maps a point in an element's own coordinates to the coordinates of the outer `svg`. */
-function rootTransform(svg: SVGSVGElement): (el: SVGGraphicsElement, x: number, y: number) => Point {
+/**
+ * For an element, the map from its own coordinates to the coordinates of the outer `svg`. The
+ * element's position on screen is asked for once, however many points are mapped.
+ */
+function rootTransform(svg: SVGSVGElement): (el: SVGGraphicsElement) => (x: number, y: number) => Point {
   const rootCtm = svg.getScreenCTM();
   const inverse = rootCtm ? rootCtm.inverse() : null;
-  return (el, x, y) => {
+  return (el) => {
     const ctm = el.getScreenCTM();
-    if (!inverse || !ctm) return [x, y];
+    if (!inverse || !ctm) return (x, y) => [x, y];
     const m = inverse.multiply(ctm);
-    return [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
+    return (x, y) => [m.a * x + m.c * y + m.e, m.b * x + m.d * y + m.f];
   };
 }
 
