@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   check:
-    name: Lint, types, Node tests, build, package (Node ${{ matrix.node }})
+    name: Build, lint, types, Node tests, package (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -30,16 +30,10 @@ jobs:
           node-version: ${{ matrix.node }}
           cache: npm
       - run: npm ci
-      - name: Lint
-        run: npm run lint
-      - name: Type check
-        run: npm run typecheck
-      - name: Node tests
-        run: npm test
-      - name: Build
-        run: npm run build
-      - name: Package contents
-        run: npm run test:package
+      # The same checks npm runs before publishing: a build from nothing, lint, types, Node tests,
+      # and the package checks (contents, types in a project that uses them, CHANGELOG integrity).
+      - name: Checks before publishing
+        run: npm run prepublishOnly
 
   browser:
     name: Browser tests (Node ${{ matrix.node }}, ${{ matrix.project }})

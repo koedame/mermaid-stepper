@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -27,6 +27,20 @@ beforeAll(() => {
   files = info.files.map((f) => f.path).sort();
   tarball = path.join(work, info.filename);
 });
+
+let project: string | undefined;
+
+/** An empty project with the packed package and Mermaid installed (once, for the tests that need it). */
+function installed(): string {
+  if (project) return project;
+  const dir = path.join(work, 'project');
+  mkdirSync(dir);
+  writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ name: 'empty-project', private: true, type: 'module' }));
+  const mermaidVersion = (pkg.devDependencies['mermaid-12'] as string).replace(/^npm:mermaid@/, '');
+  execFileSync(npm, ['install', '--no-audit', '--no-fund', '--prefer-offline', tarball, `mermaid@${mermaidVersion}`], { cwd: dir, stdio: 'pipe' });
+  project = dir;
+  return dir;
+}
 
 afterAll(() => {
   if (work) rmSync(work, { recursive: true, force: true });
@@ -59,11 +73,7 @@ describe('FT-0005: the package', () => {
   });
 
   test('FT-0005: when the package and Mermaid are installed into an empty project, both entries import and the drop-in entry gives Mermaid itself', () => {
-    const project = path.join(work, 'project');
-    mkdirSync(project);
-    writeFileSync(path.join(project, 'package.json'), JSON.stringify({ name: 'empty-project', private: true, type: 'module' }));
-    const mermaidVersion = (pkg.devDependencies['mermaid-12'] as string).replace(/^npm:mermaid@/, '');
-    execFileSync(npm, ['install', '--no-audit', '--no-fund', '--prefer-offline', tarball, `mermaid@${mermaidVersion}`], { cwd: project, stdio: 'pipe' });
+    const project = installed();
     const script = [
       "import mermaid from 'mermaid';",
       "import * as stepper from 'mermaid-stepper';",
@@ -73,5 +83,32 @@ describe('FT-0005: the package', () => {
     writeFileSync(path.join(project, 'check.mjs'), script);
     const out = execFileSync(process.execPath, ['check.mjs'], { cwd: project, encoding: 'utf8' });
     expect(JSON.parse(out.trim().split('\n').pop() as string)).toEqual({ same: true, install: 'function', parse: 'function', version: pkg.version });
+  });
+
+  test('FT-0005: when a TypeScript project imports the package and its types, it type-checks with strict settings', () => {
+    const project = installed();
+    const code = [
+      "import mermaid from 'mermaid';",
+      "import { attach, get, install, parse, players, version, type Player, type PlayerState, type PushStep, type ScriptError, type View } from 'mermaid-stepper';",
+      "import dropIn from 'mermaid-stepper/mermaid';",
+      'const same: typeof mermaid = install(dropIn, { speed: 2 });',
+      "const errors: ScriptError[] = parse('flowchart LR\\n  a --> b\\n  %% @step one').errors;",
+      "const player: Player | null = get('mermaid-0') ?? attach(document.body, 'flowchart LR');",
+      'const state: PlayerState | undefined = player?.state;',
+      "const step: PushStep = { name: 'more', do: ['X -> b'] };",
+      "const view: View = 'overview';",
+      'player?.push(step);',
+      'player?.view(view);',
+      'export const used = [same, errors, state, players.length, version];',
+    ].join('\n');
+    writeFileSync(path.join(project, 'check.ts'), code);
+    writeFileSync(path.join(project, 'tsconfig.json'), JSON.stringify({
+      compilerOptions: { strict: true, noEmit: true, target: 'ES2022', module: 'NodeNext', moduleResolution: 'NodeNext', lib: ['ES2022', 'DOM', 'DOM.Iterable'], types: [], skipLibCheck: true },
+      files: ['check.ts'],
+    }));
+    const tsc = path.join(ROOT, 'node_modules/typescript/bin/tsc');
+    const checked = spawnSync(process.execPath, [tsc, '-p', project], { cwd: project, encoding: 'utf8' });
+    expect(`${checked.stdout}${checked.stderr}`).toBe('');
+    expect(checked.status).toBe(0);
   });
 });

@@ -56,7 +56,8 @@
     "test:e2e": "playwright test",
     "test:package": "vitest run --config vitest.package.config.ts",
     "screenshots": "node scripts/screenshots.mjs",
-    "audit": "node scripts/audit.mjs"
+    "audit": "node scripts/audit.mjs",
+    "prepublishOnly": "node scripts/prepublish.mjs"
   },
   "peerDependencies": {
     "mermaid": "^11.16.1 || ^12.2.0"
