@@ -19,11 +19,18 @@ const sourcesByElement = new WeakMap<Element, string>();
 /** The source each SVG with a player was attached with. It stays after the page takes the SVG out. */
 const sourcesBySvg = new WeakMap<Element, string>();
 /**
- * Sources of diagrams drawn from a string, by render id, until their SVG is put into the page: for
- * each id, the source of the latest drawing Mermaid finished under it, when that one has a script.
+ * A drawing Mermaid finished from a string, not put into the page yet: its render id, what its
+ * text adds up to (the same before and after the page puts it in), and its source, or `null` for
+ * a drawing without a script.
  */
-const sourcesById = new Map<string, string>();
-/** How many render ids keep a source of a drawing not put into the page yet. */
+interface Finished {
+  id: string;
+  text: string;
+  source: string | null;
+}
+/** The latest drawings finished from a string, oldest first, until their SVG is put into the page. */
+const finished: Finished[] = [];
+/** How many drawings finished from a string are kept until they are put into the page. */
 const RENDER_SOURCES = 100;
 /** Frames Mermaid made for scripted diagrams drawn from a string (`securityLevel: 'sandbox'`), by their `src`. */
 const sandboxedFrames = new Set<string>();
@@ -53,19 +60,88 @@ export function rememberSource(element: Element, source: string): void {
 }
 
 /**
- * Called when Mermaid has finished a drawing from a string: keeps its source, by the id of its
- * SVG, until that SVG is put into the page; `null` for a drawing without a script, which so
- * replaces the source of an earlier drawing under that id. Only the latest RENDER_SOURCES ids
- * keep one.
+ * Called when Mermaid has finished a drawing from a string, with the SVG it returns: keeps its
+ * source, with its id and text, until that SVG is put into the page. `source` is `null` for a
+ * drawing without a script, which is kept only when an earlier drawing under that id is, so that
+ * the drawing put in is told apart from it. Only the latest RENDER_SOURCES drawings are kept.
  */
-export function renderFinished(id: string, source: string | null): void {
-  sourcesById.delete(id);
-  if (source === null) return;
-  sourcesById.set(id, source);
-  for (const old of sourcesById.keys()) {
-    if (sourcesById.size <= RENDER_SOURCES) break;
-    sourcesById.delete(old);
+export function renderFinished(id: string, svg: string, source: string | null): void {
+  if (source === null && !finished.some((f) => f.id === id)) return;
+  finished.push({ id, text: textOfMarkup(svg), source });
+  if (finished.length > RENDER_SOURCES) finished.splice(0, finished.length - RENDER_SOURCES);
+}
+
+/**
+ * Takes the drawing an SVG put into the page was made as: of the drawings kept under its id, the
+ * latest with the same text, or, when none has it (the page changed it on the way), the latest.
+ */
+function takeFinished(svg: SVGSVGElement): Finished | undefined {
+  if (svg.id === '' || !finished.some((f) => f.id === svg.id)) return undefined;
+  const text = fingerprint(svg.textContent ?? '');
+  let latest = -1;
+  for (let k = finished.length - 1; k >= 0; k--) {
+    const f = finished[k] as Finished;
+    if (f.id !== svg.id) continue;
+    if (latest < 0) latest = k;
+    if (f.text === text) return finished.splice(k, 1)[0];
   }
+  return latest < 0 ? undefined : finished.splice(latest, 1)[0];
+}
+
+/** Character references a browser writes when it turns a drawing into markup. */
+const REFERENCES = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"], ['nbsp', '\u00a0']]);
+
+/**
+ * What the text of an SVG given as markup adds up to: the same as its `textContent` once the page
+ * has put it in. The markup is not parsed: the text is what lies outside its tags (with quoted
+ * attribute values) and comments, with the character references a browser writes read back.
+ * Markup this does not read the same way only fails to match, and then the latest drawing under
+ * the id is taken.
+ */
+function textOfMarkup(markup: string): string {
+  let text = '';
+  let k = 0;
+  while (k < markup.length) {
+    const open = markup.indexOf('<', k);
+    if (open < 0) {
+      text += markup.slice(k);
+      break;
+    }
+    text += markup.slice(k, open);
+    if (markup.startsWith('<!--', open)) {
+      const close = markup.indexOf('-->', open + 4);
+      k = close < 0 ? markup.length : close + 3;
+      continue;
+    }
+    let quote = '';
+    k = markup.length;
+    for (let j = open + 1; j < markup.length; j++) {
+      const c = markup[j];
+      if (quote !== '') {
+        if (c === quote) quote = '';
+      } else if (c === '"' || c === "'") quote = c;
+      else if (c === '>') {
+        k = j + 1;
+        break;
+      }
+    }
+  }
+  const read = text.replace(/&(#x[\da-f]+|#\d+|[a-z]+);/gi, (whole, name: string) => {
+    if (name[0] !== '#') return REFERENCES.get(name) ?? whole;
+    const code = name[1] === 'x' || name[1] === 'X' ? parseInt(name.slice(2), 16) : parseInt(name.slice(1), 10);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+  return fingerprint(read);
+}
+
+/** A short stand-in for a long text: its length and a 32-bit FNV-1a hash. */
+function fingerprint(text: string): string {
+  let hash = 0x811c9dc5;
+  for (let k = 0; k < text.length; k++) {
+    hash ^= text.charCodeAt(k);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${text.length}:${(hash >>> 0).toString(36)}`;
 }
 
 /** Keeps the `src` of the frame Mermaid made for a scripted diagram, to say so once the page shows it. */
@@ -137,12 +213,8 @@ export function attachInserted(svg: SVGSVGElement): void {
   if (svg.querySelector(':scope > .ms-overlay')) return;
   const host = svg.parentElement;
   if (!host || isUnfinished(svg, host)) return;
-  let source = sourcesBySvg.get(svg);
-  if (source === undefined && svg.id !== '') {
-    source = sourcesById.get(svg.id);
-    sourcesById.delete(svg.id);
-  }
-  if (source === undefined) return;
+  const source = sourcesBySvg.get(svg) ?? takeFinished(svg)?.source;
+  if (source === undefined || source === null) return;
   attachRendered(host, svg, source);
 }
 
@@ -286,7 +358,7 @@ export function attach(element: Element, source?: string): Player | null {
     // is the player's: the player's own wrapper goes when it is replaced.
     const owner = players.find((p) => p.owns(svg));
     const host = (owner && element !== owner.element && owner.element.contains(element) ? owner.element : element === svg ? svg.parentElement : element) as HTMLElement | null;
-    const text = source ?? sourcesBySvg.get(svg) ?? sourcesByElement.get(element) ?? (host ? sourcesByElement.get(host) : undefined) ?? sourcesById.get(svg.id);
+    const text = source ?? sourcesBySvg.get(svg) ?? sourcesByElement.get(element) ?? (host ? sourcesByElement.get(host) : undefined) ?? takeFinished(svg)?.source;
     if (typeof text !== 'string' || !host) {
       console.warn('mermaid-stepper: attach() has no source for this diagram; pass it as the second argument.');
       return null;

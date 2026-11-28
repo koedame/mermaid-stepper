@@ -372,15 +372,19 @@ export function install<T>(mermaid: T, options?: InstallOptions): T {
       (r) => {
         setRendering(id, false);
         if (!scripted) {
-          // The latest drawing under this id has no script: an earlier one's source does not apply to it.
-          renderFinished(id, null);
+          // A drawing without a script: when it is put in, it must not take the source of an earlier drawing under this id.
+          try {
+            if (typeof r.svg === 'string') renderFinished(id, r.svg, null);
+          } catch (error) {
+            internalError(error, { phase: 'render', id });
+          }
           return r;
         }
         try {
           // With securityLevel "sandbox", Mermaid gives a frame instead of an SVG.
           const frame = typeof r.svg === 'string' && /^\s*<iframe\b/.test(r.svg) ? /\bsrc="([^"]*)"/.exec(r.svg)?.[1] : undefined;
           if (frame !== undefined) rememberSandboxed(frame);
-          renderFinished(id, frame === undefined ? text : null);
+          else if (typeof r.svg === 'string') renderFinished(id, r.svg, text);
           const bind = r.bindFunctions;
           r.bindFunctions = (element: Element) => {
             bind?.(element);

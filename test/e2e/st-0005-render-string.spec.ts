@@ -295,3 +295,52 @@ for (const together of [true, false]) {
     expect(r).toEqual({ labelSvg: true, players: [{ host: 'ha', title: 'First' }, { host: 'hb', title: 'Second' }], lists: 0 });
   });
 }
+
+const SOURCE_A = 'flowchart LR\n  a[A1] --> b[A2]\n  %% @title Source A\n  %% @step a1\n  %% @do X a -> b';
+const SOURCE_B = 'flowchart LR\n  p[B1] --> q[B2] --> r[B3]\n  %% @title Source B\n  %% @step b1\n  %% @do Y p -> q\n  %% @step b2\n  %% @do Y -> r';
+
+for (const order of ['earlier first', 'later first'] as const) {
+  test(`ST-0005: when two drawings under one render id have both finished before the page puts them in (${order}), each drawing gets a player for its own source, and nothing is listed`, async ({ page, site }) => {
+    await site.open(scriptPage({
+      diagrams: [],
+      before: '<div id="c1"></div><div id="c2"></div>',
+      init: { startOnLoad: false },
+      script: `
+        (async () => {
+          const [a, b] = await Promise.all([mermaid.render('t1', ${JSON.stringify(SOURCE_A)}), mermaid.render('t1', ${JSON.stringify(SOURCE_B)})]);
+          const put = (id, svg) => new Promise((r) => { document.getElementById(id).innerHTML = svg; setTimeout(r, 50); });
+          if (${order === 'earlier first'}) { await put('c1', a.svg); await put('c2', b.svg); }
+          else { await put('c2', b.svg); await put('c1', a.svg); }
+          window.done = true;
+        })();`,
+    }));
+    await waitForDone(page);
+    const r = await page.evaluate(() => ['c1', 'c2'].map((id) => {
+      const p = window.mermaidStepper.get(document.getElementById(id)!);
+      return p ? { title: p.element.querySelector('[data-ms-part="title"]')?.textContent, total: p.state.total, errors: p.errors.length } : null;
+    }));
+    expect(r).toEqual([{ title: 'Source A', total: 1, errors: 0 }, { title: 'Source B', total: 2, errors: 0 }]);
+    expect(await page.evaluate(() => document.querySelectorAll('.ms-errors:not([hidden])').length)).toBe(0);
+  });
+}
+
+test('ST-0005: when the page changes the text of a drawing from a string before the library sees it put in, the drawing still gets a player for the source of the latest drawing under its id', async ({ page, site }) => {
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="c1"></div>',
+    init: { startOnLoad: false },
+    script: `
+      (async () => {
+        const { svg } = await mermaid.render('changed', ${JSON.stringify(SOURCE_B)});
+        const box = document.getElementById('c1');
+        box.innerHTML = svg;
+        const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
+        title.textContent = 'A diagram';
+        box.querySelector('svg').prepend(title);
+        await new Promise((r) => setTimeout(r, 50));
+        window.done = true;
+      })();`,
+  }));
+  await waitForDone(page);
+  expect(await page.evaluate(() => window.mermaidStepper.players.map((p) => ({ title: p.element.querySelector('[data-ms-part="title"]')?.textContent, total: p.state.total })))).toEqual([{ title: 'Source B', total: 2 }]);
+});
