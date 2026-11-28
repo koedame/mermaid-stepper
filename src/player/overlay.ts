@@ -99,6 +99,10 @@ export class Overlay {
   private readonly places = new Map<string, Place>();
   /** The box each node's items can take, places included. */
   private readonly regions = new Map<string, Box>();
+  /** Text that items must not cover besides nodes: on edges, and the titles of subgraphs and composite states. */
+  private readonly texts: Box[];
+  /** Mermaid's edges, each with the box around it, which items should rather not cover. */
+  private readonly lines: { box: Box; points: Point[] }[];
   /** The distance from the centre of one item to the next, at full size. */
   private pitch = 0;
 
@@ -111,6 +115,8 @@ export class Overlay {
     this.boxes = new Map([...scene.map.nodes].map(([id, n]) => [id, n as Box]));
     this.edges = scene.map.edges;
     this.direction = scene.script.direction;
+    this.texts = [...scene.map.labels, ...scene.map.titles];
+    this.lines = scene.map.edges.map((e) => ({ box: bounds(e.points), points: e.points }));
     for (const c of scene.script.caps) this.caps.set(c.node, c.value);
     this.group = svgEl('g', { class: 'ms-overlay' });
     this.style = svgEl('style', {}, this.group);
@@ -148,10 +154,11 @@ export class Overlay {
   /**
    * Chooses where the items of each node wait, from the drawing and the script alone, so that the
    * same step always gives the same picture. For each node in turn, the first side (then the first
-   * smaller size) where its items, however many wait there at any step, cover no node, and where,
-   * at every step, the items and free places it has cover none of those of the nodes chosen before.
-   * When there is none, the one that covers least, at the smallest size. Then draws the free places
-   * of `@cap`.
+   * smaller size) where its items, however many wait there at any step, cover no other node, no
+   * text on an edge and no title, and where, at every step, the items and free places it has cover
+   * none of those of the nodes chosen before; of those, the first that no edge passes through, or
+   * else the first. When there is none, the one that covers least, at the smallest size. Then draws
+   * the free places of `@cap`.
    */
   private placeItems(): void {
     const { script, worlds, plans, itemWidth } = this.scene;
@@ -199,14 +206,16 @@ export class Overlay {
     for (const id of this.boxes.keys()) {
       const n = most.get(id) ?? 0;
       if (n === 0) continue;
-      let best: { place: Place; region: Box; shown: (Box | null)[]; cover: number } | null = null;
+      type Candidate = { place: Place; region: Box; shown: (Box | null)[]; cover: number };
+      /** The first place that covers nothing and that no edge passes through, the first that covers nothing, and the one that covers least. */
+      let clear: Candidate | null = null;
+      let free: Candidate | null = null;
+      let least: Candidate | null = null;
       search: for (const scale of SCALES) {
         for (const side of SIDES[this.direction]) {
           const place = { side, scale };
           const region = this.region(id, place, n);
-          let cover = 0;
-          // The node's own box does not count: its items are beside it by construction.
-          for (const [other, b] of this.boxes) if (other !== id) cover += overlap(region, b);
+          let cover = this.covered(id, region);
           let mine: (Box | null)[] | null = null;
           for (const other of chosen) {
             // Only nodes whose items could reach each other are compared step by step.
@@ -218,12 +227,19 @@ export class Overlay {
               if (a && b) cover += overlap(a, b);
             }
           }
-          if (cover === 0 || !best || cover < best.cover || (cover === best.cover && scale < best.place.scale)) {
-            best = { place, region, shown: mine ?? shown(id, place), cover };
+          if (cover === 0) {
+            const candidate = { place, region, shown: mine ?? shown(id, place), cover };
+            if (this.crossings(region) === 0) {
+              clear = candidate;
+              break search;
+            }
+            free ??= candidate;
+          } else if (!free && (!least || cover < least.cover || (cover === least.cover && scale < least.place.scale))) {
+            least = { place, region, shown: mine ?? shown(id, place), cover };
           }
-          if (cover === 0) break search;
         }
       }
+      const best = clear ?? free ?? least;
       if (!best) continue;
       this.places.set(id, best.place);
       this.regions.set(id, best.region);
@@ -240,6 +256,30 @@ export class Overlay {
         svgEl('rect', { class: 'ms-cell', x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 6 * s }, this.layers.cells);
       }
     }
+  }
+
+  /** How much of a box the items of a node would cover of other nodes, of the text on edges and of titles. */
+  private covered(node: string, region: Box): number {
+    let cover = 0;
+    // The node's own box does not count: its items are beside it by construction.
+    for (const [other, b] of this.boxes) if (other !== node) cover += overlap(region, b);
+    for (const b of this.texts) cover += overlap(region, b);
+    return cover;
+  }
+
+  /** How many of Mermaid's edges pass through a box. */
+  private crossings(region: Box): number {
+    let count = 0;
+    for (const { box, points } of this.lines) {
+      if (!meets(region, box)) continue;
+      for (let k = 1; k < points.length; k++) {
+        if (crosses(region, points[k - 1] as Point, points[k] as Point)) {
+          count++;
+          break;
+        }
+      }
+    }
+    return count;
   }
 
   /** The box the items of a node can take at a place, `n` of them at most, with their marks. */
@@ -754,4 +794,37 @@ function overlap(a: Box, b: Box): number {
 /** The smallest box that holds both. */
 function union(a: Box, b: Box): Box {
   return { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
+}
+
+/** True when two boxes touch or overlap; a box may have no width or no height (that of a straight edge). */
+function meets(a: Box, b: Box): boolean {
+  return a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+}
+
+/** The smallest box that holds every point. */
+function bounds(points: Point[]): Box {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of points) {
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+  }
+  return { x0, y0, x1, y1 };
+}
+
+/** True when the straight line from `p` to `q` passes through the box (Liang–Barsky clipping). */
+function crosses(box: Box, p: Point, q: Point): boolean {
+  const dx = q[0] - p[0];
+  const dy = q[1] - p[1];
+  let t0 = 0;
+  let t1 = 1;
+  for (const [d, room] of [[-dx, p[0] - box.x0], [dx, box.x1 - p[0]], [-dy, p[1] - box.y0], [dy, box.y1 - p[1]]] as const) {
+    if (d === 0) {
+      if (room < 0) return false;
+      continue;
+    }
+    const t = room / d;
+    if (d < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
 }

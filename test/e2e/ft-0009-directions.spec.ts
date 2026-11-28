@@ -296,3 +296,71 @@ test('FT-0009: when a node of a top-down diagram has a neighbour close on its ri
     for (const [node, box] of Object.entries(seen.nodes)) expect(overlap(tag, box), `${id} covers ${node}`).toBe(0);
   }
 });
+
+/** What can be read on a diagram besides its nodes: the text on its edges, and the titles of subgraphs and composite states. */
+const texts = (page: Page) => page.evaluate(() => {
+  const rect = (el: Element) => { const b = el.getBoundingClientRect(); return { x0: b.left, y0: b.top, x1: b.right, y1: b.bottom }; };
+  return Array.from(document.querySelectorAll('#d1 g.edgeLabel, #d1 g.cluster-label'))
+    .filter((l) => (l.textContent ?? '').trim() !== '' && l.getBoundingClientRect().width > 0)
+    .map((l) => ({ text: (l.textContent ?? '').trim(), ...rect(l) }));
+});
+
+const LABELLED: [string, string][] = [
+  ['a top-down diagram with long labels on the edges into and out of a node, and seven items at that node', [
+    'flowchart TB',
+    '  a[Start] -->|a much much longer edge label text that is wide| b[Check] -->|yet another quite long edge label here| c[End]',
+    '  %% @step s1',
+    ...['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((id) => `  %% @do ${id} at b`),
+  ].join('\n')],
+  ['a left-to-right diagram whose nodes sit right under the titles of their subgraphs', [
+    'flowchart LR',
+    '  subgraph S1 [A subgraph with a title]',
+    '    a[One] --> b[Two]',
+    '  end',
+    '  subgraph S2 [Second subgraph title]',
+    '    c[Three] --> d[Four]',
+    '  end',
+    '  b --> c',
+    '  %% @step s1',
+    '  %% @do A at a',
+    '  %% @do B at a',
+    '  %% @do C at c',
+    '  %% @do D at d',
+  ].join('\n')],
+];
+
+for (const [name, source] of LABELLED) {
+  test(`FT-0009: when ${name} is shown, no item covers the text on an edge or a title, a node or another item`, async ({ page, site }) => {
+    await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+    await waitForDone(page);
+    const seen = await page.evaluate(() => {
+      window.mermaidStepper.players[0]!.goto(1, 1);
+      return window.__T.onScreen('#d1');
+    });
+    const labels = await texts(page);
+    expect(labels.length, 'texts on the diagram').toBeGreaterThan(1);
+    expect(Object.keys(seen.items).length, 'items seen').toBeGreaterThan(3);
+    expectClear(seen, 1);
+    for (const [id, box] of Object.entries(seen.items)) {
+      for (const l of labels) expect(overlap(box, l), `${id} covers "${l.text}"`).toBe(0);
+    }
+  });
+}
+
+test('FT-0009: when an edge comes into a node of a left-to-right diagram from above, its item waits below the node, where it covers no edge, at full size', async ({ page, site }) => {
+  const drawing = `<div id="d1"><svg id="hand" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400" style="max-width: 400px">
+    <g class="node" id="hand-flowchart-n-0"><rect x="170" y="60" width="60" height="30"></rect></g>
+    <g class="node" id="hand-flowchart-c-1"><rect x="170" y="185" width="60" height="30"></rect></g>
+    <g class="edgePaths"><path d="M200,90 L200,185" fill="none" stroke="black"></path></g>
+  </svg></div>`;
+  const source = 'flowchart LR\n  n --> c\n  %% @item X at=c\n  %% @step wait\n  %% @do X ok';
+  await site.open(scriptPage({ diagrams: [], harness: true, before: drawing, init: { startOnLoad: false }, script: `window.mermaidStepper.attach(document.getElementById('d1'), ${JSON.stringify(source)}); window.done = true;` }));
+  await waitForDone(page);
+  const seen = await page.evaluate(() => {
+    window.mermaidStepper.players[0]!.goto(1, 1);
+    return { ...window.__T.onScreen('#d1'), unit: window.__T.unitsPerPixel('#d1') };
+  });
+  const tag = seen.items['X']!;
+  expect(sideOf(tag, seen.nodes['c']!)).toBe('below');
+  expect((tag.x1 - tag.x0) * seen.unit, 'the width of the tag, in units').toBeCloseTo(60, 0);
+});

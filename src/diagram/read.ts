@@ -8,6 +8,7 @@
  *           State diagram edges carry no hint of their ends, so the ends of every edge are
  *           found by geometry: the node nearest to each end of the path.
  *   label   <g class="edgeLabel"> (the text written on an edge), read only for where it is.
+ *   title   <g class="cluster-label"> (the title of a subgraph or a composite state), the same.
  *
  * Labels are left out: with HTML labels, a label is a <foreignObject> whose content the author
  * wrote, and it may hold SVG that looks like nodes or edges.
@@ -44,6 +45,8 @@ export interface DiagramMap {
   edges: DiagramEdge[];
   /** Where the text written on edges is. */
   labels: Box[];
+  /** Where the titles of subgraphs and composite states are. */
+  titles: Box[];
   /** Edges Mermaid drew whose ends are not both at a node (an edge to a subgraph, say); they are not followed. */
   unmatched: number;
 }
@@ -148,17 +151,21 @@ export function readDiagram(svg: SVGSVGElement): DiagramMap | null {
     }
     edges.push({ from, to, points, element: path, markerStart: markerOf(path, 'start'), markerEnd: markerOf(path, 'end') });
   }
-  const labels: Box[] = [];
-  for (const el of ownElements<SVGGraphicsElement>(svg, 'g.edgeLabel')) {
-    if ((el.textContent ?? '').trim() === '') continue;
-    const bb = el.getBBox();
-    if (!(bb.width > 0 && bb.height > 0)) continue;
-    const map = toRoot(el);
-    const a = map(bb.x, bb.y);
-    const b = map(bb.x + bb.width, bb.y + bb.height);
-    labels.push({ x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]) });
-  }
-  return { nodes, edges, labels, unmatched };
+  /** The boxes of the elements that show some text. */
+  const textBoxes = (selector: string): Box[] => {
+    const out: Box[] = [];
+    for (const el of ownElements<SVGGraphicsElement>(svg, selector)) {
+      if ((el.textContent ?? '').trim() === '') continue;
+      const bb = el.getBBox();
+      if (!(bb.width > 0 && bb.height > 0)) continue;
+      const map = toRoot(el);
+      const a = map(bb.x, bb.y);
+      const b = map(bb.x + bb.width, bb.y + bb.height);
+      out.push({ x0: Math.min(a[0], b[0]), y0: Math.min(a[1], b[1]), x1: Math.max(a[0], b[0]), y1: Math.max(a[1], b[1]) });
+    }
+    return out;
+  };
+  return { nodes, edges, labels: textBoxes('g.edgeLabel'), titles: textBoxes('g.cluster-label'), unmatched };
 }
 
 /**
