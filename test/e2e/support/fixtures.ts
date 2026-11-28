@@ -48,15 +48,28 @@ function readCached(file: string): Buffer | null {
   return body;
 }
 
-/** Maps a path of the test site to a file in the repository. */
+/** The folders of the repository the test site serves, by the path they are served at. */
+const ROUTES: [string, (mermaid: string) => string][] = [
+  ['/node_modules/mermaid/', (mermaid) => path.join(ROOT, 'node_modules', mermaid)],
+  ...['dist', 'test-dist', 'examples', 'node_modules'].map((dir): [string, () => string] => [`/${dir}/`, () => path.join(ROOT, dir)]),
+];
+
+/**
+ * Maps a path of the test site to a file in the repository: a file inside the folder its route
+ * serves, however the path is written (an encoded "../" included), or none.
+ */
 function fileFor(pathname: string, mermaid: string): string | null {
-  const p = decodeURIComponent(pathname);
-  if (p.startsWith('/node_modules/mermaid/')) return path.join(ROOT, 'node_modules', mermaid, p.slice('/node_modules/mermaid/'.length));
-  for (const dir of ['/dist/', '/test-dist/', '/examples/', '/node_modules/']) {
-    if (p.startsWith(dir)) {
-      const file = path.join(ROOT, p);
-      return file.startsWith(ROOT) ? file : null;
-    }
+  let p: string;
+  try {
+    p = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
+  for (const [prefix, folder] of ROUTES) {
+    if (!p.startsWith(prefix)) continue;
+    const base = folder(mermaid);
+    const file = path.resolve(base, `.${path.sep}${p.slice(prefix.length)}`);
+    return file.startsWith(base + path.sep) ? file : null;
   }
   return null;
 }

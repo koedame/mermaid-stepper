@@ -15,3 +15,22 @@ test('ST-0020: when the four examples are played to the end, their legends opene
   }
   expect(site.blocked).toEqual([]);
 });
+
+test('ST-0020: when the test site is asked, with an encoded "../", for a file outside the folder a route serves, it answers 404 for every route', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [] }));
+  const up = '..%2f'.repeat(30);
+  const statuses = await page.evaluate(async (paths) => Promise.all(paths.map(async (p) => [p, (await fetch(p)).status] as const)), [
+    `/node_modules/mermaid/${up}etc%2fhosts`,
+    '/node_modules/mermaid/..%2f..%2fpackage.json',
+    `/dist/${up}etc%2fhosts`,
+    '/dist/..%2fpackage.json',
+    `/examples/${up}etc%2fhosts`,
+    `/node_modules/${up}etc%2fhosts`,
+  ]);
+  for (const [p, status] of statuses) expect(status, p).toBe(404);
+  // The same routes still serve their own files.
+  const own = await page.evaluate(async () => Promise.all(['/node_modules/mermaid/package.json', '/dist/mermaid-stepper.min.js'].map(async (p) => (await fetch(p)).status)));
+  expect(own).toEqual([200, 200]);
+  // The browser reports the two refused requests under /dist/ on the console, and nothing else.
+  expect(site.problems).toEqual(Array.from({ length: 2 }, () => expect.stringMatching(/^error: Failed to load resource: the server responded with a status of 404\b/)));
+});
