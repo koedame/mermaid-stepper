@@ -68,3 +68,50 @@ test('ST-0005: when a page puts a newly rendered SVG into the same element sever
   await expect.poll(() => page.evaluate(() => document.querySelectorAll('#box [data-ms-part="next"]').length)).toBe(1);
   expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
 });
+
+test('ST-0005: when the page copies a drawn diagram that has a player (a zoom or full-screen view), the copy gets no player of its own', async ({ page, site }) => {
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="box"></div><div id="zoom"></div>',
+    init: { startOnLoad: false },
+    script: `
+      (async () => {
+        document.getElementById('box').innerHTML = (await mermaid.render('copied', ${JSON.stringify(PAIR[0]?.[1])})).svg;
+        window.done = true;
+      })();`,
+  }));
+  await waitForDone(page);
+  await expect.poll(() => page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
+  await page.evaluate(async () => {
+    window.mermaidStepper.players[0]!.next();
+    const copy = (document.querySelector('#box svg') as SVGSVGElement).cloneNode(true);
+    document.getElementById('zoom')!.appendChild(copy);
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
+  expect(await page.evaluate(() => document.querySelectorAll('#zoom [data-ms-part]').length)).toBe(0);
+});
+
+test('ST-0005: when more than 100 scripted diagrams are rendered from strings and never put into the page, only the latest 100 sources are kept', async ({ page, site }) => {
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="first"></div><div id="last"></div>',
+    init: { startOnLoad: false },
+    script: `
+      (async () => {
+        const source = ${JSON.stringify(PAIR[0]?.[1])};
+        window.svgs = [];
+        for (let i = 0; i < 101; i++) window.svgs.push((await mermaid.render('many' + i, source)).svg);
+        window.done = true;
+      })();`,
+  }));
+  await waitForDone(page);
+  await page.evaluate(async () => {
+    const svgs = (window as unknown as { svgs: string[] }).svgs;
+    document.getElementById('first')!.innerHTML = svgs[0]!;
+    document.getElementById('last')!.innerHTML = svgs[100]!;
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll('#last [data-ms-part="next"]').length)).toBe(1);
+  expect(await page.evaluate(() => document.querySelectorAll('#first [data-ms-part]').length)).toBe(0);
+});

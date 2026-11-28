@@ -2,7 +2,7 @@ import type { Options, ParseResult } from '../script/types.js';
 import { FATAL_KINDS } from '../script/types.js';
 import { hasScript, parse } from '../script/parse.js';
 import { isOptionName, readOption, resolveOptions } from '../script/options.js';
-import { attachRendered, currentDefaults, forgetRenderSource, internalError, isReleased, rememberRenderSource, rememberSource, renderSource, setDefaults, showStaticErrors, players } from '../registry.js';
+import { attachInserted, attachRendered, currentDefaults, forgetRenderSource, internalError, rememberRenderSource, rememberSource, setDefaults, setRendering, showStaticErrors, watchPage } from '../registry.js';
 import { elementSource, withWideSpacing } from './source.js';
 
 /* The parts of Mermaid's object this library uses. */
@@ -179,37 +179,6 @@ function settle(result: Promise<void>, prepared: Prepared): Promise<void> {
   );
 }
 
-let observer: MutationObserver | null = null;
-/** Ids Mermaid is drawing right now; its SVG is in the page while it draws, but not finished. */
-const rendering = new Set<string>();
-
-/** Attaches to SVGs from `render` once they are put into the page, for pages that never call `bindFunctions`. */
-function watchInsertions(): void {
-  if (observer || typeof MutationObserver !== 'function') return;
-  observer = new MutationObserver((records) => {
-    for (const record of records) {
-      for (const node of Array.from(record.addedNodes)) {
-        if (!(node instanceof Element)) continue;
-        const svgs = node instanceof SVGSVGElement ? [node] : Array.from(node.querySelectorAll('svg[id]'));
-        for (const svg of svgs) insertedSvg(svg as SVGSVGElement);
-      }
-    }
-  });
-  observer.observe(document.documentElement, { childList: true, subtree: true });
-}
-
-function insertedSvg(svg: SVGSVGElement): void {
-  const source = renderSource(svg.id);
-  const host = svg.parentElement;
-  if (source === undefined || !host || !svg.isConnected || rendering.has(svg.id) || isReleased(svg)) return;
-  if (players.some((p) => p.owns(svg))) return;
-  try {
-    attachRendered(host, svg, source);
-  } catch (error) {
-    internalError(error);
-  }
-}
-
 /**
  * Attaches the library to a Mermaid object: wraps `run`, `init` and `render` so that diagrams
  * drawn from now on with a script get a player. Calling it again changes only the defaults.
@@ -277,8 +246,8 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
         scripted = true;
         const parsed = parse(text);
         if (parsed.script && wantsWideSpacing(parsed)) call = withWideSpacing(text, parsed.script.direction);
-        rendering.add(id);
-        watchInsertions();
+        setRendering(id, true);
+        watchPage();
       }
     } catch (error) {
       internalError(error);
@@ -286,7 +255,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
     const result = originalRender.call(this, id, call, container);
     if (!scripted) return result;
     const after = () => {
-      rendering.delete(id);
+      setRendering(id, false);
     };
     return Promise.resolve(result).then(
       (r) => {
@@ -298,7 +267,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
             bind?.(element);
             try {
               const svg = Array.from(element.querySelectorAll('svg')).find((s) => s.id === id);
-              if (svg) insertedSvg(svg);
+              if (svg) attachInserted(svg);
             } catch (error) {
               internalError(error);
             }

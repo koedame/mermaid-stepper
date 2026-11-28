@@ -135,9 +135,9 @@ export class Player {
     live?: HTMLDivElement;
   };
   private resizeWatch: ResizeObserver | null = null;
-  private readonly onDestroy: (p: Player, svg: SVGSVGElement) => void;
+  private readonly onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void;
 
-  constructor(host: HTMLElement, svg: SVGSVGElement, script: Script, errors: ScriptError[], map: DiagramMap, options: Options, onDestroy: (p: Player, svg: SVGSVGElement) => void) {
+  constructor(host: HTMLElement, svg: SVGSVGElement, script: Script, errors: ScriptError[], map: DiagramMap, options: Options, onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void) {
     this.element = host;
     this.svg = svg;
     this.options = options;
@@ -292,26 +292,31 @@ export class Player {
   }
 
   /**
-   * Drops the player of a diagram the page (or Mermaid) has removed: the SVG is not put back.
+   * Drops the player of a diagram the page has taken out (or Mermaid has replaced). The SVG is
+   * put back as Mermaid drew it, so the diagram is still there if the page puts it back.
    * @internal
    */
   discard(): void {
     this.teardown(false);
   }
 
-  private teardown(putBack: boolean): void {
-    this.stopTimers();
-    this.playing = false;
-    this.resizeWatch?.disconnect();
-    this.overlay?.remove();
-    // The wrapper stands where the SVG was.
-    if (putBack && this.root.parentNode) this.root.parentNode.insertBefore(this.svg, this.root);
-    this.root.remove();
-    for (const [name, value] of this.saved.attrs) {
-      if (value === null) this.svg.removeAttribute(name);
-      else this.svg.setAttribute(name, value);
+  private teardown(release: boolean): void {
+    try {
+      this.stopTimers();
+      this.playing = false;
+      this.resizeWatch?.disconnect();
+      this.overlay?.remove();
+      // The wrapper stands where the SVG was. When Mermaid replaced the drawing, the wrapper has no
+      // parent; when the SVG itself was removed, it is no longer in the stage. Neither is put back.
+      if (this.root.parentNode && this.svg.parentNode === this.stage) this.root.parentNode.insertBefore(this.svg, this.root);
+      this.root.remove();
+      for (const [name, value] of this.saved.attrs) {
+        if (value === null) this.svg.removeAttribute(name);
+        else this.svg.setAttribute(name, value);
+      }
+    } finally {
+      this.onDestroy(this, this.svg, release);
     }
-    this.onDestroy(this, this.svg);
   }
 
   /** False once the page has removed the diagram. */

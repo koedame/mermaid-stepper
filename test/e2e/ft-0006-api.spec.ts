@@ -167,3 +167,16 @@ test('FT-0006: when push is given something that is not an object, or an object 
   });
   expect(r).toEqual({ total: 1, errors: ['bad-value', 'bad-value', 'bad-value', 'bad-value', 'bad-value'], shown: 5 });
 });
+
+test('FT-0006: when attach is called with a different source on a diagram that has a player, the diagram gets a new player for that source and keeps one set of controls', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b';
+  await site.open(scriptPage({ diagrams: [source] }));
+  await waitForDiagrams(page);
+  const r = await page.evaluate((src) => {
+    const ms = window.mermaidStepper;
+    const before = ms.players[0];
+    const again = ms.attach(document.getElementById('d1') as Element, `${src}\n  %% @step two\n  %% @do X -> a`);
+    return { same: again === before, total: again?.state.total, players: ms.players.length, wrappers: document.querySelectorAll('#d1 .ms-player').length, svgs: document.querySelectorAll('#d1 svg[id]').length };
+  }, source);
+  expect(r).toEqual({ same: false, total: 2, players: 1, wrappers: 1, svgs: 1 });
+});

@@ -40,3 +40,45 @@ for (const [name, source] of PAIR) {
     expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
   });
 }
+
+for (const [name, source] of PAIR) {
+  test(`IT-0005: when the page takes the element of a scripted diagram (${name}) out of the page and puts it back later, the diagram is still drawn and gets its controls again`, async ({ page, site }) => {
+    await site.open(scriptPage({ diagrams: [source, 'flowchart LR\n  p --> q'], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+    await waitForDone(page);
+    const nodes = await page.evaluate(() => document.querySelectorAll('#d1 g.node').length);
+    await page.evaluate(async () => {
+      const host = document.getElementById('d1') as HTMLElement;
+      const place = { parent: host.parentNode as Node, next: host.nextSibling };
+      host.remove();
+      // Something else on the page changes while the diagram is out (a lookup, another removal).
+      await new Promise((r) => setTimeout(r, 50));
+      window.mermaidStepper.get('nothing');
+      document.getElementById('d2')?.remove();
+      await new Promise((r) => setTimeout(r, 50));
+      place.parent.insertBefore(host, place.next);
+    });
+    await expect.poll(() => page.evaluate(() => document.querySelectorAll('#d1 [data-ms-part="next"]').length)).toBe(1);
+    expect(await page.evaluate(() => document.querySelectorAll('#d1 g.node').length)).toBe(nodes);
+    expect(await page.evaluate(() => document.querySelectorAll('#d1 svg[id]').length)).toBe(1);
+    expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
+    await page.locator('#d1 [data-ms-part="next"]').click();
+    expect(await page.evaluate(() => window.mermaidStepper.players[0]!.state.step)).toBe(1);
+    expect(site.problems).toEqual([]);
+  });
+}
+
+test('IT-0005: when a destroyed diagram is taken out of the page and put back, it stays as Mermaid drew it', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [PAIR[0]![1]], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  await page.evaluate(async () => {
+    window.mermaidStepper.players[0]!.destroy();
+    const host = document.getElementById('d1') as HTMLElement;
+    const wrap = host.parentNode as Node;
+    host.remove();
+    await new Promise((r) => setTimeout(r, 50));
+    wrap.appendChild(host);
+    await new Promise((r) => setTimeout(r, 50));
+  });
+  expect(await page.evaluate(() => document.querySelectorAll('#d1 [data-ms-part]').length)).toBe(0);
+  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
+});
