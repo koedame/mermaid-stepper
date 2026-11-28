@@ -131,7 +131,7 @@ test('ST-0005: when a scripted source with a script after diagram code is drawn 
   expect(without).not.toBe('none');
   expect(withLib).toBe(without);
   const line = broken.split('\n').length;
-  expect(site.problems).toEqual([expect.stringMatching(new RegExp(`^warning: mermaid-stepper: Mermaid could not draw the diagram "broken"[^]*Line ${line}: A script must be on a line of its own`))]);
+  site.expectProblems([expect.stringMatching(new RegExp(`^warning: mermaid-stepper: Mermaid could not draw the diagram "broken"[^]*Line ${line}: A script must be on a line of its own`))]);
 });
 
 test('ST-0005: when a diagram drawn from a string is put into a shadow root and bindFunctions is called, it gets a player styled inside that shadow root', async ({ page, site }) => {

@@ -86,8 +86,8 @@ for (const combo of COMBINATIONS) {
       expect(h).toBeGreaterThan(0);
     }
     // Mermaid itself complains on the console when it lays a diagram out inside display:none (with
-    // dagre). The library is not on this page, so only uncaught errors would be the reader's.
-    expect(site.problems.filter((p) => p.startsWith('pageerror'))).toEqual([]);
+    // dagre), once for each label it cannot place; the library is not on this page. Anything else fails.
+    site.expectProblems(site.problems.map(() => expect.stringMatching(/^error: Error: <g> attribute transform: Expected number, "translate\(undefined, NaN\)"\.$/)));
   });
 }
 

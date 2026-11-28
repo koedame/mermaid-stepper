@@ -106,7 +106,7 @@ for (const [what, replace] of [
     }
     expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(1);
     expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line]))).toEqual([['bad-value', 2]]);
-    expect(site.problems).toEqual(what.startsWith('cannot') ? [expect.stringMatching(/^warning: mermaid-stepper: Mermaid could not register its diagram types/)] : []);
+    site.expectProblems(what.startsWith('cannot') ? [expect.stringMatching(/^warning: mermaid-stepper: Mermaid could not register its diagram types/)] : []);
   });
 }
 

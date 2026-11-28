@@ -99,7 +99,7 @@ for (const [name, source] of PAIR) {
     });
     expect(r.againTotal).toBe(r.total);
     expect(r.empty).toBeNull();
-    expect(site.problems).toEqual([expect.stringMatching(/^warning: mermaid-stepper: attach\(\) found no SVG/)]);
+    site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: attach\(\) found no SVG/)]);
   });
 
   test(`FT-0006: when destroy is called, the SVG is the same as Mermaid drew it and the controls are gone (${name})`, async ({ page, site }) => {
@@ -205,7 +205,7 @@ test('FT-0006: when install is given an unknown option and a value out of range,
   await site.open(scriptPage({ diagrams: [source], script: 'mermaidStepper.install(mermaid, { speed: 3, nonsense: true });' }));
   await waitForDiagrams(page);
   await expect(page.locator('#d1 [data-ms-part="speed"]')).toHaveValue('1');
-  expect(site.problems).toEqual(['warning: mermaid-stepper: ignored install options: speed (takes 0.5, 1 or 2), nonsense (not an option).']);
+  site.expectProblems(['warning: mermaid-stepper: ignored install options: speed (takes 0.5, 1 or 2), nonsense (not an option).']);
 });
 
 test('FT-0006: when view is given a name that is not a view, or goto a step that is not a finite number, nothing changes and the console says why', async ({ page, site }) => {
@@ -221,7 +221,7 @@ test('FT-0006: when view is given a name that is not a view, or goto a step that
     return { ...p.state };
   });
   expect(r).toMatchObject({ step: 1, view: 'anim' });
-  expect(site.problems).toEqual([
+  site.expectProblems([
     'warning: mermaid-stepper: view() takes "anim", "mermaid" or "overview", not "typo"; the view is unchanged.',
     'warning: mermaid-stepper: goto() needs a finite step number, not NaN; the step is unchanged.',
     'warning: mermaid-stepper: goto() needs a finite step number, not Infinity; the step is unchanged.',
@@ -241,7 +241,7 @@ test('FT-0006: when attach is given something that is not an element, or an elem
     return [attach(null), attach('#own'), attach(document.getElementById('own'))];
   });
   expect(r).toEqual([null, null, null]);
-  expect(site.problems).toEqual([
+  site.expectProblems([
     expect.stringMatching(/^warning: mermaid-stepper: attach\(\) needs the element that holds the diagram/),
     expect.stringMatching(/^warning: mermaid-stepper: attach\(\) needs the element that holds the diagram/),
     expect.stringMatching(/^warning: mermaid-stepper: attach\(\) has no source for this diagram/),

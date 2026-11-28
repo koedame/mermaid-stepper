@@ -58,7 +58,7 @@ for (const [name, example] of PAIR) {
         expect(player).toBeNull();
         expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
       }
-      expect(site.problems).toEqual((c.console ?? []).map((r) => expect.stringMatching(r)));
+      site.expectProblems((c.console ?? []).map((r) => expect.stringMatching(r)));
     });
   }
 }

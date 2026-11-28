@@ -17,7 +17,7 @@ for (const [name, scripted] of PAIR) {
     expect(await page.evaluate(() => ['d1', 'd2'].map((id) => !!document.querySelector(`#${id} > svg`)))).toEqual([true, true]);
     expect(await page.locator('[data-ms-part="next"]').count()).toBe(0);
     expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['internal']);
-    expect(site.problems.some((p) => p.startsWith('error: mermaid-stepper:'))).toBe(true);
+    site.expectProblems([expect.stringMatching(/^error: mermaid-stepper: something went wrong while attaching to the diagram "d1"; it is left as Mermaid drew it\. Error: reading the diagram failed \(test build\)/)]);
   });
 }
 
@@ -59,7 +59,7 @@ test('ST-0010: when drawing a later step fails while playing, playback stops, th
   expect(r).toMatchObject({ drawn: true, parts: 0, player: false, errorEvents: 1 });
   expect(r.shown).toEqual([['internal', expect.stringMatching(/while playing/)]]);
   expect(await player.evaluate((p) => ({ playing: p.state.playing, errors: p.errors.map((e) => e.kind) }))).toEqual({ playing: false, errors: ['internal'] });
-  expect(site.problems).toEqual([expect.stringMatching(/^error: mermaid-stepper: something went wrong while playing the diagram "d1"/)]);
+  site.expectProblems([expect.stringMatching(/^error: mermaid-stepper: something went wrong while playing the diagram "d1"/)]);
 });
 
 test('ST-0010: when drawing fails after a press of Next, the failure stays inside the library and the diagram is left as Mermaid drew it with one internal error', async ({ page, site }) => {
@@ -68,7 +68,7 @@ test('ST-0010: when drawing fails after a press of Next, the failure stays insid
   const r = await leftOver(page);
   expect(r).toMatchObject({ drawn: true, parts: 0, player: false, errorEvents: 1 });
   expect(r.shown.map(([kind]) => kind)).toEqual(['internal']);
-  expect(site.problems.filter((p) => p.startsWith('pageerror'))).toEqual([]);
+  site.expectProblems([expect.stringMatching(/^error: mermaid-stepper: something went wrong while changing the step or view of the diagram "d1"; it is left as Mermaid drew it\. Error: drawing step 1 failed \(test build\)/)]);
 });
 
 test('ST-0010: when a diagram that opens playing fails to draw its first step, it is left as Mermaid drew it with one internal error and no player', async ({ page, site }) => {
@@ -77,7 +77,7 @@ test('ST-0010: when a diagram that opens playing fails to draw its first step, i
   expect(r).toMatchObject({ drawn: true, parts: 0, player: false });
   expect(r.shown.map(([kind]) => kind)).toEqual(['internal']);
   expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
-  expect(site.problems.filter((p) => p.startsWith('pageerror'))).toEqual([]);
+  site.expectProblems([expect.stringMatching(/^error: mermaid-stepper: something went wrong while playing the diagram "d1"; it is left as Mermaid drew it\. Error: drawing step 1 failed \(test build\)/)]);
 });
 
 test('ST-0010: when a diagram drawn in a hidden section fails to lay out once it is shown, it is left as Mermaid drew it with one internal error', async ({ page, site }) => {
@@ -91,12 +91,25 @@ test('ST-0010: when a diagram drawn in a hidden section fails to lay out once it
   const r = await leftOver(page);
   expect(r).toMatchObject({ drawn: true, parts: 0, errorEvents: 1 });
   expect(r.shown).toEqual([['internal', expect.stringMatching(/laying out/)]]);
-  expect(site.problems.filter((p) => p.startsWith('pageerror'))).toEqual([]);
+  site.expectProblems([expect.stringMatching(/^error: mermaid-stepper: something went wrong while laying out the diagram "d1"; it is left as Mermaid drew it\. Error: building the overlay failed \(test build\)/)]);
 });
 
 test('ST-0010: when reading one of several sources fails before Mermaid draws them, the others still get players and the failing one says what happened', async ({ page, site }) => {
   await openFailing({ page, site }, [`${FAST_FLOW}\n  %% @title explode`, FAST_FLOW], { parse: 'explode' });
   expect(await page.evaluate(() => ['d1', 'd2'].map((id) => document.querySelectorAll(`#${id} [data-ms-part="next"]`).length))).toEqual([0, 1]);
   expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['internal']);
-  expect(site.problems).toEqual([expect.stringMatching(/^error: mermaid-stepper: something went wrong while reading the script of the diagram "d1"/)]);
+  site.expectProblems([expect.stringMatching(/^error: mermaid-stepper: something went wrong while reading the script of the diagram "d1"/)]);
+});
+
+test('ST-0010: when building the player fails while it attaches to a diagram that is shown, the drawing is put back where Mermaid left it, with no wrapper, and one internal error under it', async ({ page, site }) => {
+  await openFailing({ page, site }, ['flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b'], { overlay: true });
+  const r = await page.evaluate(() => ({
+    direct: !!document.querySelector('#d1 > svg'),
+    wrappers: document.querySelectorAll('#d1 .ms-player').length,
+    overlays: document.querySelectorAll('#d1 .ms-overlay').length,
+    shown: window.__T.shownErrors('d1').map((e) => e.kind),
+    players: window.mermaidStepper.players.length,
+  }));
+  expect(r).toEqual({ direct: true, wrappers: 0, overlays: 0, shown: ['internal'], players: 0 });
+  site.expectProblems([expect.stringMatching(/^error: mermaid-stepper: something went wrong while attaching to the diagram "d1"; it is left as Mermaid drew it\. Error: building the overlay failed \(test build\)/)]);
 });

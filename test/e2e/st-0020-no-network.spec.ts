@@ -32,5 +32,5 @@ test('ST-0020: when the test site is asked, with an encoded "../", for a file ou
   const own = await page.evaluate(async () => Promise.all(['/node_modules/mermaid/package.json', '/dist/mermaid-stepper.min.js'].map(async (p) => (await fetch(p)).status)));
   expect(own).toEqual([200, 200]);
   // The browser reports the two refused requests under /dist/ on the console, and nothing else.
-  expect(site.problems).toEqual(Array.from({ length: 2 }, () => expect.stringMatching(/^error: Failed to load resource: the server responded with a status of 404\b/)));
+  site.expectProblems(Array.from({ length: 2 }, () => expect.stringMatching(/^error: Failed to load resource: the server responded with a status of 404\b/)));
 });

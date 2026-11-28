@@ -23,5 +23,5 @@ test('IT-0003: when the examples and the scripts with each kind of mistake are p
   await site.open('<!doctype html><meta charset="utf-8"><body><script src="/dist/mermaid-stepper.min.js"></script></body>');
   const inBrowser = await page.evaluate((sources) => sources.map((s) => JSON.stringify(window.mermaidStepper.parse(s))), SOURCES);
   expect(inBrowser).toEqual(inNode);
-  expect(site.problems).toEqual([expect.stringMatching(/^warning: mermaid-stepper: Mermaid was not found/)]);
+  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: Mermaid was not found/)]);
 });

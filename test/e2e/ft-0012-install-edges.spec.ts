@@ -5,7 +5,7 @@ import { PAIR } from './support/examples';
 test('FT-0012: when the add-on loads on a page without Mermaid, it warns once that Mermaid was not found, and installing later makes the diagrams animated', async ({ page, site }) => {
   await site.open(`<!doctype html><meta charset="utf-8"><body><div id="wrap">${''}</div>
 <script src="/dist/mermaid-stepper.min.js"></script></body>`);
-  expect(site.problems).toEqual([expect.stringMatching(/^warning: mermaid-stepper: Mermaid was not found/)]);
+  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: Mermaid was not found/)]);
   await page.evaluate(async (source) => {
     const pre = document.createElement('pre');
     pre.className = 'mermaid';
@@ -22,7 +22,6 @@ test('FT-0012: when the add-on loads on a page without Mermaid, it warns once th
     await window.mermaid.run();
   }, PAIR[0]?.[1] as string);
   expect(await page.locator('[data-ms-part="next"]').count()).toBe(1);
-  expect(site.problems).toHaveLength(1);
 });
 
 test('FT-0012: when install is called twice before drawing, each diagram gets one set of controls and the page callback is called once per diagram', async ({ page, site }) => {
@@ -43,5 +42,5 @@ test('FT-0012: when an empty object is passed to install, nothing throws, one wa
     return window.mermaidStepper.install(given) === given;
   });
   expect(result).toBe(true);
-  expect(site.problems).toEqual([expect.stringMatching(/^warning: mermaid-stepper: install\(\) needs the Mermaid object/)]);
+  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: install\(\) needs the Mermaid object/)]);
 });

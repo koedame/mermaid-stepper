@@ -71,7 +71,6 @@ test('ST-0009: when the page passes a selector that is not valid CSS, Mermaid re
   const withLib = await outcome('sync');
   expect(without).not.toBe('none');
   expect(withLib).toBe(without);
-  expect(site.problems.filter((p) => p.includes('mermaid-stepper'))).toEqual([]);
 });
 
 for (const [what, part] of [['the bar of busy', '.ms-track'], ['the result on its corner', '.ms-flag']] as const) {

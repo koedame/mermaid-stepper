@@ -124,7 +124,7 @@ test('FT-0010: when the page enforces an unknown option, a value out of range, o
   await site.open(scriptPage({ diagrams: [QUEUE], script: "mermaidStepper.install(mermaid, { enforce: { speed: 3, nonsense: true, mode: 'step' } }); mermaidStepper.install(mermaid, { enforce: 'step' });" }));
   await waitForDiagrams(page);
   await expect(page.locator('#d1 [data-ms-part="speed"]')).toHaveValue('1');
-  expect(site.problems).toEqual([
+  site.expectProblems([
     'warning: mermaid-stepper: ignored enforce options: speed (takes 0.5, 1 or 2), nonsense (not an option).',
     "warning: mermaid-stepper: \"enforce\" takes an object of option values, such as { mode: 'step' }; it was ignored.",
   ]);

@@ -8,8 +8,7 @@ test('ST-0006: when the add-on is loaded after Mermaid has drawn two diagrams, t
   const before = await page.evaluate(() => document.getElementById('wrap')?.innerHTML);
   await page.addScriptTag({ url: '/dist/mermaid-stepper.min.js' });
   await expect.poll(() => site.problems.length).toBeGreaterThan(0);
-  expect(site.problems).toHaveLength(1);
-  expect(site.problems[0]).toMatch(/^warning: mermaid-stepper: loaded too late: Mermaid had already drawn 2 diagram\(s\), and they cannot be animated even if they have a script\./);
+  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: loaded too late: Mermaid had already drawn 2 diagram\(s\), and they cannot be animated even if they have a script\./)]);
   expect(await page.evaluate(() => document.getElementById('wrap')?.innerHTML)).toBe(before);
   expect(await page.locator('[data-ms-part]').count()).toBe(0);
 });

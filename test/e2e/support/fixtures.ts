@@ -18,11 +18,13 @@ export interface Site {
   serve(pathname: string, body: string, contentType?: string): void;
   /** Requests to anything other than this test site. They are blocked, and kept here. */
   blocked: string[];
-  /**
-   * Console messages of the warning and error levels, and uncaught errors. A test that does not
-   * read this list must end with it empty; a test that reads it checks it itself.
-   */
+  /** Console messages of the warning and error levels, and uncaught errors, so far. */
   readonly problems: string[];
+  /**
+   * Says which warnings and errors the test expects on the console (texts or matchers, in order).
+   * When the test ends, the console must have shown exactly these: by default, none.
+   */
+  expectProblems(expected: unknown[]): void;
   /** Every console message. */
   console: { type: string; text: string }[];
 }
@@ -79,12 +81,12 @@ export const test = base.extend<SiteOptions & { site: Site }>({
   site: async ({ page, mermaid }, use) => {
     const pages = new Map<string, { body: string; type: string }>();
     const problems: string[] = [];
-    let problemsRead = false;
+    let expected: unknown[] = [];
     const site: Site = {
       blocked: [],
-      get problems() {
-        problemsRead = true;
-        return problems;
+      problems,
+      expectProblems(list) {
+        expected = list;
       },
       console: [],
       serve(pathname, body, contentType = TYPES['.js'] as string) {
@@ -122,10 +124,10 @@ export const test = base.extend<SiteOptions & { site: Site }>({
       return route.fulfill({ status: 200, contentType: TYPES[path.extname(file)] ?? 'application/octet-stream', body });
     });
     await use(site);
-    // Whatever a test checks, nothing may throw on the page without being caught; and a test that
-    // does not look at the console itself expects no warning or error there.
+    // Whatever a test checks, nothing may throw on the page without being caught; and the console
+    // shows exactly the warnings and errors the test expects, none unless it says which.
     expect(problems.filter((p) => p.startsWith('pageerror')), 'uncaught errors on the page').toEqual([]);
-    if (!problemsRead) expect(problems, 'warnings and errors on the console').toEqual([]);
+    expect(problems, 'warnings and errors on the console').toEqual(expected);
   },
 });
 

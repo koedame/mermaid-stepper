@@ -64,7 +64,7 @@ test('FT-0011: when edges Mermaid drew do not end at two nodes and items go betw
   }));
   await page.waitForFunction(() => window.done === true);
   expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(2);
-  expect(site.problems).toEqual([
+  site.expectProblems([
     'warning: mermaid-stepper: in the diagram "h2", items go in a straight line (b -> c, c -> a): no edge joins those nodes, and 1 edge(s) Mermaid drew do not end at two nodes (an edge to a subgraph, say), so they cannot be followed.',
   ]);
 });
@@ -79,5 +79,5 @@ test('FT-0011: when drawings have no viewBox, the console says once that items b
   }));
   await page.waitForFunction(() => window.done === true);
   expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(2);
-  expect(site.problems).toEqual(['warning: mermaid-stepper: a diagram has no viewBox, so the drawing cannot be widened, and items beside its outer nodes may be cut off.']);
+  site.expectProblems(['warning: mermaid-stepper: a diagram has no viewBox, so the drawing cannot be widened, and items beside its outer nodes may be cut off.']);
 });
