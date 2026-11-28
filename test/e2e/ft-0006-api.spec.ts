@@ -199,3 +199,31 @@ test('FT-0006: when a player is destroyed while playing, later calls on it do no
   expect(r).toEqual({ events: 0, same: true, playing: false, parts: 0 });
   expect(site.problems).toEqual([]);
 });
+
+test('FT-0006: when install is given an unknown option and a value out of range, both are ignored and one warning names them with what the option takes', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b';
+  await site.open(scriptPage({ diagrams: [source], script: 'mermaidStepper.install(mermaid, { speed: 3, nonsense: true });' }));
+  await waitForDiagrams(page);
+  await expect(page.locator('#d1 [data-ms-part="speed"]')).toHaveValue('1');
+  expect(site.problems).toEqual(['warning: mermaid-stepper: ignored install options: speed (takes 0.5, 1 or 2), nonsense (not an option).']);
+});
+
+test('FT-0006: when view is given a name that is not a view, or goto a step that is not a finite number, nothing changes and the console says why', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b --> c\n  %% @step one\n  %% @do X a -> b\n  %% @step two\n  %% @do X -> c';
+  await site.open(scriptPage({ diagrams: [source] }));
+  await waitForDiagrams(page);
+  const r = await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    p.goto(1);
+    (p.view as (name: string) => void)('typo');
+    p.goto(Number.NaN);
+    p.goto(Number.POSITIVE_INFINITY);
+    return { ...p.state };
+  });
+  expect(r).toMatchObject({ step: 1, view: 'anim' });
+  expect(site.problems).toEqual([
+    'warning: mermaid-stepper: view() takes "anim", "mermaid" or "overview", not "typo"; the view is unchanged.',
+    'warning: mermaid-stepper: goto() needs a finite step number, not NaN; the step is unchanged.',
+    'warning: mermaid-stepper: goto() needs a finite step number, not Infinity; the step is unchanged.',
+  ]);
+});

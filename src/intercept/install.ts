@@ -1,7 +1,7 @@
 import type { Direction, Options, ParseResult, ScriptError } from '../script/types.js';
 import { FATAL_KINDS } from '../script/types.js';
 import { hasScript, parse } from '../script/parse.js';
-import { isOptionName, readOption, resolveOptions } from '../script/options.js';
+import { isOptionName, optionRange, readOption, resolveOptions } from '../script/options.js';
 import { attachInserted, attachRendered, currentDefaults, forgetRenderSource, internalError, rememberRenderSource, rememberSandboxed, rememberSource, sandboxedInserted, setDefaults, setRendering, showStaticErrors, watchPage } from '../registry.js';
 import { SANDBOXED } from '../report.js';
 import { elementSource, withWideSpacing } from './source.js';
@@ -38,8 +38,12 @@ function readDefaults(options: unknown): Partial<Options> {
   const ignored: string[] = [];
   if (options && typeof options === 'object') {
     for (const [name, value] of Object.entries(options)) {
-      const read = isOptionName(name) ? readOption(name, String(value)) : undefined;
-      if (read === undefined) ignored.push(name);
+      if (!isOptionName(name)) {
+        ignored.push(`${name} (not an option)`);
+        continue;
+      }
+      const read = readOption(name, String(value));
+      if (read === undefined) ignored.push(`${name} (takes ${optionRange(name)})`);
       else out[name] = read;
     }
   }

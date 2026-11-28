@@ -284,8 +284,12 @@ export class Player {
 
   goto(step: number, t = 1): void {
     this.guard('control', () => {
+      if (!Number.isFinite(step)) {
+        console.warn(`mermaid-stepper: goto() needs a finite step number, not ${String(step)}; the step is unchanged.`);
+        return;
+      }
       this.stopPlaying();
-      const s = Number.isFinite(step) ? Math.round(step) : 0;
+      const s = Math.round(step);
       const p = Number.isFinite(t) ? Math.max(0, Math.min(1, t)) : 1;
       this.show(Math.max(0, Math.min(this.total, s)), p);
     });
@@ -323,7 +327,10 @@ export class Player {
 
   view(name: View, group?: number): void {
     this.guard('control', () => {
-      if (name !== 'anim' && name !== 'mermaid' && name !== 'overview') return;
+      if (name !== 'anim' && name !== 'mermaid' && name !== 'overview') {
+        console.warn(`mermaid-stepper: view() takes "anim", "mermaid" or "overview", not ${JSON.stringify(String(name))}; the view is unchanged.`);
+        return;
+      }
       this.setView(name, group);
     });
   }

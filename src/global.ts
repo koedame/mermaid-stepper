@@ -13,6 +13,7 @@ if (found === undefined) {
   install(found);
   const drawn = typeof document === 'undefined' ? 0 : document.querySelectorAll('[data-processed]').length;
   if (drawn > 0) {
-    console.warn(`mermaid-stepper: loaded too late; Mermaid had already drawn ${drawn} diagram(s), which cannot be animated. Load mermaid-stepper right after Mermaid.`);
+    // Their sources are gone, so whether any of them had a script cannot be told.
+    console.warn(`mermaid-stepper: loaded too late: Mermaid had already drawn ${drawn} diagram(s), and they cannot be animated even if they have a script. Load mermaid-stepper right after Mermaid.`);
   }
 }
