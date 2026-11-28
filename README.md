@@ -70,7 +70,7 @@ container.innerHTML = svg;
 bindFunctions?.(container);
 ```
 
-If you need to attach by hand, call `attach(container, source)`. A copy of a drawing that already has a player (in a zoom view, say) gets no player of its own. Of the scripted diagrams drawn from a string and not yet put into the page, the sources of the latest 100 are kept.
+If you need to attach by hand, call `attach(container, source)`. A copy of a drawing that already has a player (in a zoom view, say) gets no player of its own. The source is found by the render id: until a drawing is put into the page, the source of the latest drawing Mermaid finished under each id is kept, for up to 100 ids. So when several drawings are made under one id before any of them is put in, only the latest gets a player; give each diagram its own id.
 
 A diagram that the page takes out and puts back (a tab that is detached while hidden, say) keeps its drawing, and gets a new player when it is back.
 
