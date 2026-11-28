@@ -37,7 +37,10 @@ for (const [name, source] of FAST) {
     expect(seen.frames.map((f) => f.step)).toEqual(Array.from({ length: seen.end.total - 1 }, (_, i) => i + 2));
     expect(seen.end).toMatchObject({ step: seen.end.total, t: 1, playing: false });
 
-    await page.waitForTimeout(2000);
+    // Give the diagram that writes "mode play" five seconds on a clock the test moves: it still does not start.
+    await page.clock.install();
+    await page.clock.pauseAt(Date.now() + 1000);
+    await page.clock.runFor(5000);
     expect(await page.evaluate(() => ({ ...window.mermaidStepper.players[1]!.state }))).toMatchObject({ step: 0, playing: false });
   });
 }

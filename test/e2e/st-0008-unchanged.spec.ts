@@ -44,7 +44,7 @@ for (const [name, scripted] of PAIR) {
 test('ST-0008: when a render id that drew a scripted diagram is used again for a diagram without a script, the new diagram gets no controls', async ({ page, site }) => {
   await site.open(scriptPage({
     diagrams: [],
-    before: '<div id="box"></div>',
+    before: '<div id="box"></div><div id="later"></div>',
     init: { startOnLoad: false },
     script: `
       (async () => {
@@ -52,11 +52,13 @@ test('ST-0008: when a render id that drew a scripted diagram is used again for a
         box.innerHTML = (await mermaid.render('preview', ${JSON.stringify(PAIR[0]?.[1])})).svg;
         await new Promise((r) => setTimeout(r, 50));
         box.innerHTML = (await mermaid.render('preview', 'flowchart LR\\n  p --> q')).svg;
+        // Put in after the plain one: once it has its player, the plain one has been looked at too.
+        document.getElementById('later').innerHTML = (await mermaid.render('scripted-after', ${JSON.stringify(PAIR[0]?.[1])})).svg;
         window.done = true;
       })();`,
   }));
   await waitForDone(page);
-  await page.waitForTimeout(300);
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll('#later [data-ms-part="next"]').length)).toBe(1);
   expect(await page.locator('#box [data-ms-part]').count()).toBe(0);
-  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
+  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
 });

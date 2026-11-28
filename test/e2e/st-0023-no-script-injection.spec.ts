@@ -48,7 +48,8 @@ for (const [name, source] of Object.entries(SOURCES)) {
       p.push({ name: all, caption: all, do: [`X = ${all}`, `note b ${all}`, `busy b ${all}`] });
       p.goto(p.state.total);
     }, ALL);
-    await page.waitForTimeout(300);
+    // An image the library had let in would be loading now; wait until nothing is.
+    await page.waitForLoadState('networkidle');
     expect(await page.evaluate(() => window.pwned)).toBeUndefined();
     const added = await page.evaluate(() => {
       const roots = [document.querySelector('#d1 .ms-player') as HTMLElement];

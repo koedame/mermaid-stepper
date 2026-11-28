@@ -53,7 +53,9 @@ test('ST-0012: when a step listener moves the player on while Play rewinds to th
     p.play();
   });
   await expect.poll(() => page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }))).toMatchObject({ step: 1, t: 1, playing: false });
-  await page.waitForTimeout(400);
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.clock.runFor(1000);
   expect(await page.evaluate(() => window.mermaidStepper.players[0]!.state.step)).toBe(1);
   expect(site.problems).toEqual([]);
 });
@@ -67,9 +69,11 @@ test('ST-0012: when a step listener pauses the player as Play rewinds to the sta
     document.getElementById('wrap')!.addEventListener('mermaid-stepper:step', (e) => {
       if ((e as CustomEvent).detail.step === 0) p.pause();
     });
-    p.play();
   });
-  await page.waitForTimeout(400);
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.evaluate(() => window.mermaidStepper.players[0]!.play());
+  await page.clock.runFor(1000);
   expect(await page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }))).toMatchObject({ step: 0, playing: false });
   expect(site.problems).toEqual([]);
 });
@@ -78,9 +82,12 @@ test('ST-0012: when a diagram that opens playing is drawn in a hidden section, i
   const source = ONE_STEP.replace('%% @option stepMs 200', '%% @option stepMs 1500').replace('%% @step one', '%% @option mode play\n  %% @step one\n  %% @do X -> a\n  %% @step two\n  %% @do X -> b\n  %% @step three');
   await site.open(scriptPage({ diagrams: [source], before: '<style>#wrap:not(.open) { display: none; }</style>', init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
   await page.waitForFunction(() => window.done === true);
-  await page.waitForTimeout(1000);
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.clock.runFor(3000);
   expect(await page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }))).toMatchObject({ step: 0, playing: false });
   await page.evaluate(() => document.getElementById('wrap')!.classList.add('open'));
+  await page.clock.resume();
   await expect.poll(() => page.evaluate(() => window.mermaidStepper.players[0]!.state.playing)).toBe(true);
   expect(await page.evaluate(() => window.mermaidStepper.players[0]!.state.step)).toBeLessThanOrEqual(1);
 });
