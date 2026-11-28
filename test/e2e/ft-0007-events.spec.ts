@@ -23,3 +23,20 @@ test('FT-0007: when the page opens, Next is pressed twice, progress alone change
   expect(errors[0]?.id).toBe('d1');
   expect((errors[0]?.detail.errors as { kind: string }[]).map((e) => e.kind)).toContain('unknown-item');
 });
+
+test('FT-0007: when a listener of the ready event looks the diagram up, it finds the player and can drive it', async ({ page, site }) => {
+  await site.open(scriptPage({
+    diagrams: FAST.map(([, s]) => s),
+    script: `
+      window.found = [];
+      document.getElementById('wrap').addEventListener('mermaid-stepper:ready', (e) => {
+        const p = window.mermaidStepper.get(e.target);
+        window.found.push(p ? p.state.total : null);
+        if (p) p.goto(1);
+      });`,
+  }));
+  await waitForDiagrams(page);
+  await expect.poll(() => page.evaluate(() => (window.found as unknown[]).length)).toBe(2);
+  expect(await page.evaluate(() => window.found)).toEqual([8, 9]);
+  expect(await page.evaluate(() => window.mermaidStepper.players.map((p) => p.state.step))).toEqual([1, 1]);
+});

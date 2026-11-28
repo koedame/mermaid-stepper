@@ -9,7 +9,7 @@ declare global {
       render(id: string, text: string, container?: Element): Promise<{ svg: string; bindFunctions?: (el: Element) => void }>;
       initialize(config: object): void;
       init(config?: object, nodes?: unknown, callback?: (id: string) => void): Promise<void>;
-      mermaidAPI: { getConfig(): Record<string, unknown> };
+      mermaidAPI: { getConfig(): Record<string, unknown>; getSiteConfig(): Record<string, unknown> };
     };
     mermaidStepper: typeof Library;
     __T: typeof Harness;

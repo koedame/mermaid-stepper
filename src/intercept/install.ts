@@ -2,8 +2,8 @@ import type { Options, ParseResult } from '../script/types.js';
 import { FATAL_KINDS } from '../script/types.js';
 import { hasScript, parse } from '../script/parse.js';
 import { isOptionName, readOption, resolveOptions } from '../script/options.js';
-import { attachRendered, currentDefaults, internalError, rememberRenderSource, rememberSource, renderSource, setDefaults, showStaticErrors, players } from '../registry.js';
-import { elementSource, hasOwnConfig, withWideSpacing } from './source.js';
+import { attachRendered, currentDefaults, forgetRenderSource, internalError, isReleased, rememberRenderSource, rememberSource, renderSource, setDefaults, showStaticErrors, players } from '../registry.js';
+import { elementSource, withWideSpacing } from './source.js';
 
 /* The parts of Mermaid's object this library uses. */
 type Callback = (id: string) => unknown;
@@ -18,7 +18,6 @@ interface RenderResult {
   bindFunctions?: (element: Element) => void;
 }
 interface MermaidLike {
-  mermaidAPI?: { reset?: () => void };
   registerExternalDiagrams?: (diagrams: unknown[]) => unknown;
   run: (options?: RunOptions) => Promise<void>;
   render: (id: string, text: string, container?: Element) => Promise<RenderResult>;
@@ -55,14 +54,10 @@ interface Pending {
   drawn: boolean;
 }
 
-/**
- * What `prepare` found. `spaced` is set when a source got a spacing directive from us;
- * `resetAfter` when that was the last diagram Mermaid draws.
- */
+/** What `prepare` found. `spaced` is set when a source got a spacing directive from us. */
 interface Prepared {
   pending: Pending[];
   spaced: boolean;
-  resetAfter: boolean;
 }
 
 /** Whether to give Mermaid a copy of the source with the spacing directive. */
@@ -79,22 +74,19 @@ function wantsWideSpacing(parsed: ParseResult): boolean {
 function prepare(elements: Element[]): Prepared {
   const pending: Pending[] = [];
   let spaced = false;
-  let resetAfter = false;
   for (const element of elements) {
     if (element.getAttribute('data-processed')) continue;
     const source = elementSource(element);
     rememberSource(element, source);
-    resetAfter = false;
     if (!hasScript(source)) continue;
     const parsed = parse(source);
     pending.push({ element, source, parsed, drawn: false });
     if (parsed.script && wantsWideSpacing(parsed)) {
       element.textContent = withWideSpacing(source, parsed.script.direction);
       spaced = true;
-      resetAfter = !hasOwnConfig(source);
     }
   }
-  return { pending, spaced, resetAfter };
+  return { pending, spaced };
 }
 
 /**
@@ -114,21 +106,39 @@ function targets(options: RunOptions): Element[] {
   return [];
 }
 
-/** Called by Mermaid right after it has put the SVG with this id into the page. */
+/** The SVG Mermaid put straight into an element (not its error picture, which is wrapped in a div). */
+function drawnSvg(element: Element, id?: string): SVGSVGElement | null {
+  for (const child of Array.from(element.children)) {
+    if (child instanceof SVGSVGElement && (id === undefined || child.id === id)) return child;
+  }
+  return null;
+}
+
+/**
+ * Called by Mermaid right after it has put the SVG with this id into an element. The element
+ * is found among the pending ones rather than by id: ids repeat with `deterministicIds`.
+ */
 function drawn(id: string, pending: Pending[]): void {
-  const svg = document.getElementById(id);
-  if (!(svg instanceof SVGSVGElement) || !svg.parentElement) return;
-  const item = pending.find((p) => p.element === svg.parentElement);
-  if (!item) return;
-  item.drawn = true;
-  attachRendered(svg.parentElement, svg, item.source, item.parsed);
+  for (const item of pending) {
+    if (item.drawn) continue;
+    const svg = drawnSvg(item.element, id);
+    if (!svg) continue;
+    item.drawn = true;
+    attachRendered(item.element as HTMLElement, svg, item.source, item.parsed);
+    return;
+  }
 }
 
 /** After Mermaid has finished: report diagrams it could not draw, and sandboxed ones. */
 function finish(pending: Pending[]): void {
   for (const item of pending) {
     if (item.drawn) continue;
-    if (item.element.querySelector(':scope > iframe') && !item.element.querySelector('svg')) {
+    const svg = drawnSvg(item.element);
+    if (svg) {
+      // Drawn, but the callback did not reach us; attach now.
+      item.drawn = true;
+      attachRendered(item.element as HTMLElement, svg, item.source, item.parsed);
+    } else if (item.element.querySelector(':scope > iframe') && !item.element.querySelector('svg')) {
       showStaticErrors(item.element, [{ kind: 'sandboxed', line: null, message: 'Mermaid draws this diagram in a sandboxed frame (securityLevel "sandbox"), so it cannot be animated' }]);
     } else {
       const errors = item.parsed.errors.filter((e) => FATAL_KINDS.has(e.kind));
@@ -149,18 +159,9 @@ function chainCallback(pending: Pending[], user: Callback | undefined): Callback
   };
 }
 
-/**
- * Mermaid keeps the config of the last diagram it drew until it draws the next one. When that
- * diagram had our spacing directive, put the config back to the page's own.
- */
-function resetConfig(m: MermaidLike): void {
-  m.mermaidAPI?.reset?.();
-}
-
-function settle(m: MermaidLike, result: Promise<void>, prepared: Prepared): Promise<void> {
+function settle(result: Promise<void>, prepared: Prepared): Promise<void> {
   const done = () => {
     try {
-      if (prepared.resetAfter) resetConfig(m);
       finish(prepared.pending);
     } catch (error) {
       internalError(error);
@@ -200,7 +201,7 @@ function watchInsertions(): void {
 function insertedSvg(svg: SVGSVGElement): void {
   const source = renderSource(svg.id);
   const host = svg.parentElement;
-  if (source === undefined || !host || !svg.isConnected || rendering.has(svg.id)) return;
+  if (source === undefined || !host || !svg.isConnected || rendering.has(svg.id) || isReleased(svg)) return;
   if (players.some((p) => p.owns(svg))) return;
   try {
     attachRendered(host, svg, source);
@@ -226,7 +227,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
   const originalRun = m.run;
   m.run = function (this: unknown, options?: RunOptions) {
     let call = options;
-    let prepared: Prepared = { pending: [], spaced: false, resetAfter: false };
+    let prepared: Prepared = { pending: [], spaced: false };
     try {
       const opts: RunOptions = { ...(options ?? {}) };
       // Mermaid needs one of the two; with neither it fails. Fill in its own default.
@@ -238,14 +239,14 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
     } catch (error) {
       internalError(error);
     }
-    return settle(m, originalRun.call(this, call), prepared);
+    return settle(originalRun.call(this, call), prepared);
   };
 
   const originalInit = m.init;
   if (typeof originalInit === 'function') {
     m.init = function (this: unknown, config?: unknown, nodes?: unknown, callback?: Callback) {
       let wrapped = callback;
-      let prepared: Prepared = { pending: [], spaced: false, resetAfter: false };
+      let prepared: Prepared = { pending: [], spaced: false };
       try {
         // The same targets Mermaid's init picks: a selector, one element, or a list of them.
         const list = typeof nodes === 'string'
@@ -261,7 +262,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
       } catch (error) {
         internalError(error);
       }
-      return settle(m, originalInit.call(this, config, nodes, wrapped), prepared);
+      return settle(originalInit.call(this, config, nodes, wrapped), prepared);
     };
   }
 
@@ -269,15 +270,13 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
   m.render = function (this: unknown, id: string, text: string, container?: Element) {
     let call = text;
     let scripted = false;
-    let resetAfter = false;
     try {
+      // A new drawing under this id replaces whatever was drawn under it before.
+      forgetRenderSource(id);
       if (typeof text === 'string' && hasScript(text)) {
         scripted = true;
         const parsed = parse(text);
-        if (parsed.script && wantsWideSpacing(parsed)) {
-          call = withWideSpacing(text, parsed.script.direction);
-          resetAfter = !hasOwnConfig(text);
-        }
+        if (parsed.script && wantsWideSpacing(parsed)) call = withWideSpacing(text, parsed.script.direction);
         rendering.add(id);
         watchInsertions();
       }
@@ -288,7 +287,6 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
     if (!scripted) return result;
     const after = () => {
       rendering.delete(id);
-      if (resetAfter) resetConfig(m);
     };
     return Promise.resolve(result).then(
       (r) => {

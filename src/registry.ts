@@ -16,6 +16,8 @@ let defaults: Partial<Options> = {};
 const sourcesByElement = new WeakMap<Element, string>();
 const sourcesById = new Map<string, string>();
 const panels = new WeakMap<Element, HTMLElement>();
+/** SVGs put back by `destroy()`; seeing them inserted again must not attach a new player. */
+const released = new WeakSet<Element>();
 let warnedUnreadable = false;
 
 export function setDefaults(options: Partial<Options>): void {
@@ -40,12 +42,36 @@ export function renderSource(id: string): string | undefined {
   return sourcesById.get(id);
 }
 
-function remove(player: Player): void {
-  players = Object.freeze(players.filter((p) => p !== player));
+/** Forgets the source kept for a render id, before that id is drawn again. */
+export function forgetRenderSource(id: string): void {
+  sourcesById.delete(id);
 }
+
+export function isReleased(svg: Element): boolean {
+  return released.has(svg);
+}
+
+function remove(player: Player, svg: SVGSVGElement): void {
+  players = Object.freeze(players.filter((p) => p !== player));
+  released.add(svg);
+}
+
+/** Destroys the players whose diagram is no longer on the page (the page replaced or removed it). */
+function prune(): void {
+  for (const p of players) if (!p.isConnected) p.discard();
+}
+
+let removals: MutationObserver | null = null;
 
 function register(player: Player): void {
   players = Object.freeze([...players, player]);
+  // When the page removes or replaces a diagram, drop its player (and stop its timers).
+  if (!removals && typeof MutationObserver === 'function') {
+    removals = new MutationObserver((records) => {
+      if (records.some((r) => r.removedNodes.length > 0)) prune();
+    });
+    removals.observe(document.documentElement, { childList: true, subtree: true });
+  }
 }
 
 /** Shows the mistakes of a diagram that stays static, right after its element. */
@@ -75,11 +101,9 @@ export function internalError(error: unknown): ScriptError {
  * diagrams with a mistake that keeps them static get only the list of mistakes.
  */
 export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: string, parsed?: ParseResult): Player | null {
-  const existing = players.find((p) => p.element === host);
-  if (existing) {
-    if (existing.owns(svg)) return existing;
-    existing.destroy();
-  }
+  const owner = players.find((p) => p.owns(svg));
+  if (owner) return owner;
+  prune();
   if (!hasScript(source)) return null;
   const result = parsed ?? parse(source);
   const fatal = result.errors.some((e) => FATAL_KINDS.has(e.kind));
@@ -88,6 +112,7 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
     return null;
   }
   const snapshot = { parent: svg.parentNode, next: svg.nextSibling, attrs: svg.getAttributeNames().map((n) => [n, svg.getAttribute(n) as string] as const) };
+  let player: Player;
   try {
     const map = readDiagram(svg);
     if (!map) {
@@ -99,15 +124,18 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
       return null;
     }
     const options = resolveOptions(result.script.options, defaults);
-    const player = new Player(host, svg, result.script, result.errors, map, options, remove);
-    showStaticErrors(host, []);
-    register(player);
-    return player;
+    player = new Player(host, svg, result.script, result.errors, map, options, remove);
   } catch (error) {
     restore(svg, snapshot);
     showStaticErrors(host, [...result.errors, internalError(error)]);
     return null;
   }
+  showStaticErrors(host, []);
+  released.delete(svg);
+  register(player);
+  // Listeners of the ready event can find the player from here on.
+  player.start();
+  return player;
 }
 
 /** Puts an SVG back the way Mermaid left it after a failed attempt to attach. */
@@ -128,9 +156,10 @@ function restore(svg: SVGSVGElement, snapshot: { parent: ParentNode | null; next
 
 /** Finds the player of a diagram: by its element, an element inside it, or the id of its SVG. */
 export function get(target: unknown): Player | null {
+  prune();
   if (typeof target === 'string') return players.find((p) => p.svgId === target) ?? null;
   if (typeof Element !== 'undefined' && target instanceof Element) {
-    return players.find((p) => p.element === target || p.element.contains(target)) ?? null;
+    return players.find((p) => p.owns(target) || p.element === target || p.element.contains(target)) ?? null;
   }
   return null;
 }

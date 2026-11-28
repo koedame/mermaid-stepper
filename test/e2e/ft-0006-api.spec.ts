@@ -130,3 +130,27 @@ for (const [name, source] of PAIR) {
     expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
   });
 }
+
+test('FT-0006: when a step is pushed while playback waits after the last step, the new step plays and playback then stops at it', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b --> c\n  %% @option stepMs 200\n  %% @option holdMs 1500\n  %% @step one\n  %% @do X a -> b';
+  await site.open(scriptPage({ diagrams: [source] }));
+  await waitForDiagrams(page);
+  await page.evaluate(() => window.mermaidStepper.players[0]!.play());
+  await expect.poll(() => page.evaluate(() => window.mermaidStepper.players[0]!.state.t)).toBe(1);
+  await page.evaluate(() => window.mermaidStepper.players[0]!.push({ name: 'two', do: ['X -> c'] }));
+  await expect.poll(() => page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state })), { timeout: 8000 }).toMatchObject({ step: 2, total: 2, t: 1, playing: false });
+  await expect(page.locator('#d1 [data-ms-part="play"]')).toHaveText('Play');
+});
+
+test('FT-0006: when attach is called on an SVG that already has a player, it returns that player and adds no second one', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b';
+  await site.open(scriptPage({ diagrams: [source] }));
+  await waitForDiagrams(page);
+  const r = await page.evaluate((src) => {
+    const ms = window.mermaidStepper;
+    const before = ms.players[0];
+    const again = ms.attach(document.querySelector('#d1 svg') as Element, src);
+    return { same: again === before, players: ms.players.length, wrappers: document.querySelectorAll('#d1 .ms-player').length };
+  }, source);
+  expect(r).toEqual({ same: true, players: 1, wrappers: 1 });
+});

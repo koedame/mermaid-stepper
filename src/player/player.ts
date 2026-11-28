@@ -130,9 +130,9 @@ export class Player {
     live?: HTMLDivElement;
   };
   private resizeWatch: ResizeObserver | null = null;
-  private readonly onDestroy: (p: Player) => void;
+  private readonly onDestroy: (p: Player, svg: SVGSVGElement) => void;
 
-  constructor(host: HTMLElement, svg: SVGSVGElement, script: Script, errors: ScriptError[], map: DiagramMap, options: Options, onDestroy: (p: Player) => void) {
+  constructor(host: HTMLElement, svg: SVGSVGElement, script: Script, errors: ScriptError[], map: DiagramMap, options: Options, onDestroy: (p: Player, svg: SVGSVGElement) => void) {
     this.element = host;
     this.svg = svg;
     this.options = options;
@@ -184,8 +184,12 @@ export class Player {
     else if (options.view === 'mermaid') this.setView('mermaid');
     else this.render();
     this.building = false;
+  }
+
+  /** Announces the player and, for `mode play`, starts playing. Called once it is registered. */
+  start(): void {
     this.dispatch(EVENT.ready, { total: this.total, errors: this.errors });
-    if (options.mode === 'play' && this.currentView === 'anim' && !reducedMotion()) this.play();
+    if (this.options.mode === 'play' && this.currentView === 'anim' && !reducedMotion()) this.play();
   }
 
   /* ---------- the per-diagram API ---------- */
@@ -268,7 +272,8 @@ export class Player {
       this.script = this.replay({ ...this.script, steps: [...this.script.steps, added] });
       this.errorList = this.errorList.slice(0, lines).concat(sortErrors(this.errorList.slice(lines)));
       this.refreshParts();
-      if (atEnd && this.currentView === 'anim' && this.options.mode !== 'static') this.animate(this.total);
+      // While playing, the running playback goes on to the new step by itself.
+      if (!this.playing && atEnd && this.currentView === 'anim' && this.options.mode !== 'static') this.animate(this.total);
       else this.render();
     }
     if (this.errorList.length > before) {
@@ -278,18 +283,35 @@ export class Player {
   }
 
   destroy(): void {
-    this.stopPlaying();
-    cancelAnimationFrame(this.frame);
+    this.teardown(true);
+  }
+
+  /**
+   * Drops the player of a diagram the page (or Mermaid) has removed: the SVG is not put back.
+   * @internal
+   */
+  discard(): void {
+    this.teardown(false);
+  }
+
+  private teardown(putBack: boolean): void {
+    this.stopTimers();
+    this.playing = false;
     this.resizeWatch?.disconnect();
     this.overlay?.remove();
-    // The wrapper stands where the SVG was. When the page has already removed it, leave the DOM alone.
-    if (this.root.parentNode) this.root.parentNode.insertBefore(this.svg, this.root);
+    // The wrapper stands where the SVG was.
+    if (putBack && this.root.parentNode) this.root.parentNode.insertBefore(this.svg, this.root);
     this.root.remove();
     for (const [name, value] of this.saved.attrs) {
       if (value === null) this.svg.removeAttribute(name);
       else this.svg.setAttribute(name, value);
     }
-    this.onDestroy(this);
+    this.onDestroy(this, this.svg);
+  }
+
+  /** False once the page has removed the diagram. */
+  get isConnected(): boolean {
+    return this.svg.isConnected;
   }
 
   /** The id of the SVG Mermaid drew. */
@@ -591,6 +613,8 @@ export class Player {
 
   private render(): void {
     if (!this.svg.isConnected) {
+      // The page removed the diagram: stop for good.
+      this.playing = false;
       this.stopTimers();
       return;
     }

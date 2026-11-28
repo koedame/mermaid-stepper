@@ -36,3 +36,23 @@ for (const [name, scripted] of PAIR) {
     expect(await page.locator('#d3 [data-ms-part="next"]').count()).toBe(1);
   });
 }
+
+test('ST-0008: when a render id that drew a scripted diagram is used again for a diagram without a script, the new diagram gets no controls', async ({ page, site }) => {
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="box"></div>',
+    init: { startOnLoad: false },
+    script: `
+      (async () => {
+        const box = document.getElementById('box');
+        box.innerHTML = (await mermaid.render('preview', ${JSON.stringify(PAIR[0]?.[1])})).svg;
+        await new Promise((r) => setTimeout(r, 50));
+        box.innerHTML = (await mermaid.render('preview', 'flowchart LR\\n  p --> q')).svg;
+        window.done = true;
+      })();`,
+  }));
+  await waitForDone(page);
+  await page.waitForTimeout(300);
+  expect(await page.locator('#box [data-ms-part]').count()).toBe(0);
+  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
+});
