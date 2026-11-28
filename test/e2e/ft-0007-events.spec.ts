@@ -40,3 +40,12 @@ test('FT-0007: when a listener of the ready event looks the diagram up, it finds
   expect(await page.evaluate(() => window.found)).toEqual([8, 9]);
   expect(await page.evaluate(() => window.mermaidStepper.players.map((p) => p.state.step))).toEqual([1, 1]);
 });
+
+test('FT-0007: when a diagram with a mistake that keeps it animated opens, its ready event carries that mistake', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b\n  %% @do X -> nowhere';
+  await site.open(scriptPage({ diagrams: [source] }));
+  await waitForDiagrams(page);
+  await expect.poll(() => page.evaluate(() => window.events.filter((e) => e.type === 'ready').length)).toBe(1);
+  const ready = await page.evaluate(() => window.events.find((e) => e.type === 'ready')!.detail);
+  expect(ready).toEqual({ total: 1, errors: [{ kind: 'unknown-node', line: 5, message: expect.stringMatching(/nowhere/) }] });
+});

@@ -64,3 +64,34 @@ test('FT-0010: when no option is written, the diagram opens before the start, an
   await expect(page.locator('#d1 [data-ms-part="speed"] option:checked')).toHaveText('1×');
   await expect(page.locator('#d1 [data-ms-part="loop"]')).not.toBeChecked();
 });
+
+test('FT-0010: when stepMs is 1000, a step takes 1000 ms, a step with @dur 2 takes twice as long, and at speed 2 a step takes half as long', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b --> c\n  %% @option stepMs 1000\n  %% @step one\n  %% @do X a -> b\n  %% @step two\n  %% @dur 2\n  %% @do X -> c';
+  await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await page.waitForFunction(() => window.done === true);
+  // From here on the page's clock moves only when the test moves it.
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  const t = () => page.evaluate(() => window.mermaidStepper.players[0]!.state.t);
+  const next = () => page.evaluate(() => window.mermaidStepper.players[0]!.next());
+
+  await next();
+  await page.clock.runFor(500);
+  expect(await t()).toBeCloseTo(0.5, 1);
+  await page.clock.runFor(600);
+  expect(await t()).toBe(1);
+
+  await next();
+  await page.clock.runFor(1000);
+  expect(await t()).toBeCloseTo(0.5, 1);
+  await page.clock.runFor(1100);
+  expect(await t()).toBe(1);
+
+  await page.locator('#d1 [data-ms-part="speed"]').selectOption('2');
+  await page.evaluate(() => window.mermaidStepper.players[0]!.goto(0));
+  await next();
+  await page.clock.runFor(250);
+  expect(await t()).toBeCloseTo(0.5, 1);
+  await page.clock.runFor(300);
+  expect(await t()).toBe(1);
+});

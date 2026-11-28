@@ -6,7 +6,7 @@ for (const [name, source] of PAIR) {
   test(`ST-0014: when the view switches from the animated diagram at step 2 to Mermaid and back (${name}), nodes keep their place and size, the overlay and playback controls are off, edges look as drawn, and step 2 comes back`, { tag: '@engines' }, async ({ page, site }) => {
     await site.open(scriptPage({ diagrams: [source] }));
     await waitForDiagrams(page);
-    const edgeLooks = () => page.evaluate(() => Array.from(document.querySelectorAll('#d1 .edgePaths path')).map((p) => { const c = getComputedStyle(p); return [c.stroke, c.strokeWidth, c.markerEnd]; }));
+    const edgeLooks = () => page.evaluate(() => Array.from(document.querySelectorAll('#d1 .edgePaths path, #d1 path[data-edge="true"]')).map((p) => { const c = getComputedStyle(p); return [c.stroke, c.strokeWidth, c.markerEnd]; }));
     // Centre and size on screen. A lit node has a thicker outline, which some browsers count in its box.
     const nodeRects = () => page.evaluate(() => Array.from(document.querySelectorAll('#d1 g.node')).map((n) => { const r = n.getBoundingClientRect(); return { id: n.id, cx: r.x + r.width / 2, cy: r.y + r.height / 2, w: r.width, h: r.height }; }));
     const same = (a: Awaited<ReturnType<typeof nodeRects>>, b: Awaited<ReturnType<typeof nodeRects>>) => {
@@ -20,6 +20,7 @@ for (const [name, source] of PAIR) {
       });
     };
     const asDrawn = await edgeLooks();
+    expect(asDrawn.length, 'edges found').toBeGreaterThan(0);
     await page.evaluate(() => window.mermaidStepper.players[0]!.goto(2));
     const animated = await nodeRects();
     await page.locator('#d1 [data-ms-view="mermaid"]').click();

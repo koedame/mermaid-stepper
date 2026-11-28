@@ -16,10 +16,13 @@ const CASES: { name: string; source: string; nodes: string[]; edges: string[] }[
   { name: 'subgraph', source: 'flowchart TB\n  top --> x1\n  subgraph g1 [Group]\n    x1 --> x2\n  end\n  x2 --> bottom', nodes: ['top', 'x1', 'x2', 'bottom'], edges: ['top>x1', 'x1>x2', 'x2>bottom'] },
   { name: 'composite state', source: 'stateDiagram-v2\n  direction LR\n  idle --> running\n  state Busy {\n    working --> waiting\n  }', nodes: ['idle', 'running', 'working', 'waiting'], edges: ['idle>running', 'working>waiting'] },
   { name: 'two-way edge', source: 'flowchart LR\n  p <--> q2\n  q2 --> r', nodes: ['p', 'q2', 'r'], edges: ['p>q2', 'q2>r'] },
+  { name: 'node IDs with "-" and ending in digits', source: 'flowchart LR\n  my-node --> n2-3\n  n2-3 --> x10', nodes: ['my-node', 'n2-3', 'x10'], edges: ['my-node>n2-3', 'n2-3>x10'] },
 ];
 
 const COMBINATIONS = [
+  { name: 'Mermaid 11, lowest supported (dagre)', alias: 'mermaid-11-min', init: {} },
   { name: 'Mermaid 11 (dagre)', alias: 'mermaid-11', init: {} },
+  { name: 'Mermaid 12, lowest supported (ELK, its default)', alias: 'mermaid-12-min', init: {} },
   { name: 'Mermaid 12 (ELK, its default)', alias: 'mermaid-12', init: {} },
   { name: 'Mermaid 12 (dagre)', alias: 'mermaid-12', init: { layout: 'dagre' } },
 ];
@@ -80,6 +83,9 @@ for (const combo of COMBINATIONS) {
       expect(w).toBeGreaterThan(0);
       expect(h).toBeGreaterThan(0);
     }
+    // Mermaid itself complains on the console when it lays a diagram out inside display:none (with
+    // dagre). The library is not on this page, so only uncaught errors would be the reader's.
+    expect(site.problems.filter((p) => p.startsWith('pageerror'))).toEqual([]);
   });
 }
 

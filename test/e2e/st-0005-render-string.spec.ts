@@ -44,13 +44,11 @@ test('ST-0005: when two scripted diagrams rendered from strings are put into the
       })();`,
   }));
   await waitForDone(page);
-  await page.waitForTimeout(300);
-  const r = await page.evaluate(() => ({
+  await expect.poll(() => page.evaluate(() => ({
     controls: document.querySelectorAll('#out [data-ms-part="next"]').length,
     players: window.mermaidStepper.players.length,
     svgs: document.querySelectorAll('#out [data-ms-part="stage"] > svg').length,
-  }));
-  expect(r).toEqual({ controls: 2, players: 2, svgs: 2 });
+  }))).toEqual({ controls: 2, players: 2, svgs: 2 });
 });
 
 test('ST-0005: when a page puts a newly rendered SVG into the same element several times, only the diagram on the page keeps a player', async ({ page, site }) => {
@@ -164,4 +162,20 @@ test('ST-0005: when a diagram drawn from a string is put into a shadow root and 
     };
   });
   expect(r).toEqual({ players: 1, styled: true, cellFill: 'none' });
+});
+
+test('ST-0005: when Mermaid rejects a scripted source drawn from a string, drawing a correct source under the same id afterwards still gets a player', async ({ page, site }) => {
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="box"></div>',
+    init: { startOnLoad: false },
+    script: `
+      (async () => {
+        await mermaid.render('again', 'flowchart LR\\n  a --> --> b\\n  %% @step one').catch(() => undefined);
+        document.getElementById('box').innerHTML = (await mermaid.render('again', ${JSON.stringify(PAIR[0]?.[1])})).svg;
+        window.done = true;
+      })();`,
+  }));
+  await waitForDone(page);
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll('#box [data-ms-part="next"]').length)).toBe(1);
 });

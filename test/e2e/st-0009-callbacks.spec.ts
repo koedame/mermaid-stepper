@@ -37,3 +37,21 @@ for (const [what, options] of [['only a callback', '{ postRenderCallback: (id) =
     expect(await page.locator('[data-ms-part]').count()).toBe(0);
   });
 }
+
+test('ST-0009: when Mermaid cannot draw one of the diagrams, run rejects with the same error as without the add-on, and the other diagram still gets its player', async ({ page, site }) => {
+  const outcome = async (addOn: AddOn) => {
+    await site.open(scriptPage({
+      diagrams: ['flowchart LR\n  a --> --> b\n  %% @step one', PAIR[0]![1]],
+      addOn,
+      init: { startOnLoad: false },
+      script: 'mermaid.run().then(() => { window.failure = "none"; window.done = true; }, (e) => { window.failure = String(e && e.message); window.done = true; });',
+    }));
+    await waitForDone(page);
+    return page.evaluate(() => window.failure);
+  };
+  const without = await outcome('none');
+  const withLib = await outcome('sync');
+  expect(without).not.toBe('none');
+  expect(withLib).toBe(without);
+  expect(await page.locator('#d2 [data-ms-part="next"]').count()).toBe(1);
+});

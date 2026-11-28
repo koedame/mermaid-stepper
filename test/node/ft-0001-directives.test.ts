@@ -202,6 +202,10 @@ describe('FT-0001: directives that are not in the table', () => {
     expect(parse('pie\n  "a" : 1\n  %% @todo').errors.map((e) => e.kind)).toEqual(['unknown-directive']);
   });
 
+  test('FT-0001: when parse is given null, a number or an object instead of a source, it returns no script and no error', () => {
+    for (const value of [null, 42, { source: 'flowchart LR' }]) expect(parse(value as unknown as string)).toEqual({ script: null, errors: [] });
+  });
+
   test('FT-0001: when a source has no "%% @" at all, there is no script and no error is looked for', () => {
     expect(parse('flowchart LR\n  a --> b\n%%\n  %% plain comment')).toEqual({ script: null, errors: [] });
   });

@@ -105,3 +105,20 @@ for (const [name, source] of FAST) {
     });
   });
 }
+
+test('ST-0022: when two diagrams are on a page, keys pressed on one diagram move only that one, keys with Ctrl, Alt or Meta are left to the page, and Space does not scroll the page', async ({ page, site }) => {
+  const [, source] = FAST[0] as [string, string];
+  await site.open(scriptPage({ diagrams: [source, source], before: '<div style="height: 3000px"></div>' }));
+  await waitForDiagrams(page);
+  const states = () => page.evaluate(() => window.mermaidStepper.players.map((p) => p.state.step));
+  await page.locator('#d2 [data-ms-part="stage"]').focus();
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(states).toEqual([0, 1]);
+  for (const key of ['Control+ArrowRight', 'Alt+ArrowRight', 'Meta+ArrowRight']) await page.keyboard.press(key);
+  expect(await states()).toEqual([0, 1]);
+  const scrolled = await page.evaluate(() => window.scrollY);
+  await page.keyboard.press('Space');
+  await expect.poll(() => page.evaluate(() => window.mermaidStepper.players[1]!.state.playing)).toBe(true);
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled);
+  expect(await page.evaluate(() => window.mermaidStepper.players[0]!.state)).toMatchObject({ step: 0, playing: false });
+});

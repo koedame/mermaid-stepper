@@ -227,3 +227,35 @@ test('FT-0006: when view is given a name that is not a view, or goto a step that
     'warning: mermaid-stepper: goto() needs a finite step number, not Infinity; the step is unchanged.',
   ]);
 });
+
+test('FT-0006: when attach is given something that is not an element, or an element whose source was never kept, it returns null and says why', async ({ page, site }) => {
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="own"></div>',
+    init: { startOnLoad: false },
+    script: "mermaid.render('own-drawing', 'flowchart LR\\n  a --> b').then(({ svg }) => { document.getElementById('own').innerHTML = svg; window.done = true; });",
+  }));
+  await waitForDone(page);
+  const r = await page.evaluate(() => {
+    const attach = window.mermaidStepper.attach as (target: unknown, source?: string) => unknown;
+    return [attach(null), attach('#own'), attach(document.getElementById('own'))];
+  });
+  expect(r).toEqual([null, null, null]);
+  expect(site.problems).toEqual([
+    expect.stringMatching(/^warning: mermaid-stepper: attach\(\) needs the element that holds the diagram/),
+    expect.stringMatching(/^warning: mermaid-stepper: attach\(\) needs the element that holds the diagram/),
+    expect.stringMatching(/^warning: mermaid-stepper: attach\(\) has no source for this diagram/),
+  ]);
+});
+
+test('FT-0006: when the page uses Mermaid\'s dark theme, the parts take the lighter tones made for a dark surface', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @item X at=a\n  %% @step one\n  %% @do X -> b';
+  await site.open(scriptPage({ diagrams: [source], before: '<style>body { background: #1e1e1e; color: #eee; }</style>', init: { theme: 'dark' } }));
+  await waitForDiagrams(page);
+  const r = await page.evaluate(() => {
+    const root = document.querySelector('#d1 .ms-player') as HTMLElement;
+    const fill = getComputedStyle(document.querySelector('#d1 [data-ms-item="X"] rect') as Element).fill;
+    return { dark: root.classList.contains('ms-dark'), tone: getComputedStyle(root).getPropertyValue('--ms-t1').trim(), fill };
+  });
+  expect(r).toEqual({ dark: true, tone: '#7fb2ea', fill: 'rgb(127, 178, 234)' });
+});

@@ -17,13 +17,14 @@ for (const [name, source] of PAIR) {
     const look = () => page.evaluate(() => {
       const svg = document.querySelector('#d1 svg') as SVGSVGElement;
       return {
-        edges: Array.from(svg.querySelectorAll('.edgePaths path')).map((p) => { const c = getComputedStyle(p); return [c.stroke, c.strokeWidth]; }),
+        edges: Array.from(svg.querySelectorAll('.edgePaths path, path[data-edge="true"]')).map((p) => { const c = getComputedStyle(p); return [c.stroke, c.strokeWidth]; }),
         nodes: window.__T.nodes('#d1'),
       };
     });
     await open('none');
     const drawn = await page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML);
     const plain = await look();
+    expect(plain.edges.length, 'edges found').toBeGreaterThan(0);
 
     await open('sync');
     await page.evaluate(() => { const [a] = window.mermaidStepper.players; a!.goto(a!.state.total); });
