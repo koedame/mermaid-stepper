@@ -282,7 +282,10 @@ export function attach(element: Element, source?: string): Player | null {
       console.warn('mermaid-stepper: attach() found no SVG in the element.');
       return null;
     }
-    const host = (element === svg ? svg.parentElement : element) as HTMLElement | null;
+    // Given the SVG of a diagram that has a player, or a part of that player, the diagram's element
+    // is the player's: the player's own wrapper goes when it is replaced.
+    const owner = players.find((p) => p.owns(svg));
+    const host = (owner && element !== owner.element && owner.element.contains(element) ? owner.element : element === svg ? svg.parentElement : element) as HTMLElement | null;
     const text = source ?? sourcesBySvg.get(svg) ?? sourcesByElement.get(element) ?? (host ? sourcesByElement.get(host) : undefined) ?? sourcesById.get(svg.id);
     if (typeof text !== 'string' || !host) {
       console.warn('mermaid-stepper: attach() has no source for this diagram; pass it as the second argument.');

@@ -319,3 +319,26 @@ test('FT-0006: when push is refused many times, the first 100 mistakes are liste
     events: 101,
   });
 });
+
+test('FT-0006: when attach is given the SVG of a diagram that has a player and another source, the new player belongs to the diagram\'s element on the page, its ready event reaches the page, and a source with a mistake that keeps it static lists the mistake there', async ({ page, site }) => {
+  const one = 'flowchart LR\n  a --> b\n  %% @title One\n  %% @step Go\n  %% @do A a -> b';
+  const two = 'flowchart LR\n  a --> b\n  %% @title Two\n  %% @step Go\n  %% @do B a -> b';
+  const bad = 'flowchart LR\n  a --> b\n  %%\n  %% @step Go';
+  await site.open(scriptPage({ diagrams: [one] }));
+  await waitForDiagrams(page);
+  const r = await page.evaluate(([two, bad]) => {
+    const ms = window.mermaidStepper;
+    const before = window.events.filter((e) => e.type === 'ready').length;
+    const p2 = ms.attach(document.querySelector('#d1 svg') as Element, two);
+    const ok = {
+      host: p2?.element.id ?? null,
+      connected: p2?.element.isConnected ?? null,
+      ready: window.events.filter((e) => e.type === 'ready').length - before,
+      title: document.querySelector('#d1 [data-ms-part="title"]')?.textContent ?? null,
+    };
+    const p3 = ms.attach(document.querySelector('#d1 svg') as Element, bad);
+    const shown = Array.from(document.querySelectorAll('#d1 [data-ms-part="errors"] li')).map((li) => li.getAttribute('data-ms-kind'));
+    return { ok, bad: { returned: p3, shown, players: ms.players.length } };
+  }, [two, bad]);
+  expect(r).toEqual({ ok: { host: 'd1', connected: true, ready: 1, title: 'Two' }, bad: { returned: null, shown: ['bare-comment'], players: 0 } });
+});
