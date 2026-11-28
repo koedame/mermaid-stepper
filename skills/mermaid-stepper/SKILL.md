@@ -156,7 +156,7 @@ Pin every URL to an exact version. Pick one of three ways:
      ...
    </pre>
    <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-   <script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.1.0/dist/mermaid-stepper.min.js"></script>
+   <script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.1.0/dist/mermaid-stepper.min.js" integrity="sha384-z9zapu6Nqwnx51pAWw9VPJtksvjYkyPd+h4y4KWbcbLWJduuMP5jIiAP5nr6a/DD" crossorigin="anonymous"></script>
    ```
 
    Inside HTML, write `<` as `&lt;` and `&` as `&amp;`. The second line must load before Mermaid draws the page.
@@ -207,7 +207,7 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `unsupported-diagram` | Only flowcharts and state diagrams can be animated |
 | `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, 50,000 characters given to `push()` in all, or 1,000 free places from `@cap` in all. Split the diagram |
 | `unreadable-diagram` | No node could be read from the drawing. Use Mermaid 11.16.1 or later, or 12.2.0 or later |
-| `sandboxed` | The page uses `securityLevel: 'sandbox'`. Use another level |
+| `sandboxed` | The page draws Mermaid in sandboxed frames (`securityLevel: 'sandbox'`), and nothing can be laid over them: the diagram stays a plain picture there. Leave the page's `securityLevel` as it is: it is the page owner's choice, and it may be what keeps diagrams written by others from doing harm |
 | `internal` | A fault in mermaid-stepper. Report it with the source |
 
 ## Example

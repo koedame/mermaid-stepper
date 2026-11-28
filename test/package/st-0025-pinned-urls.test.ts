@@ -23,4 +23,19 @@ describe('ST-0025: pinned URLs and integrity', () => {
     const built = `sha384-${createHash('sha384').update(readFileSync(path.join(ROOT, 'dist/mermaid-stepper.min.js'))).digest('base64')}`;
     expect(written).toBe(built);
   });
+
+  test('ST-0025: when the README and the skill load the script file of this version from a CDN, each tag gives the integrity in the release notes, with crossorigin anonymous', () => {
+    const section = read('CHANGELOG.md').split(/^## /m).find((s) => s.startsWith(`${pkg.version} `)) ?? '';
+    const written = /sha384-[A-Za-z0-9+/=]+/.exec(section)?.[0];
+    expect(written).toBeDefined();
+    const url = `https://cdn.jsdelivr.net/npm/mermaid-stepper@${pkg.version}/dist/mermaid-stepper.min.js`;
+    for (const file of ['README.md', 'skills/mermaid-stepper/SKILL.md']) {
+      const tags = [...read(file).matchAll(/<script\b[^>]*>/g)].map((m) => m[0]).filter((t) => t.includes(url));
+      expect(tags.length, `${file}: script tags for ${url}`).toBe(1);
+      for (const tag of tags) {
+        expect(/\bintegrity="([^"]*)"/.exec(tag)?.[1], `${file}: integrity`).toBe(written);
+        expect(/\bcrossorigin="([^"]*)"/.exec(tag)?.[1], `${file}: crossorigin`).toBe('anonymous');
+      }
+    }
+  });
 });
