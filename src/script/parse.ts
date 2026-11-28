@@ -136,12 +136,28 @@ function readHeader(lines: string[]): Header {
   if (!m) return { kind: null, direction: 'TB', word: first.split(/\s+/)[0] ?? '' };
   const kind: DiagramKind = m[1] === 'flowchart' || m[1] === 'graph' ? 'flowchart' : 'stateDiagram';
   let direction = toDirection(m[2]);
-  if (direction === null) {
-    for (let k = i + 1; k < lines.length && direction === null; k++) {
-      direction = toDirection(DIRECTION.exec(at(k))?.[1]);
-    }
-  }
+  if (direction === null && kind === 'stateDiagram') direction = topLevelDirection(lines, i + 1);
   return { kind, direction: direction ?? 'TB', word: m[1] as string };
+}
+
+/**
+ * The first `direction` line of a state diagram outside composite states (`state X {` … `}`).
+ * Inside one, Mermaid turns only that state. A flowchart is not read this way: Mermaid ignores
+ * such a line at the top of a flowchart and applies it only to the subgraph it is in.
+ */
+function topLevelDirection(lines: string[], from: number): Direction | null {
+  let depth = 0;
+  for (let k = from; k < lines.length; k++) {
+    const t = (lines[k] ?? '').trim();
+    if (t.startsWith('%%')) continue;
+    if (t.startsWith('}')) depth = Math.max(0, depth - 1);
+    else if (depth === 0) {
+      const found = toDirection(DIRECTION.exec(t)?.[1]);
+      if (found !== null) return found;
+    }
+    if (t.endsWith('{')) depth++;
+  }
+  return null;
 }
 
 /** Reads directive lines one at a time and keeps count of the size limits. */

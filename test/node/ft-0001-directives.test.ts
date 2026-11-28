@@ -160,6 +160,16 @@ describe('FT-0001: how lines are written', () => {
     expect(read('graph TD\n a --> b\n %% @step x').direction).toBe('TB');
     expect(read('stateDiagram\n a --> b\n %% @step x').kind).toBe('stateDiagram');
   });
+
+  test('FT-0001: when a flowchart header has no direction, a direction line at the top (which Mermaid ignores) or in a subgraph (which turns only the subgraph) leaves it TB', () => {
+    expect(read('flowchart\n direction LR\n a --> b\n %% @step x').direction).toBe('TB');
+    expect(read('flowchart\n a --> b\n subgraph s\n  direction LR\n  x --> y\n end\n %% @step x').direction).toBe('TB');
+  });
+
+  test('FT-0001: when a state diagram has direction lines, only one outside composite states sets its direction', () => {
+    expect(read('stateDiagram-v2\n state P {\n  direction LR\n  p1 --> p2\n }\n a --> b\n %% @step x').direction).toBe('TB');
+    expect(read('stateDiagram-v2\n state P {\n  direction RL\n  p1 --> p2\n }\n direction LR\n a --> b\n %% @step x').direction).toBe('LR');
+  });
 });
 
 describe('FT-0001: directives that are not in the table', () => {
