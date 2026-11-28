@@ -259,3 +259,18 @@ test('FT-0006: when the page uses Mermaid\'s dark theme, the parts take the ligh
   });
   expect(r).toEqual({ dark: true, tone: '#7fb2ea', fill: 'rgb(127, 178, 234)' });
 });
+
+test('FT-0006: when push is given a name or an event that cannot be turned into text, the step is not added, a bad-value error is added, and the player keeps working', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b';
+  await site.open(scriptPage({ diagrams: [source] }));
+  await waitForDiagrams(page);
+  const r = await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    const push = p.push.bind(p) as (input: unknown) => void;
+    push({ name: Object.create(null), do: [] });
+    push({ name: 'odd event', do: [Object.create(null)] });
+    p.next();
+    return { total: p.state.total, step: p.state.step, errors: p.errors.map((e) => e.kind), alive: window.mermaidStepper.players.length };
+  });
+  expect(r).toEqual({ total: 1, step: 1, errors: ['bad-value', 'bad-value'], alive: 1 });
+});

@@ -239,8 +239,12 @@ export class Player {
     } catch (error) {
       console.error('mermaid-stepper: the player could not be removed after the failure above.', error);
     }
-    showStaticErrors(this.element, this.errorList, this.svg);
-    this.dispatch(EVENT.error, { errors: this.errors });
+    try {
+      showStaticErrors(this.element, this.errorList, this.svg);
+      this.dispatch(EVENT.error, { errors: this.errors });
+    } catch (error) {
+      console.error('mermaid-stepper: the failure above could not be shown under the diagram.', error);
+    }
   }
 
   /* ---------- the per-diagram API ---------- */
@@ -361,7 +365,12 @@ export class Player {
   }
 
   destroy(): void {
-    if (!this.destroyed) this.teardown(true);
+    if (this.destroyed) return;
+    try {
+      this.teardown(true);
+    } catch (error) {
+      internalError(error, { phase: 'cleanup', element: this.element });
+    }
   }
 
   /**
@@ -580,12 +589,18 @@ export class Player {
     if (!input || typeof input !== 'object') return refuse('bad-value', 'push takes an object: { name, caption?, do: [...], dur?, beat? }');
     const raw = input as Partial<Record<keyof PushStep, unknown>>;
     if (!Array.isArray(raw.do)) return refuse('bad-value', '"do" must be an array of event strings');
-    const list = raw.do.map(String);
-    const texts = [raw.name, raw.caption, raw.beat].filter((t) => t !== undefined && t !== null).map(String).concat(list);
+    if (raw.do.length > LIMITS.eventsPerStep) return refuse('over-limit', `A step can have at most ${LIMITS.eventsPerStep} events`);
+    // Only strings and numbers are taken as text; anything else (an object, say) is refused.
+    const asText = (v: unknown): string | null => (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : null);
+    const read = raw.do.map(asText);
+    if (read.some((t) => t === null)) return refuse('bad-value', '"do" must be an array of event strings');
+    const list = read as string[];
+    const named = [raw.name, raw.caption, raw.beat].filter((t) => t !== undefined && t !== null).map(asText);
+    if (named.some((t) => t === null)) return refuse('bad-value', 'name, caption and beat must be text');
+    const texts = (named as string[]).concat(list);
     const length = texts.reduce((n, t) => n + t.length, 0);
     if (this.pushedText + length > LIMITS.pushedText) return refuse('over-limit', `The text given to push can add up to at most ${LIMITS.pushedText} characters`);
     if (this.total >= LIMITS.steps) return refuse('over-limit', `A diagram can have at most ${LIMITS.steps} steps`);
-    if (list.length > LIMITS.eventsPerStep) return refuse('over-limit', `A step can have at most ${LIMITS.eventsPerStep} events`);
     if (list.some((t) => t.length > LIMITS.lineLength)) return refuse('over-limit', `An event can have at most ${LIMITS.lineLength} characters`);
     const events: ScriptEvent[] = [];
     const mistakes: ScriptError[] = [];
@@ -606,9 +621,9 @@ export class Player {
       else this.errorList.push({ kind: 'bad-value', line: null, message: 'dur takes a number greater than 0 and up to 20; 1 is used' });
     }
     const last = this.script.steps[this.total - 1];
-    const beat = raw.beat === undefined || raw.beat === null ? null : String(raw.beat);
+    const beat = raw.beat === undefined || raw.beat === null ? null : asText(raw.beat);
     const group = (last?.group ?? 0) + (beat !== null || !last ? 1 : 0);
-    return { name: String(raw.name ?? ''), caption: String(raw.caption ?? ''), dur, beat, group, line: null, events };
+    return { name: asText(raw.name ?? '') ?? '', caption: asText(raw.caption ?? '') ?? '', dur, beat, group, line: null, events };
   }
 
   /* ---------- playing ---------- */
