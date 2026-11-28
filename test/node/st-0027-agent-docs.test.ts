@@ -1,0 +1,110 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, test } from 'vitest';
+import { parse } from '../../src/script/parse.js';
+import { DIRECTIVES, EFFECTS, ERROR_KINDS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES } from '../../src/script/vocabulary.js';
+import { codeBlocks, markedLists, relativeLinks } from '../support/markdown.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const SKILL = 'skills/mermaid-stepper/SKILL.md';
+const SYNTAX = 'docs/syntax.md';
+const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+
+const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8');
+
+/** The Markdown files under skills/, the syntax page and the README. */
+function documents(): string[] {
+  const skills = existsSync(path.join(ROOT, 'skills'))
+    ? readdirSync(path.join(ROOT, 'skills'), { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.md'))
+      .map((f) => path.posix.join('skills', f.split(path.sep).join('/')))
+    : [];
+  return [...skills.sort(), SYNTAX, 'README.md'];
+}
+
+/** The lists the parser accepts, by the name the documents mark them with. */
+const ACCEPTED: Record<string, readonly string[]> = {
+  directives: DIRECTIVES,
+  options: OPTION_NAMES,
+  'node-event-words': NODE_EVENT_WORDS,
+  'item-event-words': ITEM_EVENT_WORDS,
+  'error-kinds': ERROR_KINDS,
+  effects: EFFECTS,
+};
+
+/** The lists each document must have. */
+const REQUIRED: Record<string, string[]> = {
+  [SKILL]: Object.keys(ACCEPTED),
+  [SYNTAX]: Object.keys(ACCEPTED),
+  'README.md': ['directives', 'options', 'node-event-words', 'error-kinds'],
+};
+
+/** Files that llms.txt must point to; a directory counts when a link points into it. */
+const LLMS_TARGETS = ['README.md', SYNTAX, SKILL, 'examples/'];
+
+describe('ST-0027: documents for AI agents', () => {
+  test('ST-0027: when the mermaid blocks of the skill, the syntax page and the README are read by the library, none has a mistake', () => {
+    expect(existsSync(path.join(ROOT, SKILL)), SKILL).toBe(true);
+    expect(existsSync(path.join(ROOT, SYNTAX)), SYNTAX).toBe(true);
+    let checked = 0;
+    for (const file of documents()) {
+      for (const block of codeBlocks(read(file))) {
+        if (block.lang !== 'mermaid' || block.invalid) continue;
+        expect(parse(block.source).errors, `${file}:${block.line}`).toEqual([]);
+        checked++;
+      }
+    }
+    for (const file of [SKILL, SYNTAX]) {
+      expect(codeBlocks(read(file)).some((b) => b.lang === 'mermaid' && !b.invalid), `${file} has a mermaid example`).toBe(true);
+    }
+    expect(checked).toBeGreaterThan(2);
+  });
+
+  test('ST-0027: when a mermaid block is marked as an invalid example, the library finds a mistake in it', () => {
+    const invalid = documents().flatMap((file) => codeBlocks(read(file)).filter((b) => b.lang === 'mermaid' && b.invalid).map((b) => ({ file, ...b })));
+    expect(invalid.length).toBeGreaterThan(0);
+    for (const block of invalid) expect(parse(block.source).errors.length, `${block.file}:${block.line}`).toBeGreaterThan(0);
+  });
+
+  test('ST-0027: when the lists of directives, @do words, @option names, mistake kinds and legend effects in the documents are read, each has exactly what the parser accepts', () => {
+    for (const [file, required] of Object.entries(REQUIRED)) {
+      const lists = markedLists(read(file));
+      for (const name of required) expect(lists.has(name), `${file} lists ${name}`).toBe(true);
+      for (const [name, words] of lists) {
+        const accepted = ACCEPTED[name];
+        expect(accepted, `${file}: unknown list "${name}"`).toBeDefined();
+        expect([...words].sort(), `${file}: ${name}`).toEqual([...(accepted ?? [])].sort());
+      }
+    }
+  });
+
+  test('ST-0027: when llms.txt is read, it points to the README, the syntax page, the skill and the examples, and every file it points to exists', () => {
+    const links = relativeLinks(read('llms.txt'));
+    for (const target of LLMS_TARGETS) expect(links.some((l) => l.startsWith(target)), `llms.txt points to ${target}`).toBe(true);
+    for (const link of links) expect(existsSync(path.join(ROOT, link)), link).toBe(true);
+  });
+
+  test('ST-0027: when the skill and the syntax page are read, every link to a file points to one that exists', () => {
+    for (const file of [SKILL, SYNTAX]) {
+      for (const link of relativeLinks(read(file))) {
+        expect(existsSync(path.join(ROOT, path.dirname(file), link)), `${file}: ${link}`).toBe(true);
+      }
+    }
+  });
+
+  test('ST-0027: when the package is packed, it has the skill, the syntax page, llms.txt and every file they link to', { timeout: 60_000 }, () => {
+    const out = execFileSync(npm, ['pack', '--dry-run', '--json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const [info] = JSON.parse(out) as { files: { path: string }[] }[];
+    const packed = new Set((info?.files ?? []).map((f) => f.path));
+    for (const file of [SKILL, SYNTAX, 'llms.txt']) expect(packed.has(file), file).toBe(true);
+    for (const file of ['llms.txt', SKILL, SYNTAX]) {
+      for (const link of relativeLinks(read(file))) {
+        const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), link));
+        const found = packed.has(target) || [...packed].some((p) => p.startsWith(target.endsWith('/') ? target : `${target}/`));
+        expect(found, `${file}: ${link} is in the package`).toBe(true);
+      }
+    }
+  });
+});

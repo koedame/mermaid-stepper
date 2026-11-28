@@ -1,0 +1,207 @@
+# mermaid-stepper script syntax
+
+The whole script language on one page. A script is a set of Mermaid comment lines that start with `%% @`, written inside an ordinary Mermaid `flowchart` / `graph` or `stateDiagram-v2` / `stateDiagram`. For how to design a diagram, see the [skill](../skills/mermaid-stepper/SKILL.md); for loading the library, the [README](../README.md).
+
+```mermaid
+flowchart LR
+  src[Intake] --> q[Queue] --> w[Worker] --> done[Done]
+
+  %% @title A queue in front of a worker
+  %% @claim Requests wait in the queue while the worker is busy
+  %% @cap q 2
+  %% @step Arrive: request A joins the queue
+  %% @do A src -> q
+  %% @step Start: the worker takes A
+  %% @do A -> w
+  %% @do busy w working…
+  %% @step Finish: A is done
+  %% @do A -> done
+```
+
+## Lines
+
+- A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@` and a directive name, then the rest of the line. Spaces around the rest are dropped.
+- Lines that do not start with `%% @` are not part of the script: they are Mermaid, or ordinary comments.
+- A source with no `%% @` anywhere is not a scripted diagram. mermaid-stepper leaves it alone and reports nothing.
+- Directives name nodes by their Mermaid node ID, not by their label.
+- Removing every `%% @` line must leave valid Mermaid.
+- The diagram type and direction are read from the first line after any front matter (`---` … `---`), `%%{…}%%` directives, comments and blank lines. In a state diagram, the direction may come from a `direction` line.
+- Line numbers in mistakes count from 1 at the first line of the source Mermaid reads: the string given to `mermaid.render()` or `parse()`, or the text of the element after Mermaid trims it and removes the common indentation.
+- Numbers are plain decimals: `3`, `1.5`, `.5`. Forms such as `1e3` are not numbers.
+
+## Whole-diagram directives
+
+<!-- list: directives -->
+| Directive | Form | Meaning | When left out |
+|---|---|---|---|
+| `@title` | `@title <text>` | Heading above the diagram | No heading |
+| `@claim` | `@claim <text>` | One sentence under the heading: what the diagram shows | Nothing shown |
+| `@item` | `@item <id> [label…] [tone=<1-6>] [at=<node>] [w=<24-240>]` | Declares an item. Words that do not start with `tone=`, `at=` or `w=` form the label (so `a=b` is part of the label). With `at`, the item is on that node from the start | An undeclared item is created when it first appears, with its ID as the label, tone 1 and the diagram's item width |
+| `@cap` | `@cap <node> [<1-50>]` | How many items fit on the node; free places show as dashed boxes. Without a count, 1 | No boxes |
+| `@note` | `@note <node> <text>` | Text under the node at the start | No text |
+| `@legend` | `@legend <effect> <text>` or `@legend <effect> off` | Rewords a row of the legend, or hides it. Effects are listed [below](#legend-effects) | The default wording |
+| `@option` | `@option <name> <value>` | A display setting (next table) | The default |
+
+## Options
+
+`@option` settings win over the defaults a page passes to `install(mermaid, options)`, which win over the built-in defaults.
+
+<!-- list: options -->
+| Name | Values | Default | Meaning |
+|---|---|---|---|
+| `mode` | `step` `play` `static` | `step` | `play` starts playing when the diagram opens (not when the system asks for reduced motion); `static` shows the picture of `step` and `t` with no controls, whatever `controls` says |
+| `step` | integer, 0 or more | `0` | The step shown first; 0 is before the first step |
+| `t` | 0 to 1 | `0.45` with `mode static`, otherwise `1` | Progress within that step |
+| `group` | integer, 1 or more | `1` | The round the overview shows; past the last round, the last one |
+| `speed` | `0.5` `1` `2` | `1` | Playback speed |
+| `loop` | `on` `off` | `off` | Start again after the last step |
+| `view` | `anim` `mermaid` `overview` | `anim` | The first view: animated, plain Mermaid, or the overview (the step numbers of one round on the edges they use) |
+| `legend` | `closed` `open` `none` | `closed` | The legend |
+| `controls` | `on` `off` | `on` | Show the controls |
+| `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds, at `@dur 1` |
+| `holdMs` | 0 to 20000 | `600` | Pause between steps while playing, in milliseconds |
+| `item` | 24 to 240 | `60` | Width of items |
+| `spacing` | `keep` `wide` | `keep` | `wide` draws this one diagram with Mermaid's dagre layout and wider gaps, so items have room |
+
+## Step directives
+
+<!-- list: directives -->
+| Directive | Form | Meaning |
+|---|---|---|
+| `@beat` | `@beat <name>` | A new round (group) starts at the next `@step`. The first step is always in round 1 |
+| `@step` | `@step <name>[: <caption>]` | Starts a step. The first `:` or `：` separates the name from the caption |
+| `@dur` | `@dur <factor>` | Length of the latest step, as a factor: above 0, up to 20. Default 1 |
+| `@do` | `@do <event>` | Something that happens in the latest step. Several `@do` lines in a step happen at the same time |
+
+## Events
+
+What can follow `@do`. Words are separated by spaces. `A` and `B` are item IDs; `x`, `y` and `z` are node IDs.
+
+| Event | Form | Meaning |
+|---|---|---|
+| Appear and move | `A x -> y` | A appears at x, unless it is already on the diagram (then x is skipped), and moves to y |
+| Move | `A -> y` | A moves from the node it is on to y |
+| Choose a path | `A [x] -> y not z [z2…]` | A moves to y; the paths to z, z2… are left dashed with an × |
+| Go and come back | `A [x] ~> y` | A goes to y and back to its node, keeping its place in the queue |
+| Turned back | `A [x] ~> y -> z` | A goes to y, turns back and moves to z |
+| Appear | `A at x` | A appears at x. If A is already on the diagram, nothing happens |
+| Copy | `A copy B -> y` | A copy of A, called B, is put on y; A stays. B takes the label and tone of its `@item` if declared, otherwise A's (not A's mark) |
+| Leave | `A end` | A fades out and leaves the diagram |
+| Be lost | `A lost` | A disappears and leaves an × |
+| Relabel | `A = <text>` | Changes A's label |
+| Recolour | `A tone <1-6>` | Changes A's colour |
+| Mark | `A ok` / `A ng` / `A wait` / `A clear` | Puts a mark on A's corner, or removes it |
+| Take time | `busy x [<steps>] [<label>]` | A progress bar on x, over that many steps (default 1). A count past the last step stops at the last step |
+| Result | `flag x [ok / ng / wait]` | A result on x's corner for this step only (default `ng`) |
+| Note | `note x <text>` / `note x -` | Changes the text under x, or removes it |
+
+- Items follow Mermaid's edge between the two nodes, in either direction. Without an edge, they go in a straight line.
+- Events for the same item in one step take effect in the order they are written.
+- Subgraphs and composite states cannot be used as places.
+
+### Reserved words
+
+<!-- list: node-event-words -->
+A first word of `busy`, `flag` or `note` starts a node event. These three cannot be item IDs.
+
+<!-- list: item-event-words -->
+Otherwise the first word is an item ID, and these second words name the event: `=` `ok` `ng` `wait` `clear` `tone` `at` `end` `lost` `copy` `->` `~>`.
+
+Any other second word is the node the item appears at. So when a node has the same ID as one of these words (a node called `ok`, say), write "appear and move" as two events: `A at ok`, then `A -> y`. Words left over after an event is read are a `bad-do`, not ignored.
+
+## Value ranges
+
+| Value | From | To | Outside the range |
+|---|---|---|---|
+| `tone` (in `@item` and events) | 1 | 6 | `bad-value`; the directive or event is ignored |
+| `@cap` count (1 when left out) | 1 | 50 | Same |
+| `@item` `w=` | 24 | 240 | Same |
+| `@dur` factor | above 0 | 20 | Same |
+| `busy` steps | 1 | the steps that are left | Below 1: `bad-value`. Past the last step: stops at the last step, no mistake |
+| `@option` numbers | the table above | the table above | `bad-value`; the default is used |
+
+## Lines that break Mermaid
+
+These three are reported, and a diagram that has any of them is left exactly as Mermaid drew it. They are looked for only in sources that have at least one `%% @`, before Mermaid draws, so they are reported even when Mermaid fails.
+
+1. A script after diagram code on the same line. Mermaid fails to read a flowchart written like this; a state diagram still draws, but the script is not read.
+
+<!-- invalid-example -->
+```mermaid
+flowchart LR
+  a --> b %% @do A a -> b
+```
+
+2. `%%{` in a script line. Mermaid reads it as a directive, even inside a comment, and may drop the lines that follow.
+
+<!-- invalid-example -->
+```mermaid
+flowchart LR
+  a --> b
+  %% @title %%{init: {}}%%
+```
+
+3. A line with only `%%`. In a flowchart, Mermaid reads it as a node called `%%`, and fails when it is the first line.
+
+<!-- invalid-example -->
+```mermaid
+flowchart LR
+  a --> b
+  %%
+  %% @step Go
+```
+
+## Mistakes
+
+Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a `message`. They are listed under the diagram, returned by `parse(source).errors`, and kept in `player.errors`. `parse()` reads the source alone, so the kinds that need the drawn diagram are found only when the diagram is drawn.
+
+<!-- list: error-kinds -->
+| Kind | When | Effect on the diagram | Found by `parse()` |
+|---|---|---|---|
+| `unknown-directive` | `@` is followed by a word that is not a directive | The line is ignored | Yes |
+| `do-before-step` | `@do` or `@dur` before the first `@step` | The line is ignored | Yes |
+| `bad-do` | An `@do` matches none of the event forms, is empty, or has words left over | The line is ignored | Yes |
+| `bad-value` | A value is out of range, not a number or not one of the choices; an unknown option or legend effect; `busy`, `flag` or `note` as an item ID | The directive is ignored, or the default is used | Yes |
+| `unknown-node` | A directive or event names a node the diagram does not have | It is ignored | No |
+| `unknown-item` | An event moves, changes or removes an item that has not appeared yet or has already left | The event is ignored | Yes, except those caused by events dropped for `unknown-node` |
+| `trailing-script` | A script after diagram code on the same line | The diagram stays static | Yes |
+| `directive-in-script` | `%%{` in a script line | The diagram stays static | Yes |
+| `bare-comment` | A line with only `%%` | The diagram stays static | Yes |
+| `unsupported-diagram` | The diagram is not a flowchart, graph or state diagram | The diagram stays static | Yes |
+| `over-limit` | The script is larger than the limits below | The diagram stays static; a step added with `push()` is not added | Yes |
+| `unreadable-diagram` | No node could be found in what Mermaid drew | The diagram stays static | No |
+| `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static | No |
+| `internal` | Something went wrong inside mermaid-stepper | The diagram stays static | No |
+
+## Limits
+
+| | At most |
+|---|---|
+| Steps | 500 |
+| Items, declared and appearing | 200 |
+| `@do` lines in one step | 100 |
+| Characters in the source | 200,000 |
+
+## Legend effects
+
+The legend lists only the effects a diagram uses. `@legend <effect> <text>` rewords a row; `@legend <effect> off` hides it.
+
+<!-- list: effects -->
+| Effect | Used by | Default wording |
+|---|---|---|
+| `item` | every diagram | A coloured tag is a thing that flows. While it sits on a node, it is there. |
+| `move` | `->`, `~>` | A thick line with an arrow is the path being taken, and its direction. |
+| `active` | every diagram | A coloured node takes part in what is happening now. |
+| `slot` | `@cap` | Dashed boxes are free places: how many more fit. |
+| `work` | `busy` | A bar means time is spent there; its length is the progress. |
+| `alt` | `-> y not z` | A dashed line with × is a path that was not taken. |
+| `bounce` | `~>` | Going and turning back means it only checked, or could not get in. |
+| `flag` | `flag`, and `ok` / `ng` / `wait` on an item | A mark on a corner is a result: on a node, the check made there; on a tag, the state of that thing. |
+| `note` | `@note`, `note` | Text under a node is its current state. |
+| `copy` | `copy` | A tag coming out of another tag is a copy; the original stays. |
+| `gone` | `end` | A tag that fades out has done its part and left. |
+| `drop` | `lost` | A tag that disappears and leaves × was lost. |
+
+## About this page
+
+Tests read this page, the skill and the README: every `mermaid` block must have no mistakes, except a block whose previous line is `<!-- invalid-example -->`, which must have at least one; and each table or paragraph after a `<!-- list: <name> -->` line must list exactly what the parser accepts.

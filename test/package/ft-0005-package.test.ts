@@ -33,12 +33,12 @@ afterAll(() => {
 });
 
 describe('FT-0005: the package', () => {
-  test('FT-0005: when the package is packed, it has the script file, the two module entries and their types, and nothing else but package.json, README, LICENSE and CHANGELOG', () => {
+  test('FT-0005: when the package is packed, it has the script file, the two module entries and their types, and nothing else but package.json, README, LICENSE, CHANGELOG and the documents for AI agents', () => {
     for (const f of ['dist/mermaid-stepper.min.js', 'dist/index.js', 'dist/mermaid.js', 'dist/index.d.ts', 'dist/mermaid.d.ts', 'package.json', 'README.md', 'LICENSE']) {
       expect(files).toContain(f);
     }
     for (const f of files) {
-      expect(f, f).toMatch(/^(dist\/.+\.(js|d\.ts)|package\.json|README\.md|LICENSE|CHANGELOG\.md|SECURITY\.md)$/);
+      expect(f, f).toMatch(/^(dist\/.+\.(js|d\.ts)|package\.json|README\.md|LICENSE|CHANGELOG\.md|SECURITY\.md|skills\/[^/]+\/.+\.md|docs\/syntax\.md|examples\/[^/]+\.mmd|llms\.txt)$/);
       expect(f, f).not.toMatch(/\.map$|test|\.config\.|tsconfig|eslint/);
     }
   });

@@ -38,7 +38,11 @@
   "files": [
     "dist/*.js",
     "dist/**/*.d.ts",
-    "CHANGELOG.md"
+    "CHANGELOG.md",
+    "skills/",
+    "docs/syntax.md",
+    "examples/*.mmd",
+    "llms.txt"
   ],
   "sideEffects": [
     "./dist/mermaid.js",

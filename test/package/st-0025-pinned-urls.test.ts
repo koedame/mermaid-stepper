@@ -9,8 +9,8 @@ const read = (f: string) => readFileSync(path.join(ROOT, f), 'utf8');
 const pkg = JSON.parse(read('package.json')) as { version: string };
 
 describe('ST-0025: pinned URLs and integrity', () => {
-  test('ST-0025: when the README and the examples are searched, every URL that loads mermaid-stepper pins major.minor.patch', () => {
-    const urls = ['README.md', 'examples/index.html'].flatMap((f) => (read(f).match(/https?:\/\/[^\s"'`<>)]*mermaid-stepper[^\s"'`<>)]*/g) ?? []).map((u) => [f, u]));
+  test('ST-0025: when the README, the examples and the documents for AI agents are searched, every URL that loads mermaid-stepper pins major.minor.patch', () => {
+    const urls = ['README.md', 'examples/index.html', 'skills/mermaid-stepper/SKILL.md', 'docs/syntax.md', 'llms.txt'].flatMap((f) => (read(f).match(/https?:\/\/[^\s"'`<>)]*mermaid-stepper[^\s"'`<>)]*/g) ?? []).map((u) => [f, u]));
     const loading = urls.filter(([, u]) => !/github\.com\/koedame\/mermaid-stepper/.test(u as string));
     expect(loading.length).toBeGreaterThan(0);
     for (const [file, url] of loading) expect(url, `${file}: ${url}`).toMatch(/mermaid-stepper@\d+\.\d+\.\d+\//);

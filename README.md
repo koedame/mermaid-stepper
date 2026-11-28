@@ -72,12 +72,21 @@ bindFunctions?.(container);
 
 If you need to attach by hand, call `attach(container, source)`.
 
+## For AI agents
+
+- [`skills/mermaid-stepper/`](./skills/mermaid-stepper/SKILL.md) is a skill for AI agents: how to design a diagram, the syntax in short, how to put it on a page, and how to check a script with `parse()`. To use it, copy the `skills/mermaid-stepper` folder into the folder your agent loads skills from.
+- [`docs/syntax.md`](./docs/syntax.md) has the whole syntax on one page.
+- [`llms.txt`](./llms.txt) points to these files and the examples.
+
+All three are also in the npm package.
+
 ## The script
 
 A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@word`, a space, and the rest of the line. Nodes are named by their Mermaid node ID, not by their label. Line numbers in error messages count from the first line of the source Mermaid reads.
 
 ### Whole-diagram directives
 
+<!-- list: directives -->
 | Directive | Form | Meaning |
 |---|---|---|
 | `@title` | `@title <text>` | Heading above the diagram |
@@ -88,6 +97,7 @@ A script line is a whole line of its own: optional indentation, `%%`, optional s
 | `@legend` | `@legend <effect> <text>` or `@legend <effect> off` | Rewords or hides a row of the legend. Effects: `item` `move` `active` `slot` `work` `alt` `bounce` `flag` `note` `copy` `gone` `drop` |
 | `@option` | `@option <name> <value>` | A display setting (below) |
 
+<!-- list: options -->
 | Option | Values | Default | Meaning |
 |---|---|---|---|
 | `mode` | `step` `play` `static` | `step` | `play` starts playing when the diagram opens; `static` shows one picture without controls |
@@ -106,6 +116,7 @@ A script line is a whole line of its own: optional indentation, `%%`, optional s
 
 ### Steps
 
+<!-- list: directives -->
 | Directive | Form | Meaning |
 |---|---|---|
 | `@beat` | `@beat <name>` | A new group starts at the next step |
@@ -135,7 +146,12 @@ A script line is a whole line of its own: optional indentation, `%%`, optional s
 | Result | `flag x [ok / ng / wait]` | Shows a result on x's corner for this step (default `ng`) |
 | Note | `note x <text>` / `note x -` | Changes or removes the text under x |
 
-Items follow Mermaid's edge between two nodes, in either direction; without an edge they go in a straight line. The words `busy`, `flag` and `note` cannot be item IDs. When a node has the same ID as an event word (for example a node called `ok`), split "appear and move" into `A at ok` and `A -> y`.
+Items follow Mermaid's edge between two nodes, in either direction; without an edge they go in a straight line.
+
+<!-- list: node-event-words -->
+The words `busy`, `flag` and `note` start node events, so they cannot be item IDs.
+
+When a node has the same ID as an event word (for example a node called `ok`), split "appear and move" into `A at ok` and `A -> y`. The full syntax, with every value range, is in [docs/syntax.md](./docs/syntax.md).
 
 ### Lines that break Mermaid
 
@@ -149,6 +165,7 @@ These are reported, and a diagram that has one is left as Mermaid drew it:
 
 Mistakes are listed under the diagram with their line numbers, and are available from `player.errors`. Each has a `kind`, a `line` (or `null`) and a `message`.
 
+<!-- list: error-kinds -->
 | Kind | When | Effect |
 |---|---|---|
 | `unknown-directive` | `@` is followed by a word that is not a directive | The line is ignored |
