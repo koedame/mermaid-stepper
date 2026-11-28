@@ -1,6 +1,6 @@
 import { test, expect, waitForDiagrams } from './support/fixtures';
 import { scriptPage } from './support/pages';
-import { FAST } from './support/examples';
+import { FAST, PLACES } from './support/examples';
 
 for (const [name, source] of FAST) {
   test(`ST-0012: when Play is pressed and Stop is pressed as step 3 shows (${name}), it stops at step 3 finished; played again it stops at the end; with loop on it carries on from the start`, { tag: '@engines' }, async ({ page, site }) => {
@@ -19,7 +19,7 @@ for (const [name, source] of FAST) {
     await page.locator('#d1 [data-ms-part="play"]').click();
     await expect.poll(async () => (await state()).playing).toBe(false);
     expect(await state()).toMatchObject({ step: 3, t: 1 });
-    expect(await page.evaluate(() => window.__T.itemNodes('#d1'))).toEqual(await page.evaluate((s) => window.__T.expectedNodes(s, 3), source));
+    expect(await page.evaluate(() => window.__T.itemNodes('#d1'))).toEqual(PLACES[name]![3]);
 
     await page.locator('#d1 [data-ms-part="play"]').click();
     await expect.poll(async () => (await state()).playing, { timeout: 15_000 }).toBe(false);
@@ -185,4 +185,31 @@ test('ST-0012: when a diagram that opens playing is drawn in a hidden section an
   await expect.poll(() => page.evaluate(() => document.querySelectorAll('#d1 [data-ms-item]:not([display="none"])').length)).toBeGreaterThan(0);
   await page.clock.runFor(2000);
   expect(await page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }))).toMatchObject({ step: 0, playing: false });
+});
+
+test('ST-0012: when a step listener pauses and plays again as looping goes back to the start, playback carries on once from there: the next step plays to its end before the one after starts', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b --> c\n  %% @option stepMs 1000\n  %% @option holdMs 100\n  %% @option loop on\n  %% @item X at=a\n  %% @step one\n  %% @do X -> b\n  %% @step two\n  %% @do X -> c';
+  await site.open(scriptPage({ diagrams: [source] }));
+  await waitForDiagrams(page);
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    let once = false;
+    document.getElementById('wrap')!.addEventListener('mermaid-stepper:step', (e) => {
+      if ((e as CustomEvent).detail.step !== 0 || once) return;
+      once = true;
+      p.pause();
+      p.play();
+    });
+    p.goto(1);
+    p.play();
+  });
+  // Step two takes 1000 ms and the pause 100 ms; then it goes back to the start, and step one starts
+  // again at once. Half way through step one:
+  await page.clock.runFor(1600);
+  const state = await page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }));
+  expect(state).toMatchObject({ step: 1, playing: true });
+  expect(state.t).toBeGreaterThan(0.3);
+  expect(state.t).toBeLessThan(0.7);
 });

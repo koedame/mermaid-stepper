@@ -1,6 +1,6 @@
 import { test, expect, waitForDiagrams } from '../support/fixtures';
 import { scriptPage } from '../support/pages';
-import { PAIR } from '../support/examples';
+import { PAIR, PLACES } from '../support/examples';
 
 test.use({ mermaid: 'mermaid-10' });
 
@@ -10,7 +10,7 @@ test.use({ mermaid: 'mermaid-10' });
 test('ST-0017: when the add-on is used with Mermaid 10.9 (outside the supported versions), both diagrams are drawn and get players, Next goes through every step with the first item on its node, and nothing is written to the console', async ({ page, site }) => {
   await site.open(scriptPage({ diagrams: PAIR.map(([, s]) => s), harness: true }));
   await waitForDiagrams(page);
-  for (const [k, [name, source]] of PAIR.entries()) {
+  for (const [k, [name]] of PAIR.entries()) {
     const id = `d${k + 1}`;
     const r = await page.evaluate((host) => {
       const p = window.mermaidStepper.get(document.getElementById(host));
@@ -28,7 +28,7 @@ test('ST-0017: when the add-on is used with Mermaid 10.9 (outside the supported 
     }, id);
     expect(r, name).not.toBeNull();
     expect(r!.steps, name).toEqual(Array.from({ length: r!.total }, (_, n) => n + 1));
-    expect(r!.first, name).toEqual(await page.evaluate((src) => window.__T.expectedNodes(src, 1), source));
+    expect(r!.first, name).toEqual(PLACES[name]![1]);
   }
   expect(site.problems).toEqual([]);
 });

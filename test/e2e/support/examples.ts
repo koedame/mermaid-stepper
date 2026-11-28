@@ -71,5 +71,26 @@ export const ORDER = [
 ].join('\n');
 export const ORDER_PLACES: Record<string, string>[] = [{}, { ord: 'Created' }, { ord: 'Paid' }, { ord: 'Shipped' }];
 
+/** Where each item of the queue example is once each step has finished (index 0 is before the first step), written out. */
+export const QUEUE_PLACES: Record<string, string>[] = [
+  {},
+  { A: 'q' },
+  { A: 'w' },
+  { A: 'w', B: 'q' },
+  { A: 'w', B: 'q', C: 'q' },
+  { A: 'w', B: 'q', C: 'q', D: 'q' },
+  { A: 'w', B: 'q', C: 'q', D: 'q', E: 'lost' },
+  { A: 'done', B: 'w', C: 'q', D: 'q', E: 'lost' },
+  { A: 'done', B: 'w', C: 'q', D: 'q', E: 'lost', F: 'q' },
+];
+/** The same for the approval example. */
+export const APPROVAL_PLACES: Record<string, string>[] = ['draft', 'mgr', 'mgr', 'draft', 'draft', 'mgr', 'mgr', 'acc', 'acc', 'ok'].map((r) => ({ r }));
+
+/** The places written out above, by the names PAIR and FAST give the examples. */
+export const PLACES: Record<string, Record<string, string>[]> = {
+  'queue (flowchart)': QUEUE_PLACES,
+  'approval (stateDiagram-v2)': APPROVAL_PLACES,
+};
+
 /** The examples most browser tests use, and the state diagram that starts and ends with `[*]`. */
 export const SHAPES: [string, string][] = [...PAIR, ['order (stateDiagram-v2 from [*] to [*])', ORDER]];

@@ -1,6 +1,6 @@
 import { test, expect, waitForDiagrams } from './support/fixtures';
 import { scriptPage } from './support/pages';
-import { FAST, withLines } from './support/examples';
+import { FAST, PLACES, withLines } from './support/examples';
 
 const [queueName, queue] = FAST[0] as [string, string];
 
@@ -18,7 +18,7 @@ test(`ST-0018: when a line moves an item to a missing node and another is unread
   const total = await page.evaluate(() => window.mermaidStepper.players[0]!.state.total);
   for (let k = 1; k <= total; k++) {
     const seen = await page.evaluate((k) => { window.mermaidStepper.players[0]!.goto(k); return window.__T.itemNodes('#d1'); }, k);
-    expect(seen, `step ${k}`).toEqual(await page.evaluate(([s, k]) => window.__T.expectedNodes(s, k), [queue, k] as const));
+    expect(seen, `step ${k}`).toEqual(PLACES[queueName]![k]);
   }
   expect(await page.evaluate(() => [window.__T.shownErrors('d2'), window.__T.shownErrors('d3')])).toEqual([[], []]);
   expect(await page.locator('#d2 [data-ms-part="errors"]').isHidden()).toBe(true);
