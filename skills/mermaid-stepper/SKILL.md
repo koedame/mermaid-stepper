@@ -193,9 +193,9 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 <!-- list: error-kinds -->
 | Kind | How to fix it |
 |---|---|
-| `unknown-directive` | A typo after `@`. Use a directive from the cheat sheet |
+| `unknown-directive` | A typo after `@`. Use a directive from the cheat sheet. When no `%% @` word is a directive, the diagram is left as Mermaid drew it |
 | `do-before-step` | Move the `@do` or `@dur` below a `@step` |
-| `bad-do` | The event matches no form, or has words left over. Compare it with the event table |
+| `bad-do` | The event matches no form, or has words left over. Compare it with the event table. `A at x` needs an item that is not on the diagram yet, and `A copy B -> y` a new ID for B |
 | `bad-value` | A value out of range, an unknown option or effect, or `busy` / `flag` / `note` as an item ID |
 | `unknown-node` | Use the node's Mermaid ID, not its label |
 | `unknown-item` | The item is not on the diagram at that step. Bring it in first with `A x -> y` or `A at x`; do not use it after `end` or `lost` |
@@ -203,8 +203,8 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `directive-in-script` | Remove `%%{` from the script line |
 | `bare-comment` | Remove the line with only `%%`, or write text after it |
 | `unsupported-diagram` | Only flowcharts and state diagrams can be animated |
-| `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step or 200,000 characters. Split the diagram |
-| `unreadable-diagram` | No node could be read from the drawing. Use Mermaid 11 or 12 |
+| `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, or 50,000 characters given to `push()` in all. Split the diagram |
+| `unreadable-diagram` | No node could be read from the drawing. Use Mermaid 11.16.1 or later, or 12.2.0 or later |
 | `sandboxed` | The page uses `securityLevel: 'sandbox'`. Use another level |
 | `internal` | A fault in mermaid-stepper. Report it with the source |
 

@@ -70,7 +70,9 @@ container.innerHTML = svg;
 bindFunctions?.(container);
 ```
 
-If you need to attach by hand, call `attach(container, source)`.
+If you need to attach by hand, call `attach(container, source)`. A copy of a drawing that already has a player (in a zoom view, say) gets no player of its own. Of the scripted diagrams drawn from a string and not yet put into the page, the sources of the latest 100 are kept.
+
+A diagram that the page takes out and puts back (a tab that is detached while hidden, say) keeps its drawing, and gets a new player when it is back.
 
 ## For AI agents
 
@@ -166,34 +168,41 @@ These are reported, and a diagram that has one is left as Mermaid drew it:
 
 ### Mistakes
 
-Mistakes are listed under the diagram with their line numbers, and are available from `player.errors`. Each has a `kind`, a `line` (or `null`) and a `message`.
+Mistakes are listed under the diagram with their line numbers (for a diagram that stays static, inside its element, right after the drawing), and are available from `player.errors`. Each has a `kind`, a `line` (or `null`) and a `message`.
 
 <!-- list: error-kinds -->
 | Kind | When | Effect |
 |---|---|---|
-| `unknown-directive` | `@` is followed by a word that is not a directive | The line is ignored |
+| `unknown-directive` | `@` is followed by a word that is not a directive | The line is ignored. When no `%% @` word in the source is a directive (an old `%% @todo` comment), the diagram has no script: it is left as Mermaid drew it |
 | `do-before-step` | `@do` or `@dur` before the first `@step` | The line is ignored |
-| `bad-do` | An `@do` matches none of the forms | The line is ignored |
-| `bad-value` | A value is out of range, not a number or not one of the choices; an unknown option or legend effect; a reserved word as an item ID | The directive is ignored or the default is used |
+| `bad-do` | An `@do` matches none of the forms; `A at x` when A is already on the diagram; `A copy B -> y` when B already is | The line is ignored |
+| `bad-value` | A value is out of range, not a number or not one of the choices; an unknown option or legend effect; a reserved word as an item ID; `spacing wide` with a Mermaid that cannot register its diagram types first; `push()` given something other than a step object | The directive is ignored or the default is used; such a pushed step is not added |
 | `unknown-node` | A directive or event names a node the diagram does not have | The directive or event is ignored |
 | `unknown-item` | An event moves, changes or removes an item that is not on the diagram | The event is ignored |
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static |
 | `directive-in-script` | `%%{` in a script line | The diagram stays static |
 | `bare-comment` | A bare `%%` line | The diagram stays static |
 | `unsupported-diagram` | The diagram is not a flowchart, graph or state diagram | The diagram stays static |
-| `over-limit` | The script is larger than the limits below | The diagram stays static; a pushed step is not added |
+| `over-limit` | The script is larger than one of the limits below | The diagram stays static; a pushed step is not added |
 | `unreadable-diagram` | No node could be found in what Mermaid drew | The diagram stays static |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static |
-| `internal` | Something went wrong inside mermaid-stepper | The diagram stays static |
+| `internal` | Something went wrong inside mermaid-stepper. The message says what it was doing; the console names the diagram | The diagram stays static. When it happens later (while playing, say), the player stops and the diagram is put back as Mermaid drew it |
 
 ### Limits
 
+They are checked before anything is played through or drawn. Steps added with `push()` count towards the same limits, after they are added.
+
+<!-- list: limits -->
 | | Limit |
 |---|---|
 | Steps | 500 |
 | Items (declared and appearing) | 200 |
 | `@do` lines in one step | 100 |
-| Characters in the source | 200,000 |
+| Characters in the source (Mermaid's own default limit) | 50,000 |
+| Nodes with a note, from `@note` or `note` | 200 |
+| Different paths not taken in one `-> y not …` | 20 |
+| Characters in one script line, or in one event given to `push()` | 2,000 |
+| Characters of all the text given to `push()`, added up | 50,000 |
 
 ## Controls
 
@@ -210,8 +219,8 @@ In a page that uses the `<script>` file, the API is `window.mermaidStepper`. Wit
 | Name | What it does |
 |---|---|
 | `install(mermaid, options?)` | Attaches to a Mermaid object and returns it. `options` are defaults for the `@option` names, for example `{ speed: 2 }`. Calling it again only changes the defaults |
-| `parse(source)` | Reads the script of a source without drawing: `{ script, errors }`; `script` is `null` without `%% @` lines. Never throws |
-| `attach(element, source?)` | Attaches to a diagram already drawn in `element`. Without `source`, the source kept when Mermaid drew it is used. Returns the player, or `null` |
+| `parse(source)` | Reads the script of a source without drawing: `{ script, errors }`; `script` is `null` without `%% @` lines, or when no `%% @` word is a directive. Never throws |
+| `attach(element, source?)` | Attaches to a diagram already drawn in `element`. Without `source`, the source kept when Mermaid drew it is used. On a diagram that already has a player, a different `source` replaces that player. Returns the player, or `null` |
 | `get(target)` | The player of a diagram, found by its element, an element inside it, or the id of its SVG |
 | `players` | The players on the page, in the order they were attached |
 | `version` | The version of mermaid-stepper |
@@ -220,16 +229,16 @@ A player has:
 
 | Name | What it does |
 |---|---|
-| `next()` / `prev()` | One step forward or back |
-| `goto(step, t = 1)` | Shows that step at that progress. The same `goto` always shows the same picture |
-| `play()` / `pause()` | Starts or stops playing |
+| `next()` / `prev()` | One step forward or back. Only in the *Animated* view; in the other views they do nothing |
+| `goto(step, t = 1)` | Shows that step at that progress. The same `goto` always shows the same picture. A `step` that is not a finite number changes nothing, and the console says so |
+| `play()` / `pause()` | Starts or stops playing. `play()` works only in the *Animated* view |
 | `reset()` | Goes back to before the first step |
-| `view(name, group?)` | `'anim'`, `'mermaid'` or `'overview'` |
-| `push(step)` | Adds a step at the end: `{ name, caption?, do: ['A -> y', …], dur?, beat? }`. Its text is shown as text |
+| `view(name, group?)` | `'anim'`, `'mermaid'` or `'overview'`. Another name changes nothing, and the console says so |
+| `push(step)` | Adds a step at the end: `{ name, caption?, do: ['A -> y', …], dur?, beat? }`. Its text is shown as text. Anything else, or a step over the limits, is not added and is listed as a mistake |
 | `state` | `{ step, t, total, playing, view, group }` |
 | `errors` | The list of mistakes |
 | `element` | The element that holds the diagram |
-| `destroy()` | Removes the animation and leaves the diagram as Mermaid drew it |
+| `destroy()` | Removes the animation and leaves the diagram as Mermaid drew it. After it, the player's other methods do nothing |
 
 Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: { total, errors }`), `mermaid-stepper:step` when the step shown changes (`detail: { step, total }`), and `mermaid-stepper:error` when mistakes are added later (`detail: { errors }`).
 
@@ -245,6 +254,9 @@ Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: {
 - **Two copies of Mermaid on one page**: diagrams drawn by a copy mermaid-stepper is not attached to stay static.
 - **`securityLevel: 'sandbox'`**: Mermaid draws each diagram inside a sandboxed frame, so nothing can be laid over it; such diagrams stay static and say so.
 - **Loading late**: the `<script>` file must load before Mermaid draws the page (that is, before the page's `load` event). Diagrams drawn earlier stay static, and the console says how many.
+- **Hidden elements**: Mermaid lays a diagram out in the element it draws into, so a diagram it draws inside a hidden element (`display: none`) comes out squeezed, with or without mermaid-stepper. Draw it once it is shown, or draw it from a string and put the drawing into the hidden element; mermaid-stepper lays its own part out once the diagram is shown, and `mode play` starts then.
+- **Shadow DOM**: the stylesheet goes into the shadow root that holds a diagram. A diagram drawn from a string and put into a shadow root gets its controls only when the page calls the returned `bindFunctions`, since only the main document is watched. For the same reason, a player whose diagram is removed from inside a shadow root is dropped at the next change to the main document.
+- **`mermaid.run(options)`**: the page's options go to Mermaid as they are. A call that names no elements (neither `nodes` nor `querySelector`) fails as it does without mermaid-stepper.
 
 ## Privacy
 

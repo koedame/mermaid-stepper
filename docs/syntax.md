@@ -158,29 +158,36 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 <!-- list: error-kinds -->
 | Kind | When | Effect on the diagram | Found by `parse()` |
 |---|---|---|---|
-| `unknown-directive` | `@` is followed by a word that is not a directive | The line is ignored | Yes |
+| `unknown-directive` | `@` is followed by a word that is not a directive. When no `%% @` word in the source is a directive (an old `%% @todo` comment), the diagram has no script at all: it is left as Mermaid drew it, and only `parse()` lists these | The line is ignored | Yes |
 | `do-before-step` | `@do` or `@dur` before the first `@step` | The line is ignored | Yes |
-| `bad-do` | An `@do` matches none of the event forms, is empty, or has words left over | The line is ignored | Yes |
-| `bad-value` | A value is out of range, not a number or not one of the choices; an unknown option or legend effect; `busy`, `flag` or `note` as an item ID | The directive is ignored, or the default is used | Yes |
+| `bad-do` | An `@do` matches none of the event forms, is empty, or has words left over; `A at x` when A is already on the diagram; `A copy B -> y` when B is already on the diagram | The line is ignored | Yes |
+| `bad-value` | A value is out of range, not a number or not one of the choices; an unknown option or legend effect; `busy`, `flag` or `note` as an item ID; `spacing wide` with a Mermaid that cannot register its diagram types first; `push()` given something other than a step object, or `do` that is not an array | The directive is ignored, or the default is used; a pushed step that is not a step object is not added | Yes, except the last two |
 | `unknown-node` | A directive or event names a node the diagram does not have | It is ignored; for `@item … at=`, only `at` is | No |
 | `unknown-item` | An event moves, changes or removes an item that has not appeared yet or has already left | The event is ignored | Yes, except those that follow from what `unknown-node` drops |
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static | Yes |
 | `directive-in-script` | `%%{` in a script line | The diagram stays static | Yes |
 | `bare-comment` | A line with only `%%` | The diagram stays static | Yes |
 | `unsupported-diagram` | The diagram is not a flowchart, graph or state diagram | The diagram stays static | Yes |
-| `over-limit` | The script is larger than the limits below | The diagram stays static; a step added with `push()` is not added | Yes |
+| `over-limit` | The script is larger than one of the limits below | The diagram stays static; a step added with `push()` is not added | Yes |
 | `unreadable-diagram` | No node could be found in what Mermaid drew | The diagram stays static | No |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static | No |
-| `internal` | Something went wrong inside mermaid-stepper | The diagram stays static | No |
+| `internal` | Something went wrong inside mermaid-stepper; the message says what it was doing, and the console names the diagram | The diagram stays static, also when it happens later (while playing, say): the player stops and the diagram is put back as Mermaid drew it | No |
 
 ## Limits
 
+They are checked before anything is played through or drawn. Steps added with `push()` count towards the same limits, after they are added.
+
+<!-- list: limits -->
 | | At most |
 |---|---|
 | Steps | 500 |
 | Items, declared and appearing | 200 |
 | `@do` lines in one step | 100 |
-| Characters in the source | 200,000 |
+| Characters in the source (Mermaid's own default limit) | 50,000 |
+| Nodes with a note, from `@note` or `note` | 200 |
+| Different paths not taken in one `-> y not …` | 20 |
+| Characters in one script line, or in one event given to `push()` | 2,000 |
+| Characters of all the text given to `push()`, added up | 50,000 |
 
 ## Legend effects
 
@@ -204,4 +211,4 @@ The legend lists only the effects a diagram uses. `@legend <effect> <text>` rewo
 
 ## About this page
 
-Tests read this page, the skill and the README: every `mermaid` block must have no mistakes, except a block whose previous line is `<!-- invalid-example -->`, which must have at least one; and each table or paragraph after a `<!-- list: <name> -->` line must list exactly what the parser accepts.
+Tests read this page, the skill and the README: every `mermaid` block must have no mistakes, except a block whose previous line is `<!-- invalid-example -->`, which must have at least one; and each table or paragraph after a `<!-- list: <name> -->` line must list exactly what the parser accepts (the table of limits, exactly the library's limits).

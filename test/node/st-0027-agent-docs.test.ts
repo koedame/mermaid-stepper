@@ -7,6 +7,7 @@ import { parse } from '../../src/script/parse.js';
 import type { Script } from '../../src/script/types.js';
 import { LEGEND_TEXT } from '../../src/player/legend.js';
 import { DIRECTIVES, EFFECTS, ERROR_KINDS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES } from '../../src/script/vocabulary.js';
+import { LIMITS } from '../../src/script/types.js';
 import { codeBlocks, markedLists, markedTableRows, relativeLinks } from '../support/markdown.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -98,11 +99,26 @@ describe('ST-0027: documents for AI agents', () => {
       const lists = markedLists(read(file));
       for (const name of required) expect(lists.has(name), `${file} lists ${name}`).toBe(true);
       for (const [name, words] of lists) {
+        // The table of limits is checked by its numbers, below.
+        if (name === 'limits') continue;
         const accepted = ACCEPTED[name];
         expect(accepted, `${file}: unknown list "${name}"`).toBeDefined();
         expect([...words].sort(), `${file}: ${name}`).toEqual([...(accepted ?? [])].sort());
       }
     }
+  });
+
+  test('ST-0027: when the tables of limits in the syntax page and the README are read, they give every limit the library has, with its value, in its order', () => {
+    const values = Object.values(LIMITS).map((n) => n.toLocaleString('en-US'));
+    for (const file of [SYNTAX, 'README.md']) {
+      const rows = markedTableRows(read(file), 'limits');
+      expect(rows.map((cells) => cells[cells.length - 1]), file).toEqual(values);
+    }
+  });
+
+  test('ST-0027: when the skill describes over-limit, it names every limit with its value', () => {
+    const row = read(SKILL).split('\n').find((l) => l.startsWith('| `over-limit`')) ?? '';
+    for (const n of Object.values(LIMITS)) expect(row, String(n)).toContain(n.toLocaleString('en-US'));
   });
 
   test('ST-0027: when the legend effects table of the syntax page is read, each default wording is the one the legend shows', () => {

@@ -5,10 +5,12 @@
 First release.
 
 - Animate Mermaid `flowchart` / `graph` and `stateDiagram-v2` diagrams step by step from `%% @` comment lines. Sources stay valid Mermaid and render as static diagrams elsewhere.
-- Load it with one `<script>` line after Mermaid, with `install(mermaid)` from `mermaid-stepper`, or by importing Mermaid from `mermaid-stepper/mermaid`. Mermaid is a peer dependency (`^11.0.0 || ^12.0.0`); there are no runtime dependencies.
+- Load it with one `<script>` line after Mermaid, with `install(mermaid)` from `mermaid-stepper`, or by importing Mermaid from `mermaid-stepper/mermaid`. Mermaid is a peer dependency (`^11.16.1 || ^12.2.0`, the first releases of each series without known advisories of their own); there are no runtime dependencies.
 - Step forward and back, play, pause, loop, change speed, and switch between the animated view, the plain Mermaid view and an overview of the step numbers. Keyboard support and reduced-motion support.
-- Mistakes in a script are listed under the diagram with line numbers, including the three comment forms that break Mermaid.
+- Mistakes in a script are listed under the diagram with line numbers, including the three comment forms that break Mermaid. Diagrams whose `%% @` words name no directive are left as Mermaid drew them.
+- Limits keep a large script from freezing the page: 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, and 50,000 characters given to `push()` in all. A diagram over a limit stays static and says so.
+- A failure inside the library, also one while playing, stops that diagram's player and leaves the diagram as Mermaid drew it, with the mistake listed.
 - JavaScript API: `install`, `parse`, `attach`, `get`, `players`, `version`, and per-diagram `next`, `prev`, `goto`, `play`, `pause`, `reset`, `view`, `push`, `state`, `errors`, `destroy`, with `mermaid-stepper:ready`, `mermaid-stepper:step` and `mermaid-stepper:error` events.
 - For AI agents, the package and the repository include a skill (`skills/mermaid-stepper/SKILL.md`), the whole script syntax on one page (`docs/syntax.md`), `llms.txt` and the example sources (`examples/*.mmd`).
 
-Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-pOzlT8X1HsB6I0SmGnhUcB+1d3Ng2hVglMVzf5YBqeYChTqZVfXmd4zsxKtsEntG`
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-Rc3zms2RV9HQh6rcr+Ej+1LuFgx0SUkHtxqyrHloSoyNvxJnO9r/F0ZozZioANl8`
