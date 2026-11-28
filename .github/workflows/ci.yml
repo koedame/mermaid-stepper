@@ -13,10 +13,10 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
-    name: Node ${{ matrix.node }}
+  check:
+    name: Lint, types, Node tests, build, package (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -38,16 +38,38 @@ jobs:
         run: npm test
       - name: Build
         run: npm run build
-      - name: Install Chromium for Playwright
-        run: npx playwright install --with-deps chromium
-      - name: Browser tests (each supported Mermaid version)
-        run: npm run test:e2e
       - name: Package contents
         run: npm run test:package
+
+  browser:
+    name: Browser tests (Node ${{ matrix.node }}, ${{ matrix.project }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+        # One job per supported Mermaid version, plus the tests that compare versions or need none.
+        project: [mermaid-11-min, mermaid-11, mermaid-12-min, mermaid-12, once]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Build
+        run: npm run build
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      - name: Browser tests
+        run: npx playwright test --project ${{ matrix.project }}
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-node-${{ matrix.node }}
+          name: playwright-report-node-${{ matrix.node }}-${{ matrix.project }}
           path: playwright-report/
           retention-days: 7
