@@ -66,3 +66,6 @@ export function internalError(error: unknown, context: { phase: Phase; element?:
 export function unreadableDiagram(): ScriptError {
   return { kind: 'unreadable-diagram', line: null, message: `The nodes of this diagram could not be read; supported Mermaid versions are ${__MERMAID_RANGE__}` };
 }
+
+/** The mistake for a diagram Mermaid draws inside a sandboxed frame. */
+export const SANDBOXED: ScriptError = { kind: 'sandboxed', line: null, message: 'Mermaid draws this diagram in a sandboxed frame (securityLevel "sandbox"), so it cannot be animated' };

@@ -2,7 +2,8 @@ import type { Options, ParseResult, ScriptError } from '../script/types.js';
 import { FATAL_KINDS } from '../script/types.js';
 import { hasScript, parse } from '../script/parse.js';
 import { isOptionName, readOption, resolveOptions } from '../script/options.js';
-import { attachInserted, attachRendered, currentDefaults, forgetRenderSource, internalError, rememberRenderSource, rememberSource, setDefaults, setRendering, showStaticErrors, watchPage } from '../registry.js';
+import { attachInserted, attachRendered, currentDefaults, forgetRenderSource, internalError, rememberRenderSource, rememberSandboxed, rememberSource, sandboxedInserted, setDefaults, setRendering, showStaticErrors, watchPage } from '../registry.js';
+import { SANDBOXED } from '../report.js';
 import { elementSource, withWideSpacing } from './source.js';
 
 /* The parts of Mermaid's object this library uses. */
@@ -139,8 +140,6 @@ function drawn(id: string, pending: Pending[]): void {
   }
 }
 
-const SANDBOXED: ScriptError = { kind: 'sandboxed', line: null, message: 'Mermaid draws this diagram in a sandboxed frame (securityLevel "sandbox"), so it cannot be animated' };
-
 /** After Mermaid has finished: report diagrams it could not draw, sandboxed ones, and ones that could not be read. */
 function finish({ pending, failed }: Prepared): void {
   for (const { element, entry } of failed) showStaticErrors(element, [entry]);
@@ -190,6 +189,18 @@ function settle(result: Promise<void>, prepared: Prepared): Promise<void> {
       throw error;
     },
   );
+}
+
+/**
+ * Mermaid could not draw a scripted diagram from a string. There is no element to list the
+ * mistakes under, so the ones that keep a diagram static (some of which break Mermaid) go to
+ * the console.
+ */
+function warnBreaking(id: string, parsed: ParseResult | null): void {
+  const fatal = parsed?.errors.filter((e) => FATAL_KINDS.has(e.kind)) ?? [];
+  if (fatal.length === 0) return;
+  const lines = fatal.map((e) => (e.line === null ? e.message : `Line ${e.line}: ${e.message}`)).join('\n');
+  console.warn(`mermaid-stepper: Mermaid could not draw the diagram "${id}". Its script has mistakes that keep it static, and some of them break Mermaid:\n${lines}`);
 }
 
 /**
@@ -252,12 +263,13 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
   m.render = function (this: unknown, id: string, text: string, container?: Element) {
     let call = text;
     let scripted = false;
+    let parsed: ParseResult | null = null;
     try {
       // A new drawing under this id replaces whatever was drawn under it before.
       forgetRenderSource(id);
       if (typeof text === 'string' && hasScript(text)) {
         scripted = true;
-        const parsed = parse(text);
+        parsed = parse(text);
         if (parsed.script && wantsWideSpacing(parsed)) call = withWideSpacing(text, parsed.script.direction);
         setRendering(id, true);
         watchPage();
@@ -274,13 +286,18 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
       (r) => {
         after();
         try {
-          rememberRenderSource(id, text);
+          // With securityLevel "sandbox", Mermaid gives a frame instead of an SVG.
+          const frame = typeof r.svg === 'string' && /^\s*<iframe\b/.test(r.svg) ? /\bsrc="([^"]*)"/.exec(r.svg)?.[1] : undefined;
+          if (frame !== undefined) rememberSandboxed(frame);
+          else rememberRenderSource(id, text);
           const bind = r.bindFunctions;
           r.bindFunctions = (element: Element) => {
             bind?.(element);
             try {
               const svg = Array.from(element.querySelectorAll('svg')).find((s) => s.id === id);
               if (svg) attachInserted(svg);
+              const shown = frame === undefined ? undefined : Array.from(element.querySelectorAll('iframe')).find((f) => f.getAttribute('src') === frame);
+              if (shown) sandboxedInserted(shown);
             } catch (error) {
               internalError(error, { phase: 'attach', id });
             }
@@ -292,6 +309,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
       },
       (error: unknown) => {
         after();
+        warnBreaking(id, parsed);
         throw error;
       },
     );

@@ -115,3 +115,23 @@ test('ST-0005: when more than 100 scripted diagrams are rendered from strings an
   await expect.poll(() => page.evaluate(() => document.querySelectorAll('#last [data-ms-part="next"]').length)).toBe(1);
   expect(await page.evaluate(() => document.querySelectorAll('#first [data-ms-part]').length)).toBe(0);
 });
+
+test('ST-0005: when a scripted source with a script after diagram code is drawn from a string and Mermaid rejects it, the page gets the same rejection as without the add-on and the console names the script mistake and the render id', async ({ page, site }) => {
+  const broken = `${PAIR[0]?.[1]}\n  src --> q %% @do A -> q`;
+  const failure = async (addOn: 'none' | 'sync') => {
+    await site.open(scriptPage({
+      diagrams: [],
+      addOn,
+      init: { startOnLoad: false },
+      script: `mermaid.render('broken', ${JSON.stringify(broken)}).then(() => { window.failure = 'none'; window.done = true; }, (e) => { window.failure = String(e && e.message); window.done = true; });`,
+    }));
+    await waitForDone(page);
+    return page.evaluate(() => window.failure);
+  };
+  const without = await failure('none');
+  const withLib = await failure('sync');
+  expect(without).not.toBe('none');
+  expect(withLib).toBe(without);
+  const line = broken.split('\n').length;
+  expect(site.problems).toEqual([expect.stringMatching(new RegExp(`^warning: mermaid-stepper: Mermaid could not draw the diagram "broken"[^]*Line ${line}: A script must be on a line of its own`))]);
+});

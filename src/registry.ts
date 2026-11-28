@@ -4,7 +4,7 @@ import { hasScript, parse } from './script/parse.js';
 import { resolveOptions } from './script/options.js';
 import { hasSize, readDiagram } from './diagram/read.js';
 import { Player } from './player/player.js';
-import { internalError, showStaticErrors, unreadableDiagram } from './report.js';
+import { internalError, SANDBOXED, showStaticErrors, unreadableDiagram } from './report.js';
 import { dedent } from './intercept/source.js';
 
 declare const __MERMAID_RANGE__: string;
@@ -20,6 +20,8 @@ const sourcesBySvg = new WeakMap<Element, string>();
 const sourcesById = new Map<string, string>();
 /** How many sources drawn from a string, but not put into the page yet, are kept. */
 const RENDER_SOURCES = 100;
+/** Frames Mermaid made for scripted diagrams drawn from a string (`securityLevel: 'sandbox'`), by their `src`. */
+const sandboxedFrames = new Set<string>();
 /** Render ids Mermaid is drawing right now; their SVG is in the page while it draws, but not finished. */
 const rendering = new Set<string>();
 /** SVGs put back by `destroy()`; seeing them inserted again must not attach a new player. */
@@ -55,6 +57,23 @@ export function rememberRenderSource(id: string, source: string): void {
 /** Forgets the source kept for a render id, before that id is drawn again. */
 export function forgetRenderSource(id: string): void {
   sourcesById.delete(id);
+}
+
+/** Keeps the `src` of the frame Mermaid made for a scripted diagram, to say so once the page shows it. */
+export function rememberSandboxed(src: string): void {
+  sandboxedFrames.add(src);
+  for (const old of sandboxedFrames) {
+    if (sandboxedFrames.size <= RENDER_SOURCES) break;
+    sandboxedFrames.delete(old);
+  }
+}
+
+/** Lists the `sandboxed` mistake after a frame of a scripted diagram once the page has put it in. */
+export function sandboxedInserted(frame: HTMLIFrameElement): void {
+  const src = frame.getAttribute('src');
+  if (src === null || !sandboxedFrames.has(src) || !frame.parentElement) return;
+  sandboxedFrames.delete(src);
+  showStaticErrors(frame.parentElement, [SANDBOXED], frame);
 }
 
 /** Marks a render id as being drawn (its SVG is not finished), or as finished. */
@@ -117,6 +136,9 @@ export function watchPage(): void {
           if (!(node instanceof Element)) continue;
           const svgs = node instanceof SVGSVGElement ? [node] : Array.from(node.querySelectorAll('svg'));
           for (const svg of svgs) attachInserted(svg);
+          if (sandboxedFrames.size === 0) continue;
+          const frames = node instanceof HTMLIFrameElement ? [node] : Array.from(node.querySelectorAll('iframe'));
+          for (const frame of frames) sandboxedInserted(frame);
         }
       }
     } catch (error) {

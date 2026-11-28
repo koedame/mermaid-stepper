@@ -38,3 +38,25 @@ for (const [name, source] of Object.entries(HTML_LABELS)) {
     expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['sandboxed']);
   });
 }
+
+test('ST-0024: when the security level is sandbox and a scripted diagram is drawn from a string and put into the page, it stays in Mermaid\'s frame and one sandboxed error is listed after it', async ({ page, site }) => {
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="box"></div>',
+    harness: true,
+    init: { startOnLoad: false, securityLevel: 'sandbox' },
+    script: `
+      (async () => {
+        const { svg, bindFunctions } = await mermaid.render('boxed', ${JSON.stringify(HTML_LABELS.flowchart)});
+        const box = document.getElementById('box');
+        box.innerHTML = svg;
+        bindFunctions?.(box);
+        window.done = true;
+      })();`,
+  }));
+  await waitForDone(page);
+  expect(await page.locator('#box > iframe').count()).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__T.shownErrors('box').map((e) => e.kind))).toEqual(['sandboxed']);
+  expect(await page.locator('#box > iframe + [data-ms-part="errors"]').count()).toBe(1);
+  expect(await page.locator('[data-ms-part="next"]').count()).toBe(0);
+});
