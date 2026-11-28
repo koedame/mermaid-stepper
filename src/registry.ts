@@ -4,10 +4,8 @@ import { hasScript, parse } from './script/parse.js';
 import { resolveOptions } from './script/options.js';
 import { hasSize, readDiagram } from './diagram/read.js';
 import { Player } from './player/player.js';
-import { internalError, SANDBOXED, showStaticErrors, unreadableDiagram } from './report.js';
+import { internalError, SANDBOXED, showStaticErrors, UNREADABLE_REASONS, unreadableDiagram } from './report.js';
 import { dedent } from './intercept/source.js';
-
-declare const __MERMAID_RANGE__: string;
 
 /** The players on the page, in the order they were attached. */
 export let players: readonly Player[] = Object.freeze([]);
@@ -279,7 +277,7 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
     if (!map) {
       if (!warnedUnreadable) {
         warnedUnreadable = true;
-        console.warn(`mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static. Supported Mermaid versions: ${__MERMAID_RANGE__}.`);
+        console.warn(`mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static. The likely reasons: ${UNREADABLE_REASONS}.`);
       }
       showStaticErrors(host, [...result.errors, unreadableDiagram()], svg);
       return null;

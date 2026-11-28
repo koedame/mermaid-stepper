@@ -184,7 +184,7 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `bare-comment` | A bare `%%` line | The diagram stays static |
 | `unsupported-diagram` | The diagram is not a flowchart, graph or state diagram | The diagram stays static |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a pushed step is not added. After 100 mistakes from `push()`, later ones are not listed |
-| `unreadable-diagram` | No node could be found in what Mermaid drew | The diagram stays static |
+| `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, or the Mermaid version is not supported. The message names these reasons | The diagram stays static |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static |
 | `internal` | Something went wrong inside mermaid-stepper. The message says what it was doing; the console names the diagram | The diagram stays static. When it happens later (while playing, say), the player stops and the diagram is put back as Mermaid drew it |
 
@@ -256,6 +256,7 @@ Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: {
 
 ## Limitations
 
+- **The hand-drawn look**: the hand-drawn look (`look: handDrawn`) is not supported; such diagrams stay static and are listed as a mistake (`unreadable-diagram`).
 - **Two copies of Mermaid on one page**: diagrams drawn by a copy mermaid-stepper is not attached to stay static.
 - **`securityLevel: 'sandbox'`**: Mermaid draws each diagram inside a sandboxed frame, so nothing can be laid over it; such diagrams stay static and say so.
 - **Loading late**: the `<script>` file must load before Mermaid draws the page (that is, before the page's `load` event). Diagrams drawn earlier stay static, and the console says how many.

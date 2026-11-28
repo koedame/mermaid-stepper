@@ -17,6 +17,7 @@ The script is only comments, so the same source still renders as a static diagra
 - Items would have to sit on a subgraph, a composite state or a state diagram's `[*]`. Those cannot be places; draw a named node instead.
 - Nothing changes over time. A plain diagram says it better.
 - The page draws Mermaid with `securityLevel: 'sandbox'`. Nothing can be laid over such diagrams.
+- The diagram uses the hand-drawn look (`look: handDrawn`): the hand-drawn look (`look: handDrawn`) is not supported; such diagrams stay static and are listed as a mistake.
 
 **More to read**: every rule of the syntax is in [docs/syntax.md](../../docs/syntax.md), and four worked examples are in [examples/](../../examples/): a queue (`queue.mmd`), an approval state diagram (`approval.mmd`), a CPU loop (`cpu.mmd`) and a cache with a hit and a miss (`cache.mmd`). Those links work inside the repository and the npm package; if this folder was copied out on its own, find both under `node_modules/mermaid-stepper/` or at https://github.com/koedame/mermaid-stepper.
 
@@ -217,7 +218,7 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `bare-comment` | Remove the line with only `%%`, or write text after it |
 | `unsupported-diagram` | Only flowcharts and state diagrams can be animated |
 | `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, 50,000 characters given to `push()` in all, or 1,000 free places from `@cap` in all. Split the diagram |
-| `unreadable-diagram` | No node could be read from the drawing. Use Mermaid 11.16.1 or later, or 12.2.0 or later |
+| `unreadable-diagram` | No node could be read from the drawing. Give the diagram nodes; remove `look: handDrawn` (not supported); give each drawing on the page its own id; use Mermaid 11.16.1 or later, or 12.2.0 or later |
 | `sandboxed` | The page draws Mermaid in sandboxed frames (`securityLevel: 'sandbox'`), and nothing can be laid over them: the diagram stays a plain picture there. Leave the page's `securityLevel` as it is: it is the page owner's choice, and it may be what keeps diagrams written by others from doing harm |
 | `internal` | A fault in mermaid-stepper. Report it with the source |
 

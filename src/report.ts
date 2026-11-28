@@ -62,9 +62,12 @@ export function internalError(error: unknown, context: { phase: Phase; element?:
   return { kind: 'internal', line: null, message: `Something went wrong inside mermaid-stepper while ${doing} this diagram; ${then}` };
 }
 
+/** Why no node may be found in a drawing, most likely first. */
+export const UNREADABLE_REASONS = `the diagram has no nodes; it uses the hand-drawn look (look: handDrawn), which is not supported; an element with the same id was on the page while Mermaid drew it; or the Mermaid version is not supported (supported: ${__MERMAID_RANGE__})`;
+
 /** The mistake for a drawing in which no node could be read. */
 export function unreadableDiagram(): ScriptError {
-  return { kind: 'unreadable-diagram', line: null, message: `The nodes of this diagram could not be read; supported Mermaid versions are ${__MERMAID_RANGE__}` };
+  return { kind: 'unreadable-diagram', line: null, message: `No node could be read from what Mermaid drew. The likely reasons: ${UNREADABLE_REASONS}` };
 }
 
 /** The mistake for a diagram Mermaid draws inside a sandboxed frame. */

@@ -25,6 +25,7 @@ flowchart LR
 - A source with no `%% @` anywhere is not a scripted diagram. mermaid-stepper leaves it alone and reports nothing.
 - Directives name nodes by their Mermaid node ID, not by their label.
 - Removing every `%% @` line must leave valid Mermaid.
+- The hand-drawn look (`look: handDrawn`) is not supported; such diagrams stay static and are listed as a mistake (`unreadable-diagram`).
 - The diagram type and direction are read from the first line after any front matter (`---` … `---`), `%%{…}%%` directives, comments and blank lines. Without a direction there, a state diagram takes it from its first `direction` line outside composite states, and a flowchart is top to bottom: Mermaid ignores a `direction` line at the top of a flowchart and applies one in a subgraph or composite state only there.
 - Line numbers in mistakes count from 1 at the first line of the source Mermaid reads: the string given to `mermaid.render()` or `parse()`, or the text of the element after Mermaid trims it and removes the common indentation.
 - Numbers are plain decimals: `3`, `1.5`, `.5`. Forms such as `1e3` are not numbers.
@@ -175,7 +176,7 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `bare-comment` | A line with only `%%` | The diagram stays static | Yes |
 | `unsupported-diagram` | The diagram is not a flowchart, graph or state diagram | The diagram stays static | Yes |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a step added with `push()` is not added. After 100 mistakes from `push()`, one entry says so and later ones are not listed | Yes, except the last |
-| `unreadable-diagram` | No node could be found in what Mermaid drew | The diagram stays static | No |
+| `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, or the Mermaid version is not supported. The message names these reasons | The diagram stays static | No |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static | No |
 | `internal` | Something went wrong inside mermaid-stepper; the message says what it was doing, and the console names the diagram | The diagram stays static, also when it happens later (while playing, say): the player stops and the diagram is put back as Mermaid drew it | No |
 

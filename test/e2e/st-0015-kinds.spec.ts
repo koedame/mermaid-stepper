@@ -1,5 +1,5 @@
-import { test, expect, waitForDiagrams } from './support/fixtures';
-import { scriptPage } from './support/pages';
+import { test, expect, waitForDiagrams, waitForDone } from './support/fixtures';
+import { scriptPage, type AddOn } from './support/pages';
 import { PAIR } from './support/examples';
 
 const FIRST_MOVE: Record<string, [string, string, string]> = {
@@ -39,3 +39,28 @@ test('ST-0015: when a sequence diagram has a script, it is drawn as Mermaid draw
   expect(await page.locator('#d1 > svg').count()).toBe(1);
   expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
 });
+
+const HAND_DRAWN: [string, string][] = [
+  ['flowchart', '---\nconfig:\n  look: handDrawn\n---\nflowchart LR\n  a[One] --> b[Two]\n  %% @step Go\n  %% @do A a -> b'],
+  ['state diagram', '---\nconfig:\n  look: handDrawn\n---\nstateDiagram-v2\n  A --> B\n  %% @step Go\n  %% @do X A -> B'],
+];
+
+for (const [name, source] of HAND_DRAWN) {
+  test(`ST-0015: when a ${name} with a script uses the hand-drawn look, it stays exactly as Mermaid draws it, and one unreadable-diagram mistake is listed that names the hand-drawn look`, async ({ page, site }) => {
+    const drawn = async (addOn: AddOn) => {
+      await site.open(scriptPage({ diagrams: [source], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true, handDrawnSeed: 1 }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+      await waitForDone(page);
+      return page.evaluate(() => document.querySelector('#d1 > svg')?.outerHTML ?? null);
+    };
+    const without = await drawn('none');
+    expect(without).not.toBeNull();
+    const withLib = await drawn('sync');
+    expect(withLib).toBe(without);
+    const shown = await page.evaluate(() => window.__T.shownErrors('d1'));
+    expect(shown.map((e) => e.kind)).toEqual(['unreadable-diagram']);
+    expect(shown[0]!.text).toContain('the hand-drawn look (look: handDrawn), which is not supported');
+    expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
+    expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
+    site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static[^]*hand-drawn look/)]);
+  });
+}
