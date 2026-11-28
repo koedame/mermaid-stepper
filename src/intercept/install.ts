@@ -160,10 +160,20 @@ function applySpacing(prepared: Prepared, possible: boolean): void {
   }
 }
 
+/** The elements a selector finds. One that is not valid CSS finds none: Mermaid reports it itself. */
+function select(selector: string): Element[] {
+  try {
+    return Array.from(document.querySelectorAll(selector));
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'SyntaxError') return [];
+    throw error;
+  }
+}
+
 /** The elements Mermaid's `run` will draw. With neither `nodes` nor `querySelector` it draws none (and fails). */
 function targets(options: RunOptions): Element[] {
   if (options.nodes) return Array.from(options.nodes);
-  if (options.querySelector) return Array.from(document.querySelectorAll(options.querySelector));
+  if (options.querySelector) return select(options.querySelector);
   return [];
 }
 
@@ -294,12 +304,12 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
       try {
         // The same targets Mermaid's init picks: a selector, one element, or a list of them.
         const list = typeof nodes === 'string'
-          ? Array.from(document.querySelectorAll(nodes))
+          ? select(nodes)
           : nodes instanceof Element
             ? [nodes]
             : nodes
               ? Array.from(nodes as ArrayLike<Element>)
-              : Array.from(document.querySelectorAll('.mermaid'));
+              : select('.mermaid');
         prepared = prepare(list);
         wrapped = chainCallback(prepared.pending, callback);
       } catch (error) {

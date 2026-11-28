@@ -55,3 +55,21 @@ test('ST-0009: when Mermaid cannot draw one of the diagrams, run rejects with th
   expect(withLib).toBe(without);
   expect(await page.locator('#d2 [data-ms-part="next"]').count()).toBe(1);
 });
+
+test('ST-0009: when the page passes a selector that is not valid CSS, Mermaid rejects as without the add-on and the add-on writes nothing to the console', async ({ page, site }) => {
+  const outcome = async (addOn: AddOn) => {
+    await site.open(scriptPage({
+      diagrams: PAIR.map(([, s]) => s),
+      addOn,
+      init: { startOnLoad: false },
+      script: 'mermaid.run({ querySelector: "!!not a selector" }).then(() => { window.failure = "none"; window.done = true; }, (e) => { window.failure = String(e && e.name); window.done = true; });',
+    }));
+    await waitForDone(page);
+    return page.evaluate(() => window.failure);
+  };
+  const without = await outcome('none');
+  const withLib = await outcome('sync');
+  expect(without).not.toBe('none');
+  expect(withLib).toBe(without);
+  expect(site.problems.filter((p) => p.includes('mermaid-stepper'))).toEqual([]);
+});
