@@ -102,7 +102,7 @@ What can follow `@do`. Words are separated by spaces. `A` and `B` are item IDs; 
 - After `A ~> y`, A is on the node it left, in the same place in its queue. `A ~> y -> z` goes from y to z in a straight line. Neither needs an edge to y.
 - `not z` needs z to be a node, not an edge to it: without an edge from A's node to z, a dashed straight line shows the path not taken.
 - A node's `flag` shows during its step only. An item's mark (`A ok`, `A ng`, `A wait`) stays until `A clear` or another mark, also while the item moves.
-- The six tones are blue, teal, orange, purple, crimson and slate grey, in that order, with lighter shades on a dark diagram. An item without a tone has tone 1. The nodes lit in a step take the tone of the first item the step names.
+- The six tones are blue, teal, orange, purple, crimson and slate grey, in that order, with lighter shades on a dark diagram. An item without a tone has tone 1. The nodes lit in a step take the tone of the first item the step names: each is outlined in it, and its own fill takes a little of it, in the shade made for that fill (the lighter one on a dark node) and never so much that its label falls below a contrast of 4.5:1.
 - Subgraphs and composite states cannot be used as places.
 
 ### Reserved words

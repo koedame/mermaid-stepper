@@ -8,7 +8,7 @@ import { isError, parseEvent } from '../script/event.js';
 import { sortErrors } from '../script/parse.js';
 import { Budget } from '../script/budget.js';
 import { toNumber } from '../script/options.js';
-import { diagramColors } from './colors.js';
+import { diagramColors, type NodeColors } from './colors.js';
 import { fillLegend } from './legend.js';
 import { Overlay, type Scene } from './overlay.js';
 import type { Busy, StepPlan } from './plan.js';
@@ -112,6 +112,8 @@ export class Player {
   private busy: Busy[] = [];
   private map: DiagramMap;
   private overlay: Overlay | null = null;
+  /** The colours of each node as Mermaid drew it, read when the diagram is laid out. */
+  private colors: { nodes: Map<string, NodeColors>; dark: boolean } = { nodes: new Map(), dark: false };
   private errorList: ScriptError[];
   /** What the script uses, counted against the limits; `push` adds to it. */
   private readonly budget = new Budget();
@@ -468,18 +470,21 @@ export class Player {
   }
 
   private scene(): Scene {
-    return { script: this.script, worlds: this.worlds, notes: this.notes, plans: this.plans, busy: this.busy, map: this.map, itemWidth: this.options.item };
+    return { script: this.script, worlds: this.worlds, notes: this.notes, plans: this.plans, busy: this.busy, map: this.map, itemWidth: this.options.item, colors: this.colors };
   }
 
   /** Reads where Mermaid put the nodes, then builds the overlay and widens the picture to fit it. */
   private layout(): void {
+    // The colours are read from the drawing as Mermaid drew it, without the highlight of an old overlay.
+    this.overlay?.remove();
+    this.overlay = null;
     const colors = diagramColors(this.svg, this.map);
+    this.colors = { nodes: colors.nodes, dark: colors.dark };
     this.root.classList.toggle('ms-dark', colors.dark);
     this.root.style.setProperty('--ms-surface', colors.surface);
     this.root.style.setProperty('--ms-ink', colors.ink);
     this.root.style.setProperty('--ms-line', colors.line);
     this.root.style.setProperty('--ms-muted', `color-mix(in srgb, ${colors.ink} 55%, ${colors.surface})`);
-    this.overlay?.remove();
     this.overlay = new Overlay(this.svg, this.scene(), `[data-ms-player="${this.root.getAttribute('data-ms-player')}"]`);
     this.overlay.setVisible(this.currentView !== 'mermaid');
     this.fitViewBox();

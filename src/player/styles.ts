@@ -1,18 +1,22 @@
+import { TONES } from './colors.js';
+
 /*
  * One stylesheet for every diagram on the page. Rules for the parts around the diagram use
  * :where() so that any rule of the page wins over them; the parts take the page's font and
  * text colour. Colours inside the diagram come from what Mermaid drew (set per diagram as
  * --ms-surface, --ms-ink, --ms-line and --ms-muted), plus six tones for items.
  */
+const tones = (list: readonly string[]) => list.map((c, k) => `--ms-t${k + 1}: ${c};`).join(' ');
+
 const CSS = `
 :where(pre:has(> .ms-player, > .ms-errors)) { font-family: inherit; }
 :where(.ms-player) {
-  --ms-t1: #2c6cb0; --ms-t2: #0f7a70; --ms-t3: #b0580c; --ms-t4: #6a4aa5; --ms-t5: #b02a5b; --ms-t6: #4a5868;
+  ${tones(TONES.light)}
   --ms-ok: #1a7f4e; --ms-bad: #b3261e; --ms-on-tone: #ffffff;
   display: block; white-space: normal; text-align: start; line-height: 1.4;
 }
 :where(.ms-player.ms-dark) {
-  --ms-t1: #7fb2ea; --ms-t2: #5cc9bd; --ms-t3: #e9a35c; --ms-t4: #b59cea; --ms-t5: #ee8db2; --ms-t6: #a9b5c3;
+  ${tones(TONES.dark)}
   --ms-ok: #62c592; --ms-bad: #f08a80; --ms-on-tone: #12161c;
 }
 :where(.ms-player [data-ms-part="title"]) { font-size: 1.15em; font-weight: 600; }

@@ -1,10 +1,24 @@
 import type { DiagramMap, DiagramNode } from '../diagram/read.js';
 
+/** The six tones of items, in order: for a light surface, and lighter ones for a dark surface. */
+export const TONES = {
+  light: ['#2c6cb0', '#0f7a70', '#b0580c', '#6a4aa5', '#b02a5b', '#4a5868'],
+  dark: ['#7fb2ea', '#5cc9bd', '#e9a35c', '#b59cea', '#ee8db2', '#a9b5c3'],
+} as const;
+
+/** The colours of one node as Mermaid drew it: the fill of its shape and the colour of its label, where opaque. */
+export interface NodeColors {
+  fill: Rgba | null;
+  ink: Rgba | null;
+}
+
 export interface DiagramColors {
   surface: string;
   ink: string;
   line: string;
   dark: boolean;
+  /** The colours of each node, by node ID. */
+  nodes: Map<string, NodeColors>;
 }
 
 type Rgba = [number, number, number, number];
@@ -33,11 +47,56 @@ function pageBackground(from: Element): string {
   return 'rgb(255, 255, 255)';
 }
 
-/** The opaque fill of a node's shape, as `rgb(…)`, or `null`. */
-function fillOf(node: DiagramNode): string | null {
+/** The opaque fill of a node's shape, or `null`. */
+function fillOf(node: DiagramNode): Rgba | null {
   const shape = node.element.querySelector('.label-container, rect, polygon, circle, ellipse, path');
   const fill = shape ? parse(getComputedStyle(shape).fill) : null;
-  return fill && fill[3] > 0.5 ? `rgb(${fill[0]}, ${fill[1]}, ${fill[2]})` : null;
+  return fill && fill[3] > 0.5 ? fill : null;
+}
+
+/** The colour the text of a node's label is drawn in, or `null` when it has no label. */
+function inkOf(node: DiagramNode): Rgba | null {
+  const label = node.element.querySelector('.nodeLabel') ?? node.element.querySelector('text');
+  if (!label || (label.textContent ?? '').trim() === '') return null;
+  // An HTML label keeps its text in a paragraph, and an SVG label in the text element itself.
+  const holder = label.querySelector('p') ?? label;
+  const style = getComputedStyle(holder);
+  const ink = parse(holder.closest('foreignObject') ? style.color : style.fill);
+  return ink && ink[3] > 0.5 ? ink : null;
+}
+
+const rgb = (c: Rgba): string => `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
+
+function contrast(a: Rgba, b: Rgba): number {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+/** How much of a tone a lit node's fill takes, tried in order: the first that keeps its label readable. */
+const TINTS = [0.12, 0.06];
+
+/**
+ * How a node is painted while lit in a tone: an outline in the tone and a fill tinted with it.
+ * The tone is the shade made for the node's own fill (the lighter one on a dark node), and the
+ * tint is mixed into that fill, as much as keeps the contrast of its label at 4.5:1 at least
+ * (or as it was, when Mermaid drew it lower); `fill` is `null` when the fill is to stay as it is.
+ * Where the node's shade is the diagram's, the tone is taken from the page's `--ms-t` values.
+ */
+export function litPaint(node: NodeColors | undefined, tone: number, diagramDark: boolean): { stroke: string; fill: string | null } {
+  const fill = node?.fill ?? null;
+  const dark = fill ? luminance(fill) < 0.25 : diagramDark;
+  const hex = (dark ? TONES.dark : TONES.light)[tone - 1] ?? TONES.light[0];
+  const paint = dark === diagramDark ? `var(--ms-t${tone})` : hex;
+  if (!fill) return { stroke: paint, fill: null };
+  const t: Rgba = [parseInt(hex.slice(1, 3), 16), parseInt(hex.slice(3, 5), 16), parseInt(hex.slice(5, 7), 16), 1];
+  const ink = node?.ink ?? null;
+  for (const share of TINTS) {
+    const mixed: Rgba = [0, 1, 2].map((i) => (t[i] as number) * share + (fill[i] as number) * (1 - share)).concat(1) as Rgba;
+    if (!ink || contrast(mixed, ink) >= Math.min(4.5, contrast(fill, ink))) {
+      return { stroke: paint, fill: `color-mix(in srgb, ${paint} ${share * 100}%, ${rgb(fill)})` };
+    }
+  }
+  return { stroke: paint, fill: null };
 }
 
 /**
@@ -63,9 +122,12 @@ function placesWithText(map: DiagramMap): { node: DiagramNode; label: Element }[
 export function diagramColors(svg: SVGSVGElement, map: DiagramMap): DiagramColors {
   const places = placesWithText(map);
   const counts = new Map<string, { n: number; label: Element }>();
+  const nodes = new Map<string, NodeColors>();
+  for (const node of map.nodes.values()) nodes.set(node.id, { fill: fillOf(node), ink: inkOf(node) });
   for (const { node, label } of places) {
-    const fill = fillOf(node);
-    if (fill === null) continue;
+    const opaque = nodes.get(node.id)?.fill;
+    if (!opaque) continue;
+    const fill = rgb(opaque);
     const seen = counts.get(fill);
     if (seen) seen.n++;
     else counts.set(fill, { n: 1, label });
@@ -91,5 +153,6 @@ export function diagramColors(svg: SVGSVGElement, map: DiagramMap): DiagramColor
     ink: parse(ink) ? ink : getComputedStyle(svg).color,
     line: parse(line) ? line : getComputedStyle(svg).color,
     dark: luminance(surfaceRgba) < 0.25,
+    nodes,
   };
 }

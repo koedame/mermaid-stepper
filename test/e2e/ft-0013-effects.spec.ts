@@ -153,3 +153,61 @@ test('FT-0013: when a path not taken has a label (the approval example), its × 
     }
   }
 });
+
+/** A script that lights the given nodes one step each. */
+const lighting = (nodes: string[]) => nodes.flatMap((n, k) => [`  %% @step s${k + 1}`, `  %% @do I${k} at ${n}`]).join('\n');
+
+/** Diagrams whose nodes have different fills: themes, class definitions and styles, with the nodes each step lights. */
+const FILLS: [string, string][] = [
+  ['most nodes in a dark class and one plain node', `flowchart LR\n  a[One] --> b[Two] --> c[Three] --> d[Four] --> e[Plain]\n  classDef dark fill:#222,color:#fff\n  class a,b,c,d dark\n${lighting(['a', 'e'])}`],
+  ['the dark theme, most nodes in a light class and one plain node', `%%{init: {'theme':'dark'}}%%\nflowchart LR\n  a[One] --> b[Two] --> c[Three] --> d[Plain]\n  classDef light fill:#f5f5f5,color:#111\n  class a,b,c light\n${lighting(['a', 'd'])}`],
+  ['one node in a dark class', `flowchart LR\n  a[Plain] --> b[Dark node] --> c[Plain two] --> d[Plain three]\n  classDef dark fill:#222,color:#fff,stroke:#000\n  class b dark\n${lighting(['a', 'b', 'c'])}`],
+  ['one node with a dark style', `flowchart LR\n  a[Plain] --> b[Styled] --> c[Plain two]\n  style b fill:#1d3557,color:#f1faee\n${lighting(['a', 'b'])}`],
+  ['the dark theme', `%%{init: {'theme':'dark'}}%%\nflowchart LR\n  a[One] --> b[Two] --> c[Three]\n${lighting(['a', 'b', 'c'])}`],
+  ['the dark theme and one node in a light class', `%%{init: {'theme':'dark'}}%%\nflowchart LR\n  a[One] --> b[Light] --> c[Three] --> d[Four]\n  classDef light fill:#fff7d6,color:#111\n  class b light\n${lighting(['a', 'b'])}`],
+  ['the forest theme', `%%{init: {'theme':'forest'}}%%\nflowchart LR\n  a[One] --> b[Two] --> c[Three]\n${lighting(['a', 'b'])}`],
+  ['the neutral theme', `%%{init: {'theme':'neutral'}}%%\nflowchart LR\n  a[One] --> b[Two] --> c[Three]\n${lighting(['a', 'b'])}`],
+  ['the base theme with a dark primary colour', `%%{init: {'theme':'base', 'themeVariables': {'primaryColor':'#3b0764','primaryTextColor':'#ffffff','lineColor':'#a78bfa'}}}%%\nflowchart LR\n  a[One] --> b[Two] --> c[Three]\n${lighting(['a', 'b'])}`],
+  ['the base theme with a mid primary colour', `%%{init: {'theme':'base', 'themeVariables': {'primaryColor':'#7c3aed','primaryTextColor':'#ffffff'}}}%%\nflowchart LR\n  a[One] --> b[Two] --> c[Three]\n${lighting(['a', 'b'])}`],
+  ['a state diagram with a start, a choice, a fork, a note and a dark class', `stateDiagram-v2\n  [*] --> A\n  A --> B\n  state ch <<choice>>\n  B --> ch\n  ch --> C: yes\n  ch --> D: no\n  state fk <<fork>>\n  C --> fk\n  fk --> E\n  note right of A: a note here\n  classDef hot fill:#8b0000,color:white\n  class D hot\n${lighting(['A', 'B', 'C', 'D'])}`],
+  ['a state diagram in the dark theme', `%%{init: {'theme':'dark'}}%%\nstateDiagram-v2\n  [*] --> A\n  A --> B\n  B --> [*]\n${lighting(['A', 'B'])}`],
+];
+
+for (const [name, source] of FILLS) {
+  test(`FT-0013: when a step lights a node (${name}), the label of every lit node keeps a contrast of at least 4.5:1 against its fill, read from the colours the browser computes`, async ({ page, site }) => {
+    await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+    await waitForDone(page);
+    const total = await page.evaluate(() => window.mermaidStepper.players[0]!.state.total);
+    for (let step = 1; step <= total; step++) {
+      const lit = await page.evaluate((k) => {
+        window.mermaidStepper.players[0]!.goto(k, 1);
+        // Colours are read back by painting them, whatever form the browser computes them in.
+        const ctx = Object.assign(document.createElement('canvas'), { width: 1, height: 1 }).getContext('2d', { willReadFrequently: true })!;
+        const rgb = (c: string): number[] => {
+          ctx.clearRect(0, 0, 1, 1);
+          ctx.fillStyle = '#000';
+          ctx.fillStyle = c;
+          ctx.fillRect(0, 0, 1, 1);
+          return Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+        };
+        const lum = (c: number[]) => {
+          const [r, g, b] = c.map((v) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const contrast = (a: number[], b: number[]) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x) as [number, number]; return (hi + 0.05) / (lo + 0.05); };
+        return Array.from(document.querySelectorAll('#d1 g.node')).flatMap((n) => {
+          const shape = n.querySelector('.label-container, rect, polygon, circle, ellipse, path');
+          if (!shape || getComputedStyle(shape).strokeWidth !== '2.5px') return [];
+          const label = n.querySelector('.nodeLabel') ?? n.querySelector('text');
+          const text = (label?.textContent ?? '').trim();
+          if (!label || text === '') return [];
+          const holder = label.querySelector('p') ?? label;
+          const ink = holder.closest('foreignObject') ? getComputedStyle(holder).color : getComputedStyle(holder).fill;
+          return [{ text, contrast: contrast(rgb(getComputedStyle(shape).fill), rgb(ink)) }];
+        });
+      }, step);
+      expect(lit.length, `step ${step}: lit nodes with a label`).toBeGreaterThan(0);
+      for (const n of lit) expect(n.contrast, `step ${step}: "${n.text}"`).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+}

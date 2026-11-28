@@ -6,6 +6,7 @@ import type { Busy, Move, StepPlan } from './plan.js';
 import { ARRIVE, DEPART, declaredLook } from './plan.js';
 import { centre, clamp01, ease, edgeBetween, lengthOf, pathBetween, pointAt, shift } from './geometry.js';
 import { show, svgEl, toneVar } from './svg.js';
+import { litPaint, type NodeColors } from './colors.js';
 
 const ITEM_HEIGHT = 24;
 const MARK_TEXT: Record<Mark, string> = { ok: '✓', ng: '×', wait: '…' };
@@ -53,6 +54,8 @@ export interface Scene {
   busy: Busy[];
   map: DiagramMap;
   itemWidth: number;
+  /** The colours of each node as Mermaid drew it, and whether the diagram is a dark one. */
+  colors: { nodes: Map<string, NodeColors>; dark: boolean };
 }
 
 interface NodeParts {
@@ -96,6 +99,8 @@ export class Overlay {
   /** Toned copies of arrowheads by key, or `null` for an arrowhead that is not in the drawing. */
   private readonly tonedMarkers = new Map<string, string | null>();
   private styleText = '';
+  /** How each node is painted while lit, by node and tone. */
+  private readonly paints = new Map<string, { stroke: string; fill: string | null }>();
   private scene: Scene;
   private readonly boxes: Map<string, Box>;
   private readonly edges: DiagramEdge[];
@@ -567,6 +572,17 @@ export class Overlay {
     return url;
   }
 
+  /** How a node is painted while lit in a tone: from its own colours, so its label stays readable. */
+  private paintOf(node: string, tone: number): { stroke: string; fill: string | null } {
+    const key = `${tone} ${node}`;
+    let paint = this.paints.get(key);
+    if (!paint) {
+      paint = litPaint(this.scene.colors.nodes.get(node), tone, this.scene.colors.dark);
+      this.paints.set(key, paint);
+    }
+    return paint;
+  }
+
   private setHighlight(css: string): void {
     if (css === this.styleText) return;
     this.styleText = css;
@@ -608,7 +624,8 @@ export class Overlay {
       if (node?.element.id && plan?.active.includes(id)) {
         const n = `${this.scope} #${CSS.escape(node.element.id)}`;
         const shapes = ['> rect', '> polygon', '> circle', '> ellipse', '> path', '.label-container', '.label-container > path'].map((s) => `${n} ${s}`).join(', ');
-        rules.push(`${shapes} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important; fill: color-mix(in srgb, ${toneVar(tone)} 12%, var(--ms-surface)) !important; }`);
+        const paint = this.paintOf(id, tone);
+        rules.push(`${shapes} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important;${paint.fill === null ? '' : ` fill: ${paint.fill} !important;`} }`);
       }
       const bar = step > 0 ? busy.find((b) => b.node === id && step >= b.start && step < b.start + b.count) : undefined;
       const working = !!bar && !(step === bar.start + bar.count - 1 && t >= 1);
