@@ -183,7 +183,7 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `directive-in-script` | `%%{` in a script line | The diagram stays static |
 | `bare-comment` | A bare `%%` line | The diagram stays static |
 | `unsupported-diagram` | The diagram is not a flowchart, graph or state diagram | The diagram stays static |
-| `over-limit` | The script is larger than one of the limits below | The diagram stays static; a pushed step is not added |
+| `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a pushed step is not added. After 100 mistakes from `push()`, later ones are not listed |
 | `unreadable-diagram` | No node could be found in what Mermaid drew | The diagram stays static |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static |
 | `internal` | Something went wrong inside mermaid-stepper. The message says what it was doing; the console names the diagram | The diagram stays static. When it happens later (while playing, say), the player stops and the diagram is put back as Mermaid drew it |
@@ -203,6 +203,7 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Different paths not taken in one `-> y not …` | 20 |
 | Characters in one script line, or in one event given to `push()` | 2,000 |
 | Characters of all the text given to `push()`, added up | 50,000 |
+| Free places from `@cap`, added up over the nodes | 1,000 |
 
 However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick.
 
@@ -236,7 +237,7 @@ A player has:
 | `play()` / `pause()` | Starts or stops playing. `play()` works only in the *Animated* view |
 | `reset()` | Goes back to before the first step |
 | `view(name, group?)` | `'anim'`, `'mermaid'` or `'overview'`. Another name changes nothing, and the console says so |
-| `push(step)` | Adds a step at the end: `{ name, caption?, do: ['A -> y', …], dur?, beat? }`. Its text is shown as text. Anything else, or a step over the limits, is not added and is listed as a mistake |
+| `push(step)` | Adds a step at the end: `{ name, caption?, do: ['A -> y', …], dur?, beat? }`, where `dur` is a number or a decimal written as text. Its text is shown as text. Anything else, or a step over the limits, is not added and is listed as a mistake. The first 100 mistakes from `push()` are listed; after them, one `over-limit` entry says that later ones are not |
 | `state` | `{ step, t, total, playing, view, group }` |
 | `errors` | The list of mistakes |
 | `element` | The element that holds the diagram |

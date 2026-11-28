@@ -169,7 +169,7 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `directive-in-script` | `%%{` in a script line | The diagram stays static | Yes |
 | `bare-comment` | A line with only `%%` | The diagram stays static | Yes |
 | `unsupported-diagram` | The diagram is not a flowchart, graph or state diagram | The diagram stays static | Yes |
-| `over-limit` | The script is larger than one of the limits below | The diagram stays static; a step added with `push()` is not added | Yes |
+| `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a step added with `push()` is not added. After 100 mistakes from `push()`, one entry says so and later ones are not listed | Yes, except the last |
 | `unreadable-diagram` | No node could be found in what Mermaid drew | The diagram stays static | No |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static | No |
 | `internal` | Something went wrong inside mermaid-stepper; the message says what it was doing, and the console names the diagram | The diagram stays static, also when it happens later (while playing, say): the player stops and the diagram is put back as Mermaid drew it | No |
@@ -189,6 +189,7 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Different paths not taken in one `-> y not …` | 20 |
 | Characters in one script line, or in one event given to `push()` | 2,000 |
 | Characters of all the text given to `push()`, added up | 50,000 |
+| Free places from `@cap`, added up over the nodes | 1,000 |
 
 However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick.
 

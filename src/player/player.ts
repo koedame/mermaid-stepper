@@ -46,6 +46,8 @@ const EVENT = {
 
 const SVG_ATTRS = ['viewBox', 'width', 'height', 'style', 'role', 'aria-label'] as const;
 const PAD = 12;
+/** How many mistakes `push` adds to the list; after them, one entry says that later ones are not listed. */
+export const PUSH_MISTAKES = 100;
 
 /** Numbers the players, so that each one's highlight rules apply to its own wrapper only. */
 let playerCount = 0;
@@ -106,6 +108,8 @@ export class Player {
   private readonly budget = new Budget();
   /** Characters given to `push` so far. */
   private pushedText = 0;
+  /** Mistakes `push` has added to the list so far. */
+  private pushMistakes = 0;
 
   private stepNo = 0;
   private progress = 1;
@@ -358,6 +362,16 @@ export class Player {
       if (!this.playing && atEnd && this.currentView === 'anim' && this.options.mode !== 'static') this.animate(this.total);
       else this.render();
     }
+    // However often a page pushes a step that is refused, the list (and redrawing it) stays small.
+    const room = Math.max(0, PUSH_MISTAKES - this.pushMistakes);
+    const added = this.errorList.length - before;
+    if (added > room) {
+      this.errorList.length = before + room;
+      if (this.pushMistakes <= PUSH_MISTAKES) {
+        this.errorList.push({ kind: 'over-limit', line: null, message: `push has added ${PUSH_MISTAKES} mistakes; later ones are not listed` });
+      }
+      this.pushMistakes = PUSH_MISTAKES + 1;
+    } else this.pushMistakes += added;
     if (this.errorList.length > before) {
       this.showErrors();
       this.dispatch(EVENT.error, { errors: this.errors });
@@ -587,9 +601,17 @@ export class Player {
       return null;
     };
     if (!input || typeof input !== 'object') return refuse('bad-value', 'push takes an object: { name, caption?, do: [...], dur?, beat? }');
-    const raw = input as Partial<Record<keyof PushStep, unknown>>;
-    if (!Array.isArray(raw.do)) return refuse('bad-value', '"do" must be an array of event strings');
-    if (raw.do.length > LIMITS.eventsPerStep) return refuse('over-limit', `A step can have at most ${LIMITS.eventsPerStep} events`);
+    // The fields are read once, into plain values: an object whose getters throw is refused like any other wrong value.
+    let raw: { name: unknown; caption: unknown; do: unknown[] | null; dur: unknown; beat: unknown };
+    try {
+      const fields = input as Record<string, unknown>;
+      const list = fields['do'];
+      if (Array.isArray(list) && list.length > LIMITS.eventsPerStep) return refuse('over-limit', `A step can have at most ${LIMITS.eventsPerStep} events`);
+      raw = { name: fields['name'], caption: fields['caption'], do: Array.isArray(list) ? Array.from(list as unknown[]) : null, dur: fields['dur'], beat: fields['beat'] };
+    } catch (error) {
+      return refuse('bad-value', `The step could not be read (${error instanceof Error ? error.message : 'reading it failed'})`);
+    }
+    if (raw.do === null) return refuse('bad-value', '"do" must be an array of event strings');
     // Only strings and numbers are taken as text; anything else (an object, say) is refused.
     const asText = (v: unknown): string | null => (typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : null);
     const read = raw.do.map(asText);
@@ -616,8 +638,9 @@ export class Player {
     this.errorList.push(...mistakes);
     let dur = 1;
     if (raw.dur !== undefined) {
-      const n = Number(raw.dur);
-      if (Number.isFinite(n) && n > 0 && n <= 20) dur = n;
+      // A number, or a decimal written as text; nothing else is converted.
+      const n = typeof raw.dur === 'number' ? raw.dur : typeof raw.dur === 'string' ? toNumber(raw.dur.trim()) : null;
+      if (n !== null && Number.isFinite(n) && n > 0 && n <= 20) dur = n;
       else this.errorList.push({ kind: 'bad-value', line: null, message: 'dur takes a number greater than 0 and up to 20; 1 is used' });
     }
     const last = this.script.steps[this.total - 1];

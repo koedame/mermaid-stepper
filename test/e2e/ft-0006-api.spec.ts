@@ -274,3 +274,48 @@ test('FT-0006: when push is given a name or an event that cannot be turned into 
   });
   expect(r).toEqual({ total: 1, step: 1, errors: ['bad-value', 'bad-value'], alive: 1 });
 });
+
+test('FT-0006: when push is given a dur, a name or an event that cannot be converted (a Symbol, an object whose valueOf throws) or an object whose fields throw when read, each is refused or replaced with a bad-value mistake and the player keeps working', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b';
+  await site.open(scriptPage({ diagrams: [source] }));
+  await waitForDiagrams(page);
+  const r = await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    const push = p.push.bind(p) as (input: unknown) => void;
+    push({ name: 'symbol dur', do: [], dur: Symbol('dur') });
+    push({ name: 'throwing dur', do: [], dur: { valueOf() { throw new Error('no number'); } } });
+    push({ name: Symbol('name'), do: [] });
+    push({ name: 'symbol event', do: [Symbol('event')] });
+    push({ name: 'throwing do', get do() { throw new Error('no list'); } });
+    p.next();
+    return { total: p.state.total, step: p.state.step, errors: p.errors.map((e) => e.kind), alive: window.mermaidStepper.players.length, internal: p.errors.some((e) => e.kind === 'internal') };
+  });
+  // The two steps with a wrong dur are added with dur 1; the other three are not added.
+  expect(r).toEqual({ total: 3, step: 1, errors: ['bad-value', 'bad-value', 'bad-value', 'bad-value', 'bad-value'], alive: 1, internal: false });
+});
+
+test('FT-0006: when push is refused many times, the first 100 mistakes are listed, then one over-limit entry says later ones are not listed, and the list stops growing', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b';
+  await site.open(scriptPage({ diagrams: [source], before: '<div id="seen"></div>', script: "document.getElementById('wrap').addEventListener('mermaid-stepper:error', () => { window.errorEvents = (window.errorEvents || 0) + 1; });" }));
+  await waitForDiagrams(page);
+  const r = await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    const push = p.push.bind(p) as (input: unknown) => void;
+    for (let k = 0; k < 2_000; k++) push(null);
+    const errors = p.errors;
+    return {
+      count: errors.length,
+      kinds: [...new Set(errors.slice(0, 100).map((e) => e.kind))],
+      last: errors[100],
+      shown: document.querySelectorAll('#d1 [data-ms-part="errors"] li').length,
+      events: window.errorEvents,
+    };
+  });
+  expect(r).toEqual({
+    count: 101,
+    kinds: ['bad-value'],
+    last: { kind: 'over-limit', line: null, message: 'push has added 100 mistakes; later ones are not listed' },
+    shown: 101,
+    events: 101,
+  });
+});
