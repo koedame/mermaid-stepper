@@ -1,0 +1,648 @@
+import type { DiagramMap } from '../diagram/read.js';
+import { hasSize, readDiagram } from '../diagram/read.js';
+import type { Options, Script, ScriptError, ScriptEvent, Step } from '../script/types.js';
+import { LIMITS } from '../script/types.js';
+import type { World } from '../script/timeline.js';
+import { buildTimeline } from '../script/timeline.js';
+import { isError, parseEvent } from '../script/event.js';
+import { eventItems, sortErrors } from '../script/parse.js';
+import { toNumber } from '../script/options.js';
+import { diagramColors } from './colors.js';
+import { fillLegend } from './legend.js';
+import { Overlay, type Scene } from './overlay.js';
+import type { Busy, StepPlan } from './plan.js';
+import { planSteps, usedEffects } from './plan.js';
+import { htmlEl, toneVar } from './svg.js';
+import { ensureStyles } from './styles.js';
+
+export type View = 'anim' | 'mermaid' | 'overview';
+
+export interface PlayerState {
+  step: number;
+  t: number;
+  total: number;
+  playing: boolean;
+  view: View;
+  /** The group shown in the overview, or `null` outside it. */
+  group: number | null;
+}
+
+/** A step added from code. Its strings are shown as text. */
+export interface PushStep {
+  name: string;
+  caption?: string;
+  do: string[];
+  dur?: number;
+  beat?: string;
+}
+
+const EVENT = {
+  ready: 'mermaid-stepper:ready',
+  step: 'mermaid-stepper:step',
+  error: 'mermaid-stepper:error',
+} as const;
+
+const SVG_ATTRS = ['viewBox', 'width', 'height', 'style', 'role', 'aria-label'] as const;
+const PAD = 12;
+
+const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** Removes events that name nodes the diagram does not have, and reports them. */
+function dropUnknownNodes(script: Script, map: DiagramMap, errors: ScriptError[]): Script {
+  const known = (id: string, line: number | null, what: string): boolean => {
+    if (map.nodes.has(id)) return true;
+    errors.push({ kind: 'unknown-node', line, message: `${what} "${id}" is not a node of this diagram` });
+    return false;
+  };
+  const eventOk = (e: ScriptEvent): boolean => {
+    switch (e.type) {
+      case 'move':
+        return (e.from === null || known(e.from, e.line, 'Node')) && known(e.to, e.line, 'Node') && e.not.every((x) => known(x, e.line, 'Node'));
+      case 'bounce':
+        return (e.from === null || known(e.from, e.line, 'Node')) && known(e.via, e.line, 'Node') && (e.to === null || known(e.to, e.line, 'Node'));
+      case 'at':
+        return known(e.node, e.line, 'Node');
+      case 'copy':
+        return known(e.to, e.line, 'Node');
+      case 'busy':
+      case 'flag':
+      case 'note':
+        return known(e.node, e.line, 'Node');
+      default:
+        return true;
+    }
+  };
+  return {
+    ...script,
+    caps: script.caps.filter((c) => known(c.node, c.line, '@cap node')),
+    notes: script.notes.filter((n) => known(n.node, n.line, '@note node')),
+    items: script.items.map((d) => (d.at !== null && !known(d.at, d.line, `"at" of @item ${d.id}:`) ? { ...d, at: null } : d)),
+    steps: script.steps.map((s) => ({ ...s, events: s.events.filter(eventOk) })),
+  };
+}
+
+/**
+ * Plays one scripted diagram: draws the overlay for (step, progress), runs the controls, and
+ * answers the per-diagram API. The picture depends only on (step, progress).
+ */
+export class Player {
+  readonly element: HTMLElement;
+  private readonly svg: SVGSVGElement;
+  private readonly options: Options;
+  private script: Script;
+  private worlds: World[] = [];
+  private plans: StepPlan[] = [];
+  private busy: Busy[] = [];
+  private map: DiagramMap;
+  private overlay: Overlay | null = null;
+  private errorList: ScriptError[];
+  private readonly itemIds = new Set<string>();
+
+  private stepNo = 0;
+  private progress = 1;
+  private playing = false;
+  private currentView: View = 'anim';
+  private overviewGroup = 1;
+  private speed: number;
+  private loop: boolean;
+  private frame = 0;
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private building = true;
+  private announced = -1;
+
+  private readonly controlsShown: boolean;
+  private readonly saved: { attrs: Map<string, string | null>; parent: Node; next: Node | null };
+  private readonly root: HTMLDivElement;
+  private readonly stage: HTMLDivElement;
+  private readonly parts: {
+    steps?: HTMLOListElement;
+    caption?: HTMLDivElement;
+    prev?: HTMLButtonElement;
+    next?: HTMLButtonElement;
+    play?: HTMLButtonElement;
+    speed?: HTMLSelectElement;
+    loop?: HTMLInputElement;
+    view?: HTMLDivElement;
+    legend?: HTMLDetailsElement;
+    legendList?: HTMLUListElement;
+    errors: HTMLDivElement;
+    live?: HTMLDivElement;
+  };
+  private resizeWatch: ResizeObserver | null = null;
+  private readonly onDestroy: (p: Player) => void;
+
+  constructor(host: HTMLElement, svg: SVGSVGElement, script: Script, errors: ScriptError[], map: DiagramMap, options: Options, onDestroy: (p: Player) => void) {
+    this.element = host;
+    this.svg = svg;
+    this.options = options;
+    this.map = map;
+    this.onDestroy = onDestroy;
+    this.errorList = errors.slice();
+    this.speed = options.speed;
+    this.loop = options.loop === 'on';
+    this.controlsShown = options.controls === 'on' && options.mode !== 'static';
+
+    const checked = dropUnknownNodes(script, map, this.errorList);
+    for (const d of checked.items) this.itemIds.add(d.id);
+    for (const s of checked.steps) for (const e of s.events) for (const id of eventItems(e)) this.itemIds.add(id);
+    this.script = this.replay(checked);
+
+    ensureStyles(host.ownerDocument);
+    this.saved = { attrs: new Map(SVG_ATTRS.map((a) => [a, svg.getAttribute(a)])), parent: svg.parentNode ?? host, next: svg.nextSibling };
+    this.root = htmlEl('div', { class: 'ms-player' });
+    const title = this.script.title;
+    if (title) htmlEl('div', { 'data-ms-part': 'title' }, title, this.root);
+    if (this.script.claim) htmlEl('p', { 'data-ms-part': 'claim' }, this.script.claim, this.root);
+    this.stage = htmlEl('div', { 'data-ms-part': 'stage' }, undefined, this.root);
+    this.parts = { errors: htmlEl('div', { class: 'ms-errors', 'data-ms-part': 'errors', hidden: '' }) };
+    if (this.controlsShown) this.buildControls();
+    if (options.legend !== 'none') this.buildLegend();
+    this.root.appendChild(this.parts.errors);
+    if (this.controlsShown) this.parts.live = htmlEl('div', { class: 'ms-live', 'aria-live': 'polite' }, '', this.root);
+
+    this.saved.parent.insertBefore(this.root, svg);
+    this.stage.appendChild(svg);
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', title || 'Diagram');
+    if (this.controlsShown) {
+      this.stage.tabIndex = 0;
+      this.stage.setAttribute('role', 'group');
+      this.stage.setAttribute('aria-label', title || 'Diagram');
+      this.stage.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight Space Home');
+      this.stage.addEventListener('keydown', this.onKey);
+    }
+    this.showErrors();
+
+    if (hasSize(map)) this.layout();
+    else this.waitForSize();
+
+    this.stepNo = Math.min(options.step, this.total);
+    this.progress = options.t;
+    if (options.view === 'overview') this.setView('overview', options.group);
+    else if (options.view === 'mermaid') this.setView('mermaid');
+    else this.render();
+    this.building = false;
+    this.dispatch(EVENT.ready, { total: this.total, errors: this.errors });
+    if (options.mode === 'play' && this.currentView === 'anim' && !reducedMotion()) this.play();
+  }
+
+  /* ---------- the per-diagram API ---------- */
+
+  get total(): number {
+    return this.script.steps.length;
+  }
+
+  get state(): PlayerState {
+    return {
+      step: this.stepNo,
+      t: this.progress,
+      total: this.total,
+      playing: this.playing,
+      view: this.currentView,
+      group: this.currentView === 'overview' ? this.overviewGroup : null,
+    };
+  }
+
+  get errors(): ScriptError[] {
+    return this.errorList.map((e) => ({ ...e }));
+  }
+
+  next(): void {
+    if (this.currentView !== 'anim') return;
+    this.stopPlaying();
+    if (this.stepNo < this.total) this.animate(this.stepNo + 1);
+    else this.show(this.stepNo, 1);
+  }
+
+  prev(): void {
+    if (this.currentView !== 'anim') return;
+    this.stopPlaying();
+    if (this.stepNo > 0) this.show(this.stepNo - 1, 1);
+    else this.show(0, 1);
+  }
+
+  goto(step: number, t = 1): void {
+    this.stopPlaying();
+    const s = Number.isFinite(step) ? Math.round(step) : 0;
+    const p = Number.isFinite(t) ? Math.max(0, Math.min(1, t)) : 1;
+    this.show(Math.max(0, Math.min(this.total, s)), p);
+  }
+
+  reset(): void {
+    this.goto(0, 1);
+  }
+
+  play(): void {
+    if (this.currentView !== 'anim' || this.playing || this.total === 0) return;
+    this.playing = true;
+    if (this.stepNo >= this.total) this.show(0, 1);
+    this.sync();
+    this.chain();
+  }
+
+  pause(): void {
+    if (!this.playing) return;
+    this.stopPlaying();
+  }
+
+  private toggle(): void {
+    if (this.playing) this.pause();
+    else this.play();
+  }
+
+  view(name: View, group?: number): void {
+    if (name !== 'anim' && name !== 'mermaid' && name !== 'overview') return;
+    this.setView(name, group);
+  }
+
+  push(input: PushStep): void {
+    const before = this.errorList.length;
+    const step = this.readPushed(input);
+    if (step) {
+      const lines = this.errorList.length;
+      const checked = dropUnknownNodes({ ...this.script, steps: [step] }, this.map, this.errorList);
+      const added = checked.steps[0] as Step;
+      const atEnd = this.stepNo === this.total && this.progress >= 1;
+      this.script = this.replay({ ...this.script, steps: [...this.script.steps, added] });
+      this.errorList = this.errorList.slice(0, lines).concat(sortErrors(this.errorList.slice(lines)));
+      this.refreshParts();
+      if (atEnd && this.currentView === 'anim' && this.options.mode !== 'static') this.animate(this.total);
+      else this.render();
+    }
+    if (this.errorList.length > before) {
+      this.showErrors();
+      this.dispatch(EVENT.error, { errors: this.errors });
+    }
+  }
+
+  destroy(): void {
+    this.stopPlaying();
+    cancelAnimationFrame(this.frame);
+    this.resizeWatch?.disconnect();
+    this.overlay?.remove();
+    const { parent, next } = this.saved;
+    if (next && next.parentNode === parent) parent.insertBefore(this.svg, next);
+    else if (this.root.parentNode === parent) parent.insertBefore(this.svg, this.root);
+    else parent.appendChild(this.svg);
+    this.root.remove();
+    for (const [name, value] of this.saved.attrs) {
+      if (value === null) this.svg.removeAttribute(name);
+      else this.svg.setAttribute(name, value);
+    }
+    this.onDestroy(this);
+  }
+
+  /** The id of the SVG Mermaid drew. */
+  get svgId(): string {
+    return this.svg.id;
+  }
+
+  /** True when this player draws on the given SVG. */
+  owns(svg: Element): boolean {
+    return svg === this.svg;
+  }
+
+  /* ---------- building ---------- */
+
+  /** Plays the script through and keeps the result; adds any `unknown-item` it finds. */
+  private replay(script: Script): Script {
+    const timeline = buildTimeline(script);
+    this.errorList.push(...timeline.errors);
+    this.worlds = timeline.worlds;
+    const { plans, busy } = planSteps(timeline.script, timeline.worlds);
+    this.plans = plans;
+    this.busy = busy;
+    return timeline.script;
+  }
+
+  private scene(): Scene {
+    return { script: this.script, worlds: this.worlds, plans: this.plans, busy: this.busy, map: this.map, itemWidth: this.options.item };
+  }
+
+  /** Reads where Mermaid put the nodes, then builds the overlay and widens the picture to fit it. */
+  private layout(): void {
+    const colors = diagramColors(this.svg, this.map);
+    this.root.classList.toggle('ms-dark', colors.dark);
+    this.root.style.setProperty('--ms-surface', colors.surface);
+    this.root.style.setProperty('--ms-ink', colors.ink);
+    this.root.style.setProperty('--ms-line', colors.line);
+    this.root.style.setProperty('--ms-muted', `color-mix(in srgb, ${colors.ink} 55%, ${colors.surface})`);
+    this.overlay?.remove();
+    this.overlay = new Overlay(this.svg, this.scene());
+    this.overlay.setVisible(this.currentView !== 'mermaid');
+    this.fitViewBox();
+  }
+
+  /** Grows the viewBox so items above or beside the outer nodes are not cut off, keeping the scale. */
+  private fitViewBox(): void {
+    const original = this.saved.attrs.get('viewBox');
+    const vb = (original ?? '').trim().split(/[\s,]+/).map(Number);
+    if (!this.overlay || vb.length !== 4 || !vb.every(Number.isFinite)) return;
+    const [x, y, w, h] = vb as [number, number, number, number];
+    const e = this.overlay.extent();
+    const x0 = Math.min(x, e.x0 - PAD);
+    const y0 = Math.min(y, e.y0 - PAD);
+    const x1 = Math.max(x + w, e.x1 + PAD);
+    const y1 = Math.max(y + h, e.y1 + PAD);
+    const nw = x1 - x0;
+    const nh = y1 - y0;
+    this.svg.setAttribute('viewBox', `${x0} ${y0} ${nw} ${nh}`);
+    const scale = (attr: 'width' | 'height', factor: number) => {
+      const v = this.saved.attrs.get(attr);
+      if (v && /^[\d.]+(px)?$/.test(v)) this.svg.setAttribute(attr, String(parseFloat(v) * factor));
+    };
+    scale('width', nw / w);
+    scale('height', nh / h);
+    const maxWidth = /max-width:\s*([\d.]+)px/.exec(this.saved.attrs.get('style') ?? '');
+    if (maxWidth) this.svg.style.maxWidth = `${parseFloat(maxWidth[1] as string) * (nw / w)}px`;
+  }
+
+  /** A diagram drawn while hidden has no sizes yet; lay it out once it is shown. */
+  private waitForSize(): void {
+    if (typeof ResizeObserver !== 'function') return;
+    this.resizeWatch = new ResizeObserver(() => {
+      const map = readDiagram(this.svg);
+      if (!map || !hasSize(map)) return;
+      this.resizeWatch?.disconnect();
+      this.resizeWatch = null;
+      this.map = map;
+      this.layout();
+      this.render();
+    });
+    this.resizeWatch.observe(this.svg);
+  }
+
+  private buildControls(): void {
+    const steps = htmlEl('ol', { 'data-ms-part': 'steps' }, undefined, this.root);
+    steps.addEventListener('click', (ev) => {
+      const button = (ev.target as Element).closest('button[data-ms-step]');
+      if (!button || this.currentView !== 'anim') return;
+      this.goto(Number(button.getAttribute('data-ms-step')), 1);
+    });
+    const caption = htmlEl('div', { 'data-ms-part': 'caption' }, undefined, this.root);
+    const bar = htmlEl('div', { class: 'ms-controls' }, undefined, this.root);
+    const prev = htmlEl('button', { type: 'button', 'data-ms-part': 'prev' }, 'Previous', bar);
+    const play = htmlEl('button', { type: 'button', 'data-ms-part': 'play' }, 'Play', bar);
+    const next = htmlEl('button', { type: 'button', 'data-ms-part': 'next' }, 'Next', bar);
+    prev.addEventListener('click', () => this.prev());
+    next.addEventListener('click', () => this.next());
+    play.addEventListener('click', () => this.toggle());
+    htmlEl('span', { class: 'ms-gap' }, undefined, bar);
+    const speedLabel = htmlEl('label', {}, 'Speed ', bar);
+    const speed = htmlEl('select', { 'data-ms-part': 'speed' }, undefined, speedLabel);
+    for (const v of ['0.5', '1', '2']) htmlEl('option', { value: v }, `${v}×`, speed);
+    speed.value = String(this.speed);
+    speed.addEventListener('change', () => {
+      this.speed = toNumber(speed.value) ?? 1;
+    });
+    const loopLabel = htmlEl('label', {}, undefined, bar);
+    const loop = htmlEl('input', { type: 'checkbox', 'data-ms-part': 'loop' }, undefined, loopLabel);
+    loopLabel.append(' Loop');
+    loop.checked = this.loop;
+    loop.addEventListener('change', () => {
+      this.loop = loop.checked;
+    });
+    const view = htmlEl('div', { 'data-ms-part': 'view', role: 'group', 'aria-label': 'View' }, undefined, bar);
+    for (const [v, text] of [['anim', 'Animated'], ['mermaid', 'Mermaid'], ['overview', 'Overview']] as const) {
+      htmlEl('button', { type: 'button', 'data-ms-view': v, 'aria-pressed': 'false' }, text, view).addEventListener('click', () => this.setView(v));
+    }
+    Object.assign(this.parts, { steps, caption, prev, next, play, speed, loop, view });
+    this.fillSteps();
+  }
+
+  private buildLegend(): void {
+    const legend = htmlEl('details', { 'data-ms-part': 'legend' }, undefined, this.root);
+    htmlEl('summary', {}, 'How to read this diagram', legend);
+    const list = htmlEl('ul', {}, undefined, legend);
+    legend.open = this.options.legend === 'open';
+    this.parts.legend = legend;
+    this.parts.legendList = list;
+    fillLegend(list, usedEffects(this.script), this.script.legend);
+  }
+
+  private fillSteps(): void {
+    const list = this.parts.steps;
+    if (!list) return;
+    list.replaceChildren();
+    this.script.steps.forEach((s, i) => {
+      if (s.beat !== null) htmlEl('li', { class: 'ms-group' }, s.beat, list);
+      const li = htmlEl('li', {}, undefined, list);
+      const button = htmlEl('button', { type: 'button', 'data-ms-step': i + 1 }, undefined, li);
+      htmlEl('span', { class: 'ms-n' }, String(i + 1), button);
+      button.append(s.name);
+    });
+  }
+
+  private refreshParts(): void {
+    this.fillSteps();
+    if (this.parts.legendList) fillLegend(this.parts.legendList, usedEffects(this.script), this.script.legend);
+    this.overlay?.setScene(this.scene());
+    this.fitViewBox();
+  }
+
+  private showErrors(): void {
+    const box = this.parts.errors;
+    box.hidden = this.errorList.length === 0;
+    box.replaceChildren();
+    if (this.errorList.length === 0) return;
+    const ul = htmlEl('ul', {}, undefined, box);
+    for (const e of this.errorList) {
+      const attrs: Record<string, string | number> = { 'data-ms-kind': e.kind };
+      if (e.line !== null) attrs['data-ms-line'] = e.line;
+      htmlEl('li', attrs, e.line === null ? e.message : `Line ${e.line}: ${e.message}`, ul);
+    }
+  }
+
+  /** Reads a step given to `push`. Returns `null` (and records why) when it cannot be added. */
+  private readPushed(input: PushStep): Step | null {
+    if (this.total >= LIMITS.steps) {
+      this.errorList.push({ kind: 'over-limit', line: null, message: `A diagram can have at most ${LIMITS.steps} steps; the pushed step was not added` });
+      return null;
+    }
+    const raw = input && typeof input === 'object' ? input : ({} as PushStep);
+    const list = Array.isArray(raw.do) ? raw.do : [];
+    if (list.length > LIMITS.eventsPerStep) {
+      this.errorList.push({ kind: 'over-limit', line: null, message: `A step can have at most ${LIMITS.eventsPerStep} events; the pushed step was not added` });
+      return null;
+    }
+    const events: ScriptEvent[] = [];
+    for (const text of list) {
+      const e = parseEvent(String(text), null);
+      if (isError(e)) this.errorList.push(e);
+      else events.push(e);
+    }
+    const ids = new Set(this.itemIds);
+    for (const e of events) for (const id of eventItems(e)) ids.add(id);
+    if (ids.size > LIMITS.items) {
+      this.errorList.push({ kind: 'over-limit', line: null, message: `A diagram can have at most ${LIMITS.items} items; the pushed step was not added` });
+      return null;
+    }
+    for (const id of ids) this.itemIds.add(id);
+    let dur = 1;
+    if (raw.dur !== undefined) {
+      const n = Number(raw.dur);
+      if (Number.isFinite(n) && n > 0 && n <= 20) dur = n;
+      else this.errorList.push({ kind: 'bad-value', line: null, message: 'dur takes a number greater than 0 and up to 20; 1 is used' });
+    }
+    const last = this.script.steps[this.total - 1];
+    const beat = raw.beat === undefined || raw.beat === null ? null : String(raw.beat);
+    const group = (last?.group ?? 0) + (beat !== null || !last ? 1 : 0);
+    return { name: String(raw.name ?? ''), caption: String(raw.caption ?? ''), dur, beat, group, line: null, events };
+  }
+
+  /* ---------- playing ---------- */
+
+  private dispatch(type: string, detail: object): void {
+    this.element.dispatchEvent(new CustomEvent(type, { bubbles: true, detail }));
+  }
+
+  private stopTimers(): void {
+    cancelAnimationFrame(this.frame);
+    this.frame = 0;
+    if (this.timer !== undefined) clearTimeout(this.timer);
+    this.timer = undefined;
+  }
+
+  /** Stops playing (and any running animation) and shows the current step finished. */
+  private stopPlaying(): void {
+    const wasMoving = this.frame !== 0 || this.playing;
+    this.stopTimers();
+    this.playing = false;
+    if (wasMoving && this.progress < 1 && this.stepNo > 0) this.show(this.stepNo, 1);
+    else this.sync();
+  }
+
+  private stepLength(step: number): number {
+    return (this.options.stepMs * (this.script.steps[step - 1]?.dur ?? 1)) / this.speed;
+  }
+
+  /** Moves step `step` from start to end; calls `done` when it has finished. */
+  private animate(step: number, done?: () => void): void {
+    this.stopTimers();
+    if (reducedMotion()) {
+      this.show(step, 1);
+      if (done) this.timer = setTimeout(done, this.stepLength(step));
+      return;
+    }
+    const length = this.stepLength(step);
+    const start = performance.now();
+    this.show(step, 0);
+    const tick = (now: number) => {
+      const t = Math.max(0, Math.min(1, (now - start) / length));
+      this.show(step, t);
+      if (t < 1) this.frame = requestAnimationFrame(tick);
+      else {
+        this.frame = 0;
+        done?.();
+      }
+    };
+    this.frame = requestAnimationFrame(tick);
+  }
+
+  private chain(): void {
+    this.animate(this.stepNo + 1, () => {
+      this.timer = setTimeout(() => {
+        if (!this.playing) return;
+        if (this.stepNo < this.total) this.chain();
+        else if (this.loop) {
+          this.show(0, 1);
+          this.timer = setTimeout(() => this.playing && this.chain(), this.options.holdMs / this.speed);
+        } else {
+          this.playing = false;
+          this.sync();
+        }
+      }, this.options.holdMs / this.speed);
+    });
+  }
+
+  private groupOf(step: number): number {
+    if (step <= 0) return 1;
+    return this.script.steps[step - 1]?.group ?? 1;
+  }
+
+  private setView(name: View, group?: number): void {
+    this.stopPlaying();
+    if (name === 'overview') {
+      const groups = this.script.steps.reduce((m, s) => Math.max(m, s.group), 1);
+      const wanted = group === undefined || !Number.isFinite(group) ? this.groupOf(this.stepNo) : Math.round(group);
+      this.overviewGroup = Math.max(1, Math.min(groups, wanted));
+    }
+    this.currentView = name;
+    this.root.classList.toggle('ms-view-mermaid', name === 'mermaid');
+    this.overlay?.setVisible(name !== 'mermaid');
+    this.render();
+  }
+
+  /** Shows (step, progress) in the current view and keeps the controls in step. */
+  private show(step: number, t: number): void {
+    const changed = step !== this.stepNo;
+    this.stepNo = step;
+    this.progress = t;
+    this.render();
+    if (changed && !this.building) this.dispatch(EVENT.step, { step, total: this.total });
+  }
+
+  private render(): void {
+    if (!this.svg.isConnected) {
+      this.stopTimers();
+      return;
+    }
+    if (this.overlay) {
+      if (this.currentView === 'overview') this.overlay.draw(0, 1, this.overviewGroup);
+      else if (this.currentView === 'anim') this.overlay.draw(this.stepNo, this.progress);
+    }
+    this.sync();
+  }
+
+  /** Brings the controls in line with the state. */
+  private sync(): void {
+    const p = this.parts;
+    const anim = this.currentView === 'anim';
+    const plan = this.stepNo > 0 ? this.plans[this.stepNo - 1] : undefined;
+    const tone = toneVar(plan?.tone ?? 1);
+    if (p.play) p.play.textContent = this.playing ? 'Pause' : 'Play';
+    for (const b of [p.prev, p.next, p.play]) if (b) b.disabled = !anim;
+    if (p.view) {
+      for (const b of Array.from(p.view.querySelectorAll('button'))) {
+        b.setAttribute('aria-pressed', String(b.getAttribute('data-ms-view') === this.currentView));
+      }
+    }
+    if (p.steps) {
+      p.steps.style.setProperty('--ms-tone', tone);
+      for (const b of Array.from(p.steps.querySelectorAll<HTMLButtonElement>('button[data-ms-step]'))) {
+        const k = Number(b.getAttribute('data-ms-step'));
+        const current = this.currentView !== 'overview' && k === this.stepNo;
+        if (current) b.setAttribute('aria-current', 'step');
+        else b.removeAttribute('aria-current');
+        b.parentElement?.classList.toggle('ms-done', this.currentView !== 'overview' && k < this.stepNo);
+        b.disabled = !anim;
+      }
+    }
+    if (p.caption) {
+      const overview = this.currentView === 'overview';
+      const step = this.script.steps[this.stepNo - 1];
+      const group = overview ? this.script.steps.find((s) => s.group === this.overviewGroup && s.beat !== null)?.beat ?? '' : '';
+      p.caption.style.setProperty('--ms-tone', tone);
+      p.caption.replaceChildren();
+      htmlEl('span', { class: 'ms-count' }, overview ? group : `${this.stepNo} / ${this.total}`, p.caption);
+      htmlEl('span', { class: 'ms-name' }, overview ? 'Overview' : step ? step.name : 'Before start', p.caption);
+      htmlEl('span', { class: 'ms-text' }, overview ? 'Numbers show the order of the steps' : step?.caption ?? '', p.caption);
+    }
+    if (p.live && this.announced !== this.stepNo && this.currentView === 'anim') {
+      this.announced = this.stepNo;
+      const step = this.script.steps[this.stepNo - 1];
+      if (!this.building) p.live.textContent = step ? (step.caption ? `${step.name}: ${step.caption}` : step.name) : 'Before start';
+    }
+  }
+
+  private readonly onKey = (ev: KeyboardEvent): void => {
+    if (ev.target !== this.stage || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (this.currentView !== 'anim') return;
+    if (ev.key === 'ArrowRight') this.next();
+    else if (ev.key === 'ArrowLeft') this.prev();
+    else if (ev.key === ' ' || ev.key === 'Spacebar') this.toggle();
+    else if (ev.key === 'Home') this.reset();
+    else return;
+    ev.preventDefault();
+  };
+}
