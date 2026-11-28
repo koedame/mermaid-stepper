@@ -19,14 +19,21 @@ test('ST-0009: when the page passes a callback with a selector, it is called the
   expect(withLib).toEqual(without);
 });
 
-test('ST-0009: when the page passes only a callback and no element selector, with the add-on the diagrams are drawn and the callback is called for each', async ({ page, site }) => {
-  await site.open(scriptPage({
-    diagrams: PAIR.map(([, s]) => s),
-    init: { startOnLoad: false },
-    script: 'window.calls = []; mermaid.run({ postRenderCallback: (id) => window.calls.push(id) }).then(() => { window.done = true; }, (e) => { window.failure = String(e); window.done = true; });',
-  }));
-  await waitForDone(page);
-  expect(await page.evaluate(() => window.failure ?? null)).toBeNull();
-  expect(await page.evaluate(() => (window.calls as string[]).length)).toBe(2);
-  expect(await page.locator('[data-ms-part="next"]').count()).toBe(2);
-});
+for (const [what, options] of [['only a callback', '{ postRenderCallback: (id) => window.calls.push(id) }'], ['suppressErrors', '{ suppressErrors: true, postRenderCallback: (id) => window.calls.push(id) }']] as const) {
+  test(`ST-0009: when the page calls run with ${what} and names no elements, the outcome is Mermaid's own, the same as without the add-on`, async ({ page, site }) => {
+    const outcome = async (addOn: AddOn) => {
+      await site.open(scriptPage({
+        diagrams: PAIR.map(([, s]) => s),
+        addOn,
+        init: { startOnLoad: false },
+        script: `window.calls = []; mermaid.run(${options}).then(() => { window.failure = 'none'; window.done = true; }, (e) => { window.failure = String(e && e.message); window.done = true; });`,
+      }));
+      await waitForDone(page);
+      return page.evaluate(() => ({ failure: window.failure, calls: (window.calls as string[]).length, drawn: document.querySelectorAll('.mermaid svg').length }));
+    };
+    const without = await outcome('none');
+    const withLib = await outcome('sync');
+    expect(withLib).toEqual(without);
+    expect(await page.locator('[data-ms-part]').count()).toBe(0);
+  });
+}

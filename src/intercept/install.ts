@@ -111,6 +111,7 @@ function registerDiagramTypes(m: MermaidLike): void {
   if (result && typeof (result as Promise<void>).catch === 'function') (result as Promise<void>).catch(() => undefined);
 }
 
+/** The elements Mermaid's `run` will draw. With neither `nodes` nor `querySelector` it draws none (and fails). */
 function targets(options: RunOptions): Element[] {
   if (options.nodes) return Array.from(options.nodes);
   if (options.querySelector) return Array.from(document.querySelectorAll(options.querySelector));
@@ -222,9 +223,9 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
     let call = options;
     let prepared = NOTHING;
     try {
-      const opts: RunOptions = { ...(options ?? {}) };
-      // Mermaid needs one of the two; with neither it fails. Fill in its own default.
-      if (!opts.nodes && !opts.querySelector) opts.querySelector = '.mermaid';
+      // Called with no argument, Mermaid draws `.mermaid`. Passing our callback needs an object,
+      // so that default is written out; any object the page passes is left as it is.
+      const opts: RunOptions = options === undefined ? { querySelector: '.mermaid' } : { ...options };
       prepared = prepare(targets(opts));
       if (prepared.spaced) registerDiagramTypes(m);
       opts.postRenderCallback = chainCallback(prepared.pending, options?.postRenderCallback);
