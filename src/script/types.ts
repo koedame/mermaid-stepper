@@ -1,19 +1,6 @@
-/** The kinds of mistakes the library reports. */
-export type ErrorKind =
-  | 'unknown-directive'
-  | 'do-before-step'
-  | 'bad-do'
-  | 'bad-value'
-  | 'unknown-node'
-  | 'unknown-item'
-  | 'trailing-script'
-  | 'directive-in-script'
-  | 'bare-comment'
-  | 'unsupported-diagram'
-  | 'over-limit'
-  | 'unreadable-diagram'
-  | 'sandboxed'
-  | 'internal';
+import type { Effect, ErrorKind } from './vocabulary.js';
+
+export type { Effect, ErrorKind } from './vocabulary.js';
 
 /** One mistake. `line` counts from 1 at the first line of the source Mermaid reads. */
 export interface ScriptError {
@@ -37,22 +24,6 @@ export const FATAL_KINDS: ReadonlySet<ErrorKind> = new Set<ErrorKind>([
 export type DiagramKind = 'flowchart' | 'stateDiagram';
 export type Direction = 'TB' | 'BT' | 'LR' | 'RL';
 export type Mark = 'ok' | 'ng' | 'wait';
-
-export const EFFECTS = [
-  'item',
-  'move',
-  'active',
-  'slot',
-  'work',
-  'alt',
-  'bounce',
-  'flag',
-  'note',
-  'copy',
-  'gone',
-  'drop',
-] as const;
-export type Effect = (typeof EFFECTS)[number];
 
 /** Display settings, written as `%% @option <name> <value>` or passed to `install`. */
 export interface Options {

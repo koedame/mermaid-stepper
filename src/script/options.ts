@@ -69,6 +69,9 @@ const READERS: Readers = {
   spacing: choice(['keep', 'wide'] as const),
 };
 
+/** The names `@option` accepts. */
+export const OPTION_NAMES = Object.keys(READERS) as readonly (keyof Options)[];
+
 export function isOptionName(name: string): name is keyof Options {
   return Object.prototype.hasOwnProperty.call(READERS, name);
 }

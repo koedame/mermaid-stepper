@@ -1,8 +1,10 @@
 import type { Mark, ScriptError, ScriptEvent } from './types.js';
 import { toNumber } from './options.js';
+import type { ItemEventWord, NodeEventWord } from './vocabulary.js';
+import { isOneOf, ITEM_EVENT_WORDS, NODE_EVENT_WORDS } from './vocabulary.js';
 
 /** First words that start a node event. They cannot be used as item IDs. */
-export const RESERVED_ITEM_IDS: ReadonlySet<string> = new Set(['busy', 'flag', 'note']);
+export const RESERVED_ITEM_IDS: ReadonlySet<string> = new Set(NODE_EVENT_WORDS);
 
 const MARKS: ReadonlySet<string> = new Set(['ok', 'ng', 'wait']);
 
@@ -25,37 +27,48 @@ export function parseEvent(text: string, line: number | null): Parsed {
   const shown = words.join(' ');
   const [head, ...rest] = words;
   if (head === undefined) return badDo(shown, line, 'nothing to do');
+  if (isOneOf(NODE_EVENT_WORDS, head)) return nodeEvent(head, rest, shown, line);
 
-  if (head === 'busy') {
-    const [node, count, ...label] = rest;
-    if (node === undefined) return badDo(shown, line, 'write "busy <node> [steps] [label]"');
-    if (count !== undefined && toNumber(count) !== null) {
-      const n = toNumber(count) as number;
-      if (!Number.isInteger(n) || n < 1) return badValue(shown, line, 'the number of steps must be an integer of 1 or more');
-      return { type: 'busy', node, steps: n, label: label.join(' '), line };
-    }
-    return { type: 'busy', node, steps: 1, label: rest.slice(1).join(' '), line };
-  }
-  if (head === 'flag') {
-    const [node, mark, ...extra] = rest;
-    if (node === undefined) return badDo(shown, line, 'write "flag <node> [ok|ng|wait]"');
-    if (extra.length > 0 || (mark !== undefined && !MARKS.has(mark))) {
-      return badDo(shown, line, 'write "flag <node> [ok|ng|wait]"');
-    }
-    return { type: 'flag', node, mark: (mark ?? 'ng') as Mark, line };
-  }
-  if (head === 'note') {
-    const [node, ...words2] = rest;
-    if (node === undefined || words2.length === 0) return badDo(shown, line, 'write "note <node> <text>" or "note <node> -"');
-    const value = words2.join(' ');
-    return { type: 'note', node, text: value === '-' ? null : value, line };
-  }
-
-  const item = head;
   const [op, ...args] = rest;
+  if (op === undefined) return badDo(shown, line, 'nothing happens to the item');
+  // A second word that is not an event word is the node the item appears at.
+  if (!isOneOf(ITEM_EVENT_WORDS, op)) return route(head, op, args, shown, line);
+  return itemEvent(head, op, args, shown, line);
+}
+
+/** Reads `busy x …`, `flag x …` and `note x …`. */
+function nodeEvent(head: NodeEventWord, rest: string[], shown: string, line: number | null): Parsed {
+  switch (head) {
+    case 'busy': {
+      const [node, count, ...label] = rest;
+      if (node === undefined) return badDo(shown, line, 'write "busy <node> [steps] [label]"');
+      if (count !== undefined && toNumber(count) !== null) {
+        const n = toNumber(count) as number;
+        if (!Number.isInteger(n) || n < 1) return badValue(shown, line, 'the number of steps must be an integer of 1 or more');
+        return { type: 'busy', node, steps: n, label: label.join(' '), line };
+      }
+      return { type: 'busy', node, steps: 1, label: rest.slice(1).join(' '), line };
+    }
+    case 'flag': {
+      const [node, mark, ...extra] = rest;
+      if (node === undefined) return badDo(shown, line, 'write "flag <node> [ok|ng|wait]"');
+      if (extra.length > 0 || (mark !== undefined && !MARKS.has(mark))) {
+        return badDo(shown, line, 'write "flag <node> [ok|ng|wait]"');
+      }
+      return { type: 'flag', node, mark: (mark ?? 'ng') as Mark, line };
+    }
+    case 'note': {
+      const [node, ...words] = rest;
+      if (node === undefined || words.length === 0) return badDo(shown, line, 'write "note <node> <text>" or "note <node> -"');
+      const value = words.join(' ');
+      return { type: 'note', node, text: value === '-' ? null : value, line };
+    }
+  }
+}
+
+/** Reads what happens to `item` when the second word is an event word. */
+function itemEvent(item: string, op: ItemEventWord, args: string[], shown: string, line: number | null): Parsed {
   switch (op) {
-    case undefined:
-      return badDo(shown, line, 'nothing happens to the item');
     case '=':
       if (args.length === 0) return badDo(shown, line, 'write "<item> = <text>"');
       return { type: 'label', item, text: args.join(' '), line };
@@ -86,9 +99,9 @@ export function parseEvent(text: string, line: number | null): Parsed {
       if (RESERVED_ITEM_IDS.has(as)) return badValue(shown, line, `"${as}" cannot be an item ID`);
       return { type: 'copy', item, as, to, line };
     }
-    default:
-      if (op === '->' || op === '~>') return route(item, null, [op, ...args], shown, line);
-      return route(item, op, args, shown, line);
+    case '->':
+    case '~>':
+      return route(item, null, [op, ...args], shown, line);
   }
 }
 

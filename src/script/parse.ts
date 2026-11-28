@@ -1,8 +1,7 @@
-import { EFFECTS, LIMITS } from './types.js';
+import { LIMITS } from './types.js';
 import type {
   DiagramKind,
   Direction,
-  Effect,
   ItemDecl,
   LegendText,
   NodeValue,
@@ -16,6 +15,7 @@ import type {
 import { isOptionName, optionRange, readOption, toNumber } from './options.js';
 import { isError, parseEvent, RESERVED_ITEM_IDS } from './event.js';
 import { buildTimeline } from './timeline.js';
+import { DIRECTIVES, EFFECTS, isOneOf } from './vocabulary.js';
 
 /** A line that is a script directive: `%% @word rest`, indented or not. */
 const DIRECTIVE_LINE = /^\s*%%\s*@(\S*)(.*)$/;
@@ -144,8 +144,6 @@ function readHeader(lines: string[]): Header {
   return { kind, direction: direction ?? 'TB', word: m[1] as string };
 }
 
-const KNOWN = new Set(['title', 'claim', 'item', 'cap', 'note', 'legend', 'option', 'beat', 'step', 'dur', 'do']);
-
 /** Reads directive lines one at a time and keeps count of the size limits. */
 class Reader {
   private title: string | null = null;
@@ -189,7 +187,7 @@ class Reader {
     if (!m) return;
     const word = m[1] as string;
     const body = (m[2] as string).trim();
-    if (!KNOWN.has(word)) {
+    if (!isOneOf(DIRECTIVES, word)) {
       this.error('unknown-directive', line, word === '' ? 'Write a directive name after "@"' : `Unknown directive "@${word}"`);
       return;
     }
@@ -205,6 +203,10 @@ class Reader {
       case 'step': this.readStep(body, line); break;
       case 'dur': this.readDur(body, line); break;
       case 'do': this.readDo(body, line); break;
+      default: {
+        // Every word in DIRECTIVES needs a case above.
+        const _unhandled: never = word;
+      }
     }
   }
 
@@ -279,11 +281,11 @@ class Reader {
     const m = /^(\S+)\s*(.*)$/.exec(body);
     const effect = m?.[1];
     const text = m?.[2] ?? '';
-    if (effect === undefined || !(EFFECTS as readonly string[]).includes(effect)) {
+    if (!isOneOf(EFFECTS, effect)) {
       return this.error('bad-value', line, `"@legend" takes one of: ${EFFECTS.join(', ')}`);
     }
     if (text === '') return this.error('bad-value', line, `Write the text for "${effect}", or "off" to hide it`);
-    this.legend.push({ effect: effect as Effect, text: text === 'off' ? null : text, line });
+    this.legend.push({ effect, text: text === 'off' ? null : text, line });
   }
 
   private readOption(body: string, line: number): void {

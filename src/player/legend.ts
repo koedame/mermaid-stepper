@@ -1,5 +1,5 @@
 import type { Effect, LegendText } from '../script/types.js';
-import { EFFECTS } from '../script/types.js';
+import { EFFECTS } from '../script/vocabulary.js';
 import { htmlEl, svgEl } from './svg.js';
 
 /** What each effect means. One effect has one meaning; scripts can reword them with @legend. */
