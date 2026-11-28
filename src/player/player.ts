@@ -35,7 +35,8 @@ export interface PushStep {
   name: string;
   caption?: string;
   do: string[];
-  dur?: number;
+  /** A number, or a decimal written as text. */
+  dur?: number | string;
   beat?: string;
 }
 

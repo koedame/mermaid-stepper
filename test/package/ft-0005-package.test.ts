@@ -148,8 +148,10 @@ describe('FT-0005: the package', () => {
       "const player: Player | null = get('mermaid-0') ?? attach(document.body, 'flowchart LR');",
       'const state: PlayerState | undefined = player?.state;',
       "const step: PushStep = { name: 'more', do: ['X -> b'] };",
+      "const longer: PushStep = { name: 'longer', do: [], dur: '1.5' };",
       "const view: View = 'overview';",
       'player?.push(step);',
+      'player?.push(longer);',
       'player?.view(view);',
       'export const used = [same, errors, state, players.length, version];',
     ].join('\n');
