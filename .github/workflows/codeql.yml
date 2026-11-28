@@ -12,6 +12,9 @@ permissions:
 
 jobs:
   analyze:
+    # Code scanning needs GitHub Advanced Security on a private repository; on a public one it is
+    # available to everyone. Until the repository is public, the job is skipped.
+    if: ${{ !github.event.repository.private }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
