@@ -5,12 +5,18 @@ import { execFileSync } from 'node:child_process';
  * Advisories accepted for now. Each entry names the advisory, the package and why it does not
  * affect this project. Remove an entry once the advisory no longer shows up.
  */
+const OLD_MERMAID = 'Only in the copies of old Mermaid releases the browser tests run against to check the oldest supported versions (10.9, 11.0.0 and 12.0.0, as test fixtures). The tests draw only their own diagrams in a headless browser, and the published package has no dependencies.';
 const ACCEPTED = [
   {
     id: 'GHSA-238p-pmpm-9mq7',
     package: 'katex',
-    reason: 'Only the test copies of Mermaid 10 and 11 depend on KaTeX below 0.18.2, and no Mermaid 10 or 11 release depends on a fixed KaTeX. The tests draw no math. The published package has no dependencies.',
+    reason: 'Only the test copies of Mermaid 10, 11 and 12.0 depend on KaTeX below 0.18.2, and no Mermaid 10 or 11 release depends on a fixed KaTeX. The tests draw no math. The published package has no dependencies.',
   },
+  ...['GHSA-2v8p-3f2j-5mp7', 'GHSA-6m6c-36f7-fhxh', 'GHSA-6x64-9x62-f2gx', 'GHSA-7rqq-prvp-x9jh', 'GHSA-87f9-hvmw-gh4p', 'GHSA-c4c3-pg64-4m4v', 'GHSA-ghcm-xqfw-q4vr', 'GHSA-xcj9-5m2h-648r']
+    .map((id) => ({ id, package: 'mermaid', reason: OLD_MERMAID })),
+  ...['GHSA-f23m-r3pf-42rh', 'GHSA-r5fr-rjxr-66jc', 'GHSA-xxjr-mmjv-4gpg']
+    .map((id) => ({ id, package: 'lodash-es', reason: `Pinned by the parser of Mermaid 11.0.0 and 12.0.0. ${OLD_MERMAID}` })),
+  { id: 'GHSA-w5hq-g745-h8pq', package: 'uuid', reason: `A dependency of Mermaid 11.0.0. ${OLD_MERMAID}` },
 ];
 
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';

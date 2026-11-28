@@ -55,7 +55,7 @@
     "audit": "node scripts/audit.mjs"
   },
   "peerDependencies": {
-    "mermaid": "^11.17.2 || ^12.3.0"
+    "mermaid": "^11.0.0 || ^12.0.0"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1",
@@ -64,9 +64,9 @@
     "eslint": "10.15.0",
     "mermaid-10": "npm:mermaid@10.9.8",
     "mermaid-11": "npm:mermaid@11.17.2",
-    "mermaid-11-min": "npm:mermaid@11.17.2",
+    "mermaid-11-min": "npm:mermaid@11.0.0",
     "mermaid-12": "npm:mermaid@12.4.0",
-    "mermaid-12-min": "npm:mermaid@12.3.0",
+    "mermaid-12-min": "npm:mermaid@12.0.0",
     "typescript": "6.0.3",
     "typescript-eslint": "8.73.0",
     "vitest": "5.1.1"

@@ -215,8 +215,9 @@ Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: {
 
 ## Supported Mermaid versions
 
-- Mermaid 11 from 11.17.2, and Mermaid 12 from 12.3.0 (the peer dependency is `^11.17.2 || ^12.3.0`).
-- Tested with 11.17.2, 12.3.0 and 12.4.0.
+- Mermaid 11 and Mermaid 12 (the peer dependency is `^11.0.0 || ^12.0.0`).
+- Tested with 11.0.0, 11.17.2, 12.0.0 and 12.4.0: the oldest and the newest release of each series.
+- Older Mermaid releases have known security advisories of their own; use the latest release of your series.
 - Diagram types: `flowchart` / `graph` and `stateDiagram-v2` / `stateDiagram`. Subgraphs and composite states cannot be used as places for items.
 
 ## Limitations
