@@ -13,9 +13,9 @@ export interface FailOn {
 export const failOn = (): FailOn => (globalThis as { __msFail?: FailOn }).__msFail ?? {};
 
 export class Overlay extends RealOverlay {
-  constructor(svg: SVGSVGElement, scene: Scene) {
+  constructor(svg: SVGSVGElement, scene: Scene, scope: string) {
     if (failOn().overlay) throw new Error('building the overlay failed (test build)');
-    super(svg, scene);
+    super(svg, scene, scope);
   }
 
   override draw(step: number, t: number, overview: number | null = null): void {
