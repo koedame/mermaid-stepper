@@ -82,7 +82,7 @@ for (const [what, strip] of [
   });
 }
 
-test('ST-0014: when the arrowhead an edge points to cannot be found, a lit edge keeps the arrowhead it has', async ({ page, site }) => {
+test('ST-0014: when the arrowhead an edge points to cannot be found, a lit edge keeps the arrowhead it has, and the drawing is searched for it once, not on each picture', async ({ page, site }) => {
   const source = 'flowchart LR\n  a --> b --> c\n  %% @step one\n  %% @do X a -> b';
   await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
   await page.waitForFunction(() => window.done === true);
@@ -94,9 +94,18 @@ test('ST-0014: when the arrowhead an edge points to cannot be found, a lit edge 
     // The edge points to an arrowhead that is not in the drawing.
     edge.setAttribute('marker-end', 'url(#missing-arrowhead)');
     const drawn = getComputedStyle(edge).markerEnd;
-    window.mermaidStepper.attach(host, src)!.goto(1, 0.5);
-    return { drawn, lit: getComputedStyle(edge).markerEnd, width: getComputedStyle(edge).strokeWidth };
+    const p = window.mermaidStepper.attach(host, src)!;
+    // How often the drawing is searched for arrowheads while ten pictures are drawn.
+    let searches = 0;
+    const find = svg.querySelectorAll.bind(svg);
+    svg.querySelectorAll = ((selector: string) => {
+      if (selector === 'marker') searches++;
+      return find(selector);
+    }) as typeof svg.querySelectorAll;
+    for (let k = 1; k <= 10; k++) p.goto(1, k / 20);
+    return { drawn, lit: getComputedStyle(edge).markerEnd, width: getComputedStyle(edge).strokeWidth, searches };
   }, source);
   expect(r.width).toBe('2.5px');
   expect(r.lit).toBe(r.drawn);
+  expect(r.searches, 'searches for the missing arrowhead in ten pictures').toBe(1);
 });

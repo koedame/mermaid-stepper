@@ -87,7 +87,8 @@ export class Overlay {
   private readonly itemParts = new Map<string, ItemParts>();
   private readonly pools: Record<PoolKind, SVGElement[]> = { line: [], arrow: [], alt: [], x: [] };
   private readonly used: Record<PoolKind, number> = { line: 0, arrow: 0, alt: 0, x: 0 };
-  private readonly tonedMarkers = new Map<string, string>();
+  /** Toned copies of arrowheads by key, or `null` for an arrowhead that is not in the drawing. */
+  private readonly tonedMarkers = new Map<string, string | null>();
   private styleText = '';
   private scene: Scene;
   private readonly boxes: Map<string, Box>;
@@ -442,10 +443,14 @@ export class Overlay {
     if (!id) return 'none';
     const key = `${id}-ms${tone}${flip ? 'r' : ''}`;
     const known = this.tonedMarkers.get(key);
-    if (known) return known;
+    if (known !== undefined) return known;
     // Only an arrowhead Mermaid defined itself, never one inside a label.
     const source = ownElements<SVGMarkerElement>(this.svg, 'marker').find((m) => m.id === id);
-    if (!source) return null;
+    if (!source) {
+      // The drawing does not change, so it is not looked for again on the next picture.
+      this.tonedMarkers.set(key, null);
+      return null;
+    }
     const copy = source.cloneNode(true) as SVGMarkerElement;
     copy.id = key;
     if (flip) copy.setAttribute('orient', 'auto-start-reverse');
