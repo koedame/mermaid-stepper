@@ -99,6 +99,8 @@ export class Overlay {
   /** Toned copies of arrowheads by key, or `null` for an arrowhead that is not in the drawing. */
   private readonly tonedMarkers = new Map<string, string | null>();
   private styleText = '';
+  /** The bars of `busy`, by node. */
+  private readonly bars = new Map<string, Busy[]>();
   /** How each node is painted while lit, by node and tone. */
   private readonly paints = new Map<string, { stroke: string; fill: string | null }>();
   private scene: Scene;
@@ -147,6 +149,7 @@ export class Overlay {
       badges: svgEl('g', {}, this.group),
     };
     this.placeItems();
+    this.indexBars();
     for (const [id, box] of this.boxes) {
       const width = Math.max(0, box.x1 - box.x0 - 20);
       const track = svgEl('rect', { class: 'ms-track', x: box.x0 + 10, y: box.y1 - 8, width, height: 4, rx: 2, display: 'none' }, this.layers.dyn);
@@ -165,7 +168,17 @@ export class Overlay {
   setScene(scene: Scene): void {
     this.scene = scene;
     this.placeItems();
+    this.indexBars();
     this.createItems();
+  }
+
+  private indexBars(): void {
+    this.bars.clear();
+    for (const b of this.scene.busy) {
+      const list = this.bars.get(b.node);
+      if (list) list.push(b);
+      else this.bars.set(b.node, [b]);
+    }
   }
 
   /**
@@ -591,7 +604,7 @@ export class Overlay {
 
   /** Draws the picture for step `step` (0 is before the first step) at progress `t`. */
   draw(step: number, t: number, overview: number | null = null): void {
-    const { worlds, plans, busy, script } = this.scene;
+    const { worlds, plans, script } = this.scene;
     const plan = step > 0 ? plans[step - 1] ?? null : null;
     const before = worlds[Math.max(0, step - 1)] as World;
     const after = worlds[step] as World;
@@ -627,7 +640,7 @@ export class Overlay {
         const paint = this.paintOf(id, tone);
         rules.push(`${shapes} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important;${paint.fill === null ? '' : ` fill: ${paint.fill} !important;`} }`);
       }
-      const bar = step > 0 ? busy.find((b) => b.node === id && step >= b.start && step < b.start + b.count) : undefined;
+      const bar = step > 0 ? this.bars.get(id)?.find((b) => step >= b.start && step < b.start + b.count) : undefined;
       const working = !!bar && !(step === bar.start + bar.count - 1 && t >= 1);
       show(parts.track, working);
       show(parts.fill, working);
