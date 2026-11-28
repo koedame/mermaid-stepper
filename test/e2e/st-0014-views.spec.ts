@@ -3,16 +3,27 @@ import { scriptPage } from './support/pages';
 import { PAIR } from './support/examples';
 
 for (const [name, source] of PAIR) {
-  test(`ST-0014: when the view switches from the animated diagram at step 2 to Mermaid and back (${name}), nodes keep their place and size, the overlay and playback controls are off, edges look as drawn, and step 2 comes back`, async ({ page, site }) => {
+  test(`ST-0014: when the view switches from the animated diagram at step 2 to Mermaid and back (${name}), nodes keep their place and size, the overlay and playback controls are off, edges look as drawn, and step 2 comes back`, { tag: '@engines' }, async ({ page, site }) => {
     await site.open(scriptPage({ diagrams: [source] }));
     await waitForDiagrams(page);
     const edgeLooks = () => page.evaluate(() => Array.from(document.querySelectorAll('#d1 .edgePaths path')).map((p) => { const c = getComputedStyle(p); return [c.stroke, c.strokeWidth, c.markerEnd]; }));
-    const nodeRects = () => page.evaluate(() => Array.from(document.querySelectorAll('#d1 g.node')).map((n) => { const r = n.getBoundingClientRect(); return [n.id, r.x, r.y, r.width, r.height]; }));
+    // Centre and size on screen. A lit node has a thicker outline, which some browsers count in its box.
+    const nodeRects = () => page.evaluate(() => Array.from(document.querySelectorAll('#d1 g.node')).map((n) => { const r = n.getBoundingClientRect(); return { id: n.id, cx: r.x + r.width / 2, cy: r.y + r.height / 2, w: r.width, h: r.height }; }));
+    const same = (a: Awaited<ReturnType<typeof nodeRects>>, b: Awaited<ReturnType<typeof nodeRects>>) => {
+      expect(a.map((n) => n.id)).toEqual(b.map((n) => n.id));
+      a.forEach((n, i) => {
+        const m = b[i]!;
+        expect(Math.abs(n.cx - m.cx), `${n.id} centre x`).toBeLessThan(0.01);
+        expect(Math.abs(n.cy - m.cy), `${n.id} centre y`).toBeLessThan(0.01);
+        expect(Math.abs(n.w - m.w), `${n.id} width`).toBeLessThanOrEqual(2);
+        expect(Math.abs(n.h - m.h), `${n.id} height`).toBeLessThanOrEqual(2);
+      });
+    };
     const asDrawn = await edgeLooks();
     await page.evaluate(() => window.mermaidStepper.players[0]!.goto(2));
     const animated = await nodeRects();
     await page.locator('#d1 [data-ms-view="mermaid"]').click();
-    expect(await nodeRects()).toEqual(animated);
+    same(await nodeRects(), animated);
     expect(await page.locator('#d1 .ms-overlay').evaluate((g) => getComputedStyle(g).display)).toBe('none');
     for (const part of ['next', 'prev', 'play']) await expect(page.locator(`#d1 [data-ms-part="${part}"]`)).toBeDisabled();
     expect(await edgeLooks()).toEqual(asDrawn);

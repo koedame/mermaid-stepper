@@ -3,7 +3,7 @@ import { scriptPage } from './support/pages';
 import { FAST } from './support/examples';
 
 for (const [name, source] of FAST) {
-  test(`ST-0012: when Play is pressed and Stop is pressed as step 3 shows (${name}), it stops at step 3 finished; played again it stops at the end; with loop on it carries on from the start`, async ({ page, site }) => {
+  test(`ST-0012: when Play is pressed and Stop is pressed as step 3 shows (${name}), it stops at step 3 finished; played again it stops at the end; with loop on it carries on from the start`, { tag: '@engines' }, async ({ page, site }) => {
     await site.open(scriptPage({ diagrams: [source], harness: true }));
     await waitForDiagrams(page);
     const state = () => page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }));
@@ -74,8 +74,8 @@ test('ST-0012: when a step listener pauses the player as Play rewinds to the sta
   expect(site.problems).toEqual([]);
 });
 
-test('ST-0012: when a diagram that opens playing is drawn in a hidden section, it waits there and starts playing from the beginning once shown', async ({ page, site }) => {
-  const source = ONE_STEP.replace('%% @step one', '%% @option mode play\n  %% @step one\n  %% @do X -> a\n  %% @step two\n  %% @do X -> b\n  %% @step three');
+test('ST-0012: when a diagram that opens playing is drawn in a hidden section, it waits there and starts playing from the beginning once shown', { tag: '@engines' }, async ({ page, site }) => {
+  const source = ONE_STEP.replace('%% @option stepMs 200', '%% @option stepMs 1500').replace('%% @step one', '%% @option mode play\n  %% @step one\n  %% @do X -> a\n  %% @step two\n  %% @do X -> b\n  %% @step three');
   await site.open(scriptPage({ diagrams: [source], before: '<style>#wrap:not(.open) { display: none; }</style>', init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
   await page.waitForFunction(() => window.done === true);
   await page.waitForTimeout(1000);

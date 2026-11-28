@@ -3,7 +3,7 @@ import { scriptPage, type AddOn } from './support/pages';
 import { APPROVAL, QUEUE } from './support/examples';
 
 for (const addOn of ['sync', 'async', 'defer'] as AddOn[]) {
-  test(`ST-0002: when the add-on script is placed after Mermaid (${addOn}), the scripted diagrams get controls and "Next" puts the first item on its node, with no console warning`, async ({ page, site }) => {
+  test(`ST-0002: when the add-on script is placed after Mermaid (${addOn}), the scripted diagrams get controls and "Next" puts the first item on its node, with no console warning`, { tag: '@engines' }, async ({ page, site }) => {
     await site.open(scriptPage({ diagrams: [QUEUE, APPROVAL], addOn, harness: true }));
     await waitForDiagrams(page);
     for (const id of ['d1', 'd2']) {

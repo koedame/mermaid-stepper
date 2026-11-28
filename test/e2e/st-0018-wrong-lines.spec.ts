@@ -4,7 +4,7 @@ import { FAST, withLines } from './support/examples';
 
 const [queueName, queue] = FAST[0] as [string, string];
 
-test(`ST-0018: when a line moves an item to a missing node and another is unreadable (${queueName}), both are listed below with their line numbers, the same list comes from the API, and the other steps still play`, async ({ page, site }) => {
+test(`ST-0018: when a line moves an item to a missing node and another is unreadable (${queueName}), both are listed below with their line numbers, the same list comes from the API, and the other steps still play`, { tag: '@engines' }, async ({ page, site }) => {
   const source = withLines(queue, '  %% @do A -> zzz', '  %% @do A =>');
   const lines = source.split('\n').length;
   await site.open(scriptPage({ diagrams: [source, queue, FAST[1]?.[1] as string], harness: true }));

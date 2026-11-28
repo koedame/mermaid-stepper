@@ -35,16 +35,40 @@ jobs:
       - name: Checks before publishing
         run: npm run prepublishOnly
 
+  projects:
+    name: List the browser test projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # The projects come from playwright.config.ts, so a project added there gets a job here.
+      - id: list
+        name: Read the projects from the Playwright config
+        run: |
+          list=$(npx playwright test --list --reporter=json | node -e 'let s = ""; process.stdin.on("data", (c) => (s += c)).on("end", () => console.log(JSON.stringify(JSON.parse(s).config.projects.map((p) => ({ name: p.name, browser: p.metadata.browser })))))')
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
   browser:
-    name: Browser tests (Node ${{ matrix.node }}, ${{ matrix.project }})
+    name: Browser tests (Node ${{ matrix.node }}, ${{ matrix.project.name }})
+    needs: projects
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         node: [22, 24]
-        # One job per supported Mermaid version, plus the tests that compare versions or need none.
-        project: [mermaid-11-min, mermaid-11, mermaid-12-min, mermaid-12, once]
+        # One job per project: each supported Mermaid version, the tests that compare versions,
+        # and the main tests in Firefox and WebKit.
+        project: ${{ fromJSON(needs.projects.outputs.list) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,14 +80,18 @@ jobs:
       - run: npm ci
       - name: Build
         run: npm run build
-      - name: Install Chromium for Playwright
-        run: npx playwright install --with-deps chromium
+      - name: Install the browser for Playwright
+        env:
+          BROWSER: ${{ matrix.project.browser }}
+        run: npx playwright install --with-deps "$BROWSER"
       - name: Browser tests
-        run: npx playwright test --project ${{ matrix.project }}
+        env:
+          PROJECT: ${{ matrix.project.name }}
+        run: npx playwright test --project "$PROJECT"
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-node-${{ matrix.node }}-${{ matrix.project }}
+          name: playwright-report-node-${{ matrix.node }}-${{ matrix.project.name }}
           path: playwright-report/
           retention-days: 7

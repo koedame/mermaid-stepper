@@ -3,7 +3,7 @@ import { scriptPage } from './support/pages';
 import { FAST } from './support/examples';
 
 for (const [name, source] of FAST) {
-  test(`ST-0011: when Next is pressed to the end and Prev back to the start (${name}), each item sits on the node the script says, the same both ways, and the ends do nothing`, async ({ page, site }) => {
+  test(`ST-0011: when Next is pressed to the end and Prev back to the start (${name}), each item sits on the node the script says, the same both ways, and the ends do nothing`, { tag: '@engines' }, async ({ page, site }) => {
     await site.open(scriptPage({ diagrams: [source], harness: true }));
     await waitForDiagrams(page);
     const total = await page.evaluate(() => window.mermaidStepper.players[0]!.state.total);

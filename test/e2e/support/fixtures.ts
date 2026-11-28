@@ -77,6 +77,9 @@ export const test = base.extend<SiteOptions & { site: Site }>({
     };
     page.on('console', (m) => {
       site.console.push({ type: m.type(), text: m.text() });
+      // Firefox's own notes (about Mermaid's code as it reads it, or the test site) are not the page's
+      // warnings; ones about the library's files still count.
+      if (m.text().startsWith('[JavaScript Warning: ') && !m.text().includes(`${ORIGIN}/dist/`) && !m.text().includes(`${ORIGIN}/test-dist/`)) return;
       if (m.type() === 'warning' || m.type() === 'error') site.problems.push(`${m.type()}: ${m.text()}`);
     });
     page.on('pageerror', (e) => site.problems.push(`pageerror: ${e.message}`));
