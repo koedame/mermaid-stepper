@@ -674,8 +674,15 @@ export class Player {
     try {
       const fields = input as Record<string, unknown>;
       const list = fields['do'];
-      if (Array.isArray(list) && list.length > LIMITS.eventsPerStep) return refuse('over-limit', `A step can have at most ${LIMITS.eventsPerStep} events`);
-      raw = { name: fields['name'], caption: fields['caption'], do: Array.isArray(list) ? Array.from(list as unknown[]) : null, dur: fields['dur'], beat: fields['beat'] };
+      let events: unknown[] | null = null;
+      if (Array.isArray(list)) {
+        // Read by index, never through its iterator, which a page can make endless.
+        const length = list.length;
+        if (length > LIMITS.eventsPerStep) return refuse('over-limit', `A step can have at most ${LIMITS.eventsPerStep} events`);
+        events = [];
+        for (let k = 0; k < length; k++) events.push(list[k]);
+      }
+      raw = { name: fields['name'], caption: fields['caption'], do: events, dur: fields['dur'], beat: fields['beat'] };
     } catch (error) {
       return refuse('bad-value', `The step could not be read (${error instanceof Error ? error.message : 'reading it failed'})`);
     }

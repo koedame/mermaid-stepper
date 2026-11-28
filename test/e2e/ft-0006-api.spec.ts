@@ -342,3 +342,26 @@ test('FT-0006: when attach is given the SVG of a diagram that has a player and a
   }, [two, bad]);
   expect(r).toEqual({ ok: { host: 'd1', connected: true, ready: 1, title: 'Two' }, bad: { returned: null, shown: ['bare-comment'], players: 0 } });
 });
+
+test('FT-0006: when push is given a "do" array whose iterator would yield a million events, it reads the array\'s own elements by index, never calls the iterator, and adds the step', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b --> c\n  %% @item A at=a\n  %% @step one\n  %% @do A -> b';
+  await site.open(scriptPage({ diagrams: [source], harness: true }));
+  await waitForDiagrams(page);
+  const r = await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    let yielded = 0;
+    const list = ['A -> c'];
+    Object.defineProperty(list, Symbol.iterator, {
+      value: function* () {
+        for (let i = 0; i < 1e6; i++) {
+          yielded++;
+          yield 'A -> b';
+        }
+      },
+    });
+    p.push({ name: 'two', do: list });
+    p.goto(2);
+    return { yielded, total: p.state.total, errors: p.errors.map((e) => e.kind), places: window.__T.itemNodes('#d1') };
+  });
+  expect(r).toEqual({ yielded: 0, total: 2, errors: [], places: { A: 'c' } });
+});
