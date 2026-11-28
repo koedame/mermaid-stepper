@@ -8,6 +8,9 @@
  *           State diagram edges carry no hint of their ends, so the ends of every edge are
  *           found by geometry: the node nearest to each end of the path.
  *
+ * Labels are left out: with HTML labels, a label is a <foreignObject> whose content the author
+ * wrote, and it may hold SVG that looks like nodes or edges.
+ *
  * The SVG is only read here, never changed.
  */
 
@@ -52,6 +55,11 @@ export function nodeIdOf(element: Element, svgId: string): string | null {
   return NODE_ID.exec(id)?.[1] ?? null;
 }
 
+/** The elements matching `selector` that Mermaid drew itself, not ones inside a label. */
+export function ownElements<E extends Element>(svg: SVGSVGElement, selector: string): E[] {
+  return Array.from(svg.querySelectorAll<E>(selector)).filter((el) => !el.closest('foreignObject'));
+}
+
 /** The distance from a point to a box (0 inside it). */
 export function distanceToBox(box: Box, p: Point): number {
   return Math.hypot(Math.max(box.x0 - p[0], 0, p[0] - box.x1), Math.max(box.y0 - p[1], 0, p[1] - box.y1));
@@ -69,7 +77,7 @@ function markerOf(path: Element, end: 'start' | 'end'): string | null {
 export function readDiagram(svg: SVGSVGElement): DiagramMap | null {
   const toRoot = rootTransform(svg);
   const nodes = new Map<string, DiagramNode>();
-  for (const el of Array.from(svg.querySelectorAll<SVGGraphicsElement>('g.node'))) {
+  for (const el of ownElements<SVGGraphicsElement>(svg, 'g.node')) {
     const id = nodeIdOf(el, svg.id);
     if (id === null || nodes.has(id)) continue;
     const bb = el.getBBox();
@@ -100,7 +108,7 @@ export function readDiagram(svg: SVGSVGElement): DiagramMap | null {
   };
 
   const edges: DiagramEdge[] = [];
-  const paths = new Set(svg.querySelectorAll<SVGPathElement>('.edgePaths path, path[data-edge="true"]'));
+  const paths = new Set(ownElements<SVGPathElement>(svg, '.edgePaths path, path[data-edge="true"]'));
   for (const path of paths) {
     const length = path.getTotalLength();
     if (!(length > 0)) continue;

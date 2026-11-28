@@ -71,3 +71,47 @@ for (const [name, source] of Object.entries(SOURCES)) {
     expect(site.blocked).toEqual([]);
   });
 }
+
+test('ST-0023: when another script on the page has added an enumerable property to Object.prototype, the parts the library builds carry no attribute from it', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b';
+  await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await page.waitForFunction(() => window.done === true);
+  const r = await page.evaluate((src) => {
+    const host = document.getElementById('d1') as HTMLElement;
+    window.mermaidStepper.get(host)?.destroy();
+    const proto = Object.prototype as Record<string, unknown>;
+    proto.onclick = 'window.pwned = 1';
+    try {
+      window.mermaidStepper.attach(host, src)?.next();
+    } finally {
+      delete proto.onclick;
+    }
+    (document.querySelector('#d1 [data-ms-part="next"]') as HTMLButtonElement).click();
+    return { withAttribute: document.querySelectorAll('#d1 [onclick]').length, pwned: window.pwned ?? null };
+  }, source);
+  expect(r).toEqual({ withAttribute: 0, pwned: null });
+});
+
+test('ST-0023: when a label holds SVG that looks like nodes, an edge and an arrowhead, the library reads only Mermaid\'s own nodes and edges', async ({ page, site }) => {
+  const marker = 'mk}*{outline:9px solid red}body{display:none}a{';
+  const fake = `<svg width='240' height='40'><g class='node' id='flowchart-F1-0'><rect x='0' y='10' width='20' height='20'/></g><g class='node' id='flowchart-F2-0'><rect x='200' y='10' width='20' height='20'/></g><path id='fe' data-edge='true' d='M20,20 L200,20' stroke='black' marker-end='url(#${marker})'/><marker id='${marker}' viewBox='0 0 10 10' refX='5' refY='5'><path d='M0,0 L10,5 L0,10z'/></marker></svg>`;
+  const source = ['flowchart LR', `  A["${fake}"] --> B`, '  %% @item t at=F1', '  %% @step s', '  %% @do t -> F2', '  %% @do X A -> B'].join('\n');
+  await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await page.waitForFunction(() => window.done === true);
+  const r = await page.evaluate(() => {
+    window.mermaidStepper.players[0]?.goto(1);
+    return {
+      labelKept: !!document.querySelector('#d1 foreignObject g.node'),
+      read: window.__T.ids('#d1'),
+      unknown: window.mermaidStepper.players[0]?.errors.filter((e) => e.kind === 'unknown-node').map((e) => e.line),
+      copiedMarkers: document.querySelectorAll('#d1 .ms-overlay marker').length - document.querySelectorAll('#d1 .ms-overlay marker[id*="_"]').length,
+      body: getComputedStyle(document.body).display,
+    };
+  });
+  test.info().annotations.push({ type: 'the label kept its SVG', description: String(r.labelKept) });
+  expect(r.read.nodes).toEqual(['A', 'B']);
+  expect(r.read.edges).toEqual(['A>B']);
+  expect(r.unknown).toEqual([3, 5]);
+  expect(r.copiedMarkers).toBe(0);
+  expect(r.body).toBe('block');
+});

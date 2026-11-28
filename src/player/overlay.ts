@@ -1,4 +1,5 @@
 import type { Box, DiagramEdge, DiagramMap, Point } from '../diagram/read.js';
+import { ownElements } from '../diagram/read.js';
 import type { Direction, Mark, Script } from '../script/types.js';
 import type { ItemState, Notes, World } from '../script/timeline.js';
 import type { Busy, Move, StepPlan } from './plan.js';
@@ -264,7 +265,8 @@ export class Overlay {
     const key = `${id}-ms${tone}${flip ? 'r' : ''}`;
     const known = this.tonedMarkers.get(key);
     if (known) return known;
-    const source = this.svg.querySelector(`#${CSS.escape(id)}`);
+    // Only an arrowhead Mermaid defined itself, never one inside a label.
+    const source = ownElements<SVGMarkerElement>(this.svg, 'marker').find((m) => m.id === id);
     if (!source) return 'none';
     const copy = source.cloneNode(true) as SVGMarkerElement;
     copy.id = key;
@@ -283,7 +285,7 @@ export class Overlay {
       child.style.setProperty('stroke', toneVar(tone), 'important');
     }
     this.defs.appendChild(copy);
-    const url = `url(#${key})`;
+    const url = `url(#${CSS.escape(key)})`;
     this.tonedMarkers.set(key, url);
     return url;
   }
