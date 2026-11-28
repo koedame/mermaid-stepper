@@ -162,7 +162,7 @@ export class Player {
     this.script = this.replay(checked);
     this.errorList = sortErrors(this.errorList);
 
-    ensureStyles(host.ownerDocument);
+    ensureStyles(host);
     this.saved = { attrs: new Map(SVG_ATTRS.map((a) => [a, svg.getAttribute(a)])), parent: svg.parentNode ?? host };
     this.root = htmlEl('div', { class: 'ms-player', 'data-ms-player': ++playerCount });
     const title = this.script.title;

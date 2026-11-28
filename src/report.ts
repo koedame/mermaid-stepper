@@ -21,7 +21,7 @@ export function showStaticErrors(host: Element, errors: ScriptError[], drawing?:
   panels.get(key)?.remove();
   panels.delete(key);
   if (errors.length === 0) return;
-  ensureStyles(host.ownerDocument);
+  ensureStyles(host);
   const panel = htmlEl('div', { class: 'ms-errors', 'data-ms-part': 'errors' });
   const ul = htmlEl('ul', {}, undefined, panel);
   for (const e of errors) {

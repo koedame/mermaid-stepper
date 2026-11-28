@@ -135,3 +135,33 @@ test('ST-0005: when a scripted source with a script after diagram code is drawn 
   const line = broken.split('\n').length;
   expect(site.problems).toEqual([expect.stringMatching(new RegExp(`^warning: mermaid-stepper: Mermaid could not draw the diagram "broken"[^]*Line ${line}: A script must be on a line of its own`))]);
 });
+
+test('ST-0005: when a diagram drawn from a string is put into a shadow root and bindFunctions is called, it gets a player styled inside that shadow root', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @cap b 2\n  %% @step one\n  %% @do X a -> b';
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="host"></div>',
+    init: { startOnLoad: false },
+    script: `
+      (async () => {
+        const shadow = document.getElementById('host').attachShadow({ mode: 'open' });
+        shadow.innerHTML = '<div id="box"></div>';
+        const box = shadow.getElementById('box');
+        const { svg, bindFunctions } = await mermaid.render('shadowed', ${JSON.stringify(source)});
+        box.innerHTML = svg;
+        bindFunctions?.(box);
+        window.done = true;
+      })();`,
+  }));
+  await waitForDone(page);
+  const r = await page.evaluate(() => {
+    const shadow = document.getElementById('host')!.shadowRoot!;
+    const cell = shadow.querySelector('.ms-cell');
+    return {
+      players: window.mermaidStepper.players.length,
+      styled: !!shadow.querySelector('style[data-mermaid-stepper]'),
+      cellFill: cell ? getComputedStyle(cell).fill : null,
+    };
+  });
+  expect(r).toEqual({ players: 1, styled: true, cellFill: 'none' });
+});

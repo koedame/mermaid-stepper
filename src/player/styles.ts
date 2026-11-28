@@ -86,11 +86,19 @@ const CSS = `
 
 const MARK = 'data-mermaid-stepper';
 
-/** Adds the stylesheet to the document once. */
-export function ensureStyles(doc: Document): void {
-  if (doc.querySelector(`style[${MARK}]`)) return;
+/**
+ * Adds the stylesheet once where it reaches `node`: into its shadow root when it is inside one
+ * (a page's stylesheets do not reach into a shadow root), otherwise into the document.
+ */
+export function ensureStyles(node: Node): void {
+  const root = node.getRootNode();
+  const doc = node.ownerDocument ?? document;
+  const inShadow = typeof ShadowRoot === 'function' && root instanceof ShadowRoot;
+  const target: Document | ShadowRoot = inShadow ? root : doc;
+  if (target.querySelector(`style[${MARK}]`)) return;
   const style = doc.createElement('style');
   style.setAttribute(MARK, '');
   style.textContent = CSS;
-  (doc.head ?? doc.documentElement).appendChild(style);
+  if (inShadow) root.appendChild(style);
+  else (doc.head ?? doc.documentElement).appendChild(style);
 }
