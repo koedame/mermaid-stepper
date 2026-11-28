@@ -117,10 +117,27 @@ test('IT-0002: when a second run reaches a "spacing wide" diagram before Mermaid
     diagrams: [QUEUE_SOURCE, wide],
     harness: true,
     init: { startOnLoad: false },
-    // Mermaid draws the elements one after the other; when the first one is drawn, the second one is not yet.
-    script: `let again = null; mermaid.run({ querySelector: '.mermaid', postRenderCallback: () => { again ??= mermaid.run({ nodes: [document.getElementById('d2')] }); } }).then(() => again).then(() => { window.done = true; });`,
+    // Mermaid draws the elements one after the other. When the first run has drawn d1, a second run
+    // is started for d2, and the first run waits (in its callback) until the second has drawn d2:
+    // so the second run reads d2's text while the first has changed it for the spacing.
+    script: `
+      const d2 = () => document.getElementById('d2');
+      window.firstRun = [];
+      let again = null;
+      const drawn = () => new Promise((resolve) => {
+        const t0 = performance.now();
+        const tick = () => (d2().querySelector('svg') || performance.now() - t0 > 10000 ? resolve() : setTimeout(tick, 10));
+        tick();
+      });
+      mermaid.run({ querySelector: '.mermaid', postRenderCallback: (id) => {
+        window.firstRun.push(id);
+        if (again) return undefined;
+        again = mermaid.run({ nodes: [d2()] });
+        return drawn();
+      } }).then(() => again).then(() => { window.done = true; });`,
   }));
   await waitForDone(page);
+  expect(await page.evaluate(() => (window.firstRun as string[]).length), 'the first run drew only d1').toBe(1);
   expect(await page.evaluate(() => window.__T.shownErrors('d2').map((e) => [e.kind, e.line]))).toEqual([['unknown-node', lines]]);
   expect(await page.evaluate(() => window.mermaidStepper.get(document.getElementById('d2'))?.state.total)).toBeGreaterThan(0);
 });
