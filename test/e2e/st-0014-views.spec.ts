@@ -69,3 +69,22 @@ for (const [what, strip] of [
     expect(shown).toBe(true);
   });
 }
+
+test('ST-0014: when the arrowhead an edge points to cannot be found, a lit edge keeps the arrowhead it has', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b --> c\n  %% @step one\n  %% @do X a -> b';
+  await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await page.waitForFunction(() => window.done === true);
+  const r = await page.evaluate((src) => {
+    const host = document.getElementById('d1') as HTMLElement;
+    window.mermaidStepper.get(host)!.destroy();
+    const svg = host.querySelector('svg') as SVGSVGElement;
+    const edge = svg.querySelector('.edgePaths path, path[data-edge]') as SVGPathElement;
+    // The edge points to an arrowhead that is not in the drawing.
+    edge.setAttribute('marker-end', 'url(#missing-arrowhead)');
+    const drawn = getComputedStyle(edge).markerEnd;
+    window.mermaidStepper.attach(host, src)!.goto(1, 0.5);
+    return { drawn, lit: getComputedStyle(edge).markerEnd, width: getComputedStyle(edge).strokeWidth };
+  }, source);
+  expect(r.width).toBe('2.5px');
+  expect(r.lit).toBe(r.drawn);
+});

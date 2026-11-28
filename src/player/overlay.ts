@@ -263,15 +263,18 @@ export class Overlay {
     return parts;
   }
 
-  /** A copy of an arrowhead in an item's tone. `flip` points it the other way, for travel against the edge. */
-  private toneMarker(id: string | null, tone: number, flip = false): string {
+  /**
+   * A copy of an arrowhead in an item's tone. `flip` points it the other way, for travel against
+   * the edge. `null` when the arrowhead is not in the drawing (the edge then keeps its own).
+   */
+  private toneMarker(id: string | null, tone: number, flip = false): string | null {
     if (!id) return 'none';
     const key = `${id}-ms${tone}${flip ? 'r' : ''}`;
     const known = this.tonedMarkers.get(key);
     if (known) return known;
     // Only an arrowhead Mermaid defined itself, never one inside a label.
     const source = ownElements<SVGMarkerElement>(this.svg, 'marker').find((m) => m.id === id);
-    if (!source) return 'none';
+    if (!source) return null;
     const copy = source.cloneNode(true) as SVGMarkerElement;
     copy.id = key;
     if (flip) copy.setAttribute('orient', 'auto-start-reverse');
@@ -464,7 +467,9 @@ export class Overlay {
       // One-way travel shows a head only at the end it goes to; a round trip keeps the edge's own heads.
       const start = oneWay ? (forward ? 'none' : this.toneMarker(edge.markerEnd ?? anyEnd, tone, true)) : this.toneMarker(edge.markerStart, tone);
       const end = oneWay ? (forward ? this.toneMarker(edge.markerEnd ?? anyEnd, tone) : 'none') : this.toneMarker(edge.markerEnd, tone);
-      rules.push(`${sel} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important; marker-start: ${start} !important; marker-end: ${end} !important; }`);
+      // Without a toned copy of an arrowhead, the edge keeps the arrowheads it was drawn with.
+      const heads = start !== null && end !== null ? ` marker-start: ${start} !important; marker-end: ${end} !important;` : '';
+      rules.push(`${sel} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important;${heads} }`);
     }
     return true;
   }
