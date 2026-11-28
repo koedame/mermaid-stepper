@@ -17,8 +17,12 @@ import { isError, parseEvent, RESERVED_ITEM_IDS } from './event.js';
 import { buildTimeline } from './timeline.js';
 import { DIRECTIVES, EFFECTS, isOneOf } from './vocabulary.js';
 
-/** A line that is a script directive: `%% @word rest`, indented or not. */
-const DIRECTIVE_LINE = /^\s*%%\s*@(\S*)(.*)$/;
+/**
+ * A line that is a script directive: `%% @word rest`, indented or not. The `s` flag lets the rest
+ * hold U+2028 and U+2029, which Mermaid keeps inside a comment line; without it the match fails
+ * and backtracks over the whole line.
+ */
+const DIRECTIVE_LINE = /^\s*%%\s*@(\S*)(.*)$/s;
 const COMMENT_LINE = /^\s*%%/;
 const HAS_SCRIPT = /%%\s*@/;
 
@@ -253,7 +257,7 @@ class Reader {
     const decl: ItemDecl = { id, label: null, tone: null, at: null, width: null, line };
     const label: string[] = [];
     for (const w of words) {
-      const kv = /^(tone|at|w)=(.*)$/.exec(w);
+      const kv = /^(tone|at|w)=(.*)$/s.exec(w);
       if (!kv) {
         label.push(w);
         continue;
@@ -288,13 +292,13 @@ class Reader {
   }
 
   private readNote(body: string, line: number): void {
-    const m = /^(\S+)\s*(.*)$/.exec(body);
+    const m = /^(\S+)\s*(.*)$/s.exec(body);
     if (!m) return this.error('bad-value', line, 'Write "@note <node> <text>"');
     this.notes.push({ node: m[1] as string, value: m[2] as string, line });
   }
 
   private readLegend(body: string, line: number): void {
-    const m = /^(\S+)\s*(.*)$/.exec(body);
+    const m = /^(\S+)\s*(.*)$/s.exec(body);
     const effect = m?.[1];
     const text = m?.[2] ?? '';
     if (!isOneOf(EFFECTS, effect)) {

@@ -43,7 +43,7 @@ export interface DiagramMap {
 /** How far (in SVG units) the end of an edge may be from a node and still belong to it. */
 const END_DISTANCE = 30;
 
-const NODE_ID = /^(?:flowchart|state)-(.+)-\d+$/;
+const NODE_ID = /^(?:flowchart|state)-(.+)-\d+$/s;
 
 /** The Mermaid node ID of a node element, or `null` when its id has another shape. */
 export function nodeIdOf(element: Element, svgId: string): string | null {
