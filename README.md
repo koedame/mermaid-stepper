@@ -1,15 +1,11 @@
 # mermaid-stepper
 
-Step-by-step animation for [Mermaid](https://mermaid.js.org/) diagrams, written as plain Mermaid comments.
-
-> **Status: design stage.** Nothing is published to npm or a CDN yet, and the syntax below may still change. This README describes what the library is meant to do.
-
-## What it is
+Step-by-step animation for [Mermaid](https://mermaid.js.org/) flowcharts and state diagrams, written as plain Mermaid comments.
 
 You write an ordinary Mermaid `flowchart` or `stateDiagram-v2`, then add a script for the animation in comment lines that start with `%% @`. Because the script lives in comments:
 
 - Any tool that renders Mermaid (GitHub, GitLab, editors) still shows the diagram as a normal static diagram, with no errors.
-- With mermaid-stepper loaded, the same source becomes a diagram you can step through: items move along the arrows, queue up, get rejected, take one branch and not the other.
+- With mermaid-stepper loaded, the same source becomes a diagram you can step through: items move along the arrows, queue up, get turned away, take one path and not the other.
 
 ```mermaid
 flowchart LR
@@ -21,44 +17,223 @@ flowchart LR
   %% @do A src -> q
   %% @step Start: the worker picks up A
   %% @do A -> w
+  %% @do busy w working…
   %% @step Finish: A is done
   %% @do A -> done
 ```
 
-Remove every `%% @` line and what is left is still valid Mermaid.
+Remove every `%% @` line and what is left is still valid Mermaid. Diagrams without any `%% @` line are left exactly as Mermaid draws them.
 
-## Planned usage
+More examples are in [`examples/`](./examples/).
 
-Not available yet. The intended ways to load it:
+## Getting started
 
-- **Add one line** after Mermaid:
+### Add one line after Mermaid
 
-  ```html
-  <script src="https://cdn.jsdelivr.net/npm/mermaid@12/dist/mermaid.min.js"></script>
-  <script src="…/mermaid-stepper.min.js"></script>
-  ```
+```html
+<script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.1.0/dist/mermaid-stepper.min.js"></script>
+```
 
-- **npm / ESM**: import it next to `mermaid`, or import `mermaid` from this package instead. Mermaid itself stays a peer dependency, so you keep the Mermaid version you already use.
+The second line may be plain, `async` or `defer`, as long as it comes after Mermaid. It attaches to `window.mermaid` when it loads, so diagrams Mermaid draws from then on (on page load, or when the page calls `mermaid.run()` or `mermaid.init()`) get the controls. If it loads after Mermaid has already drawn the page, it says so in the console and those diagrams stay static.
 
-Diagrams without any `%% @` line are left exactly as Mermaid renders them.
+The integrity value of each release's `dist/mermaid-stepper.min.js` (for the `integrity` attribute) is in [CHANGELOG.md](./CHANGELOG.md).
 
-## Scope
+### npm, next to Mermaid
 
-- Diagram types: `flowchart` / `graph` and `stateDiagram-v2`.
-- Mermaid versions: 11 and 12 are the first targets.
-- The library does not send anything over the network.
+```sh
+npm install mermaid mermaid-stepper
+```
 
-## Rules for the comment lines
+```js
+import mermaid from 'mermaid';
+import { install } from 'mermaid-stepper';
 
-A script line must be a whole line starting with `%% @`. Three things break Mermaid itself and are not allowed:
+install(mermaid);
+```
+
+### npm, in place of Mermaid
+
+Change the import and nothing else. The default export is the Mermaid you installed, with mermaid-stepper already attached; it is the same object as `import mermaid from 'mermaid'`.
+
+```js
+import mermaid from 'mermaid-stepper/mermaid';
+```
+
+### Drawing from a string
+
+Diagrams drawn with `mermaid.render()` get the controls once the SVG is put into the page (calling the returned `bindFunctions` is not required):
+
+```js
+const { svg, bindFunctions } = await mermaid.render('diagram-1', source);
+container.innerHTML = svg;
+bindFunctions?.(container);
+```
+
+If you need to attach by hand, call `attach(container, source)`.
+
+## The script
+
+A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@word`, a space, and the rest of the line. Nodes are named by their Mermaid node ID, not by their label. Line numbers in error messages count from the first line of the source Mermaid reads.
+
+### Whole-diagram directives
+
+| Directive | Form | Meaning |
+|---|---|---|
+| `@title` | `@title <text>` | Heading above the diagram |
+| `@claim` | `@claim <text>` | One sentence under the heading: what the diagram shows |
+| `@item` | `@item <id> [label…] [tone=1-6] [at=<node>] [w=24-240]` | Declares an item. Words not starting with `tone=`, `at=` or `w=` are the label. With `at`, the item is on that node from the start. Undeclared items appear with their ID as the label |
+| `@cap` | `@cap <node> [1-50]` | How many items fit on a node; free places show as dashed boxes. Without a count, 1 |
+| `@note` | `@note <node> <text>` | Text under a node at the start |
+| `@legend` | `@legend <effect> <text>` or `@legend <effect> off` | Rewords or hides a row of the legend. Effects: `item` `move` `active` `slot` `work` `alt` `bounce` `flag` `note` `copy` `gone` `drop` |
+| `@option` | `@option <name> <value>` | A display setting (below) |
+
+| Option | Values | Default | Meaning |
+|---|---|---|---|
+| `mode` | `step` `play` `static` | `step` | `play` starts playing when the diagram opens; `static` shows one picture without controls |
+| `step` | integer ≥ 0 | `0` | The step shown first (0 is before the first step) |
+| `t` | 0 to 1 | `0.45` with `static`, else `1` | Progress within that step |
+| `group` | integer ≥ 1 | `1` | The group shown by the overview |
+| `speed` | `0.5` `1` `2` | `1` | Playback speed |
+| `loop` | `on` `off` | `off` | Start again after the last step |
+| `view` | `anim` `mermaid` `overview` | `anim` | First view: animated, plain Mermaid, or the overview of one group |
+| `legend` | `closed` `open` `none` | `closed` | The legend |
+| `controls` | `on` `off` | `on` | Show the controls |
+| `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds (at `@dur 1`) |
+| `holdMs` | 0 to 20000 | `600` | Pause between steps while playing |
+| `item` | 24 to 240 | `60` | Width of items |
+| `spacing` | `keep` `wide` | `keep` | `wide` draws this one diagram with Mermaid's dagre layout and wider gaps, so items have room |
+
+### Steps
+
+| Directive | Form | Meaning |
+|---|---|---|
+| `@beat` | `@beat <name>` | A new group starts at the next step |
+| `@step` | `@step <name>[: <caption>]` | Starts a step. The first `:` (or `：`) separates the name from the caption |
+| `@dur` | `@dur <factor>` | Length of the step before it, as a factor (above 0, up to 20) |
+| `@do` | `@do <event>` | Something that happens in the step before it. Several `@do` lines happen at the same time |
+
+### Events
+
+`A` and `B` are item IDs; `x`, `y` and `z` are node IDs.
+
+| Event | Form | Meaning |
+|---|---|---|
+| Appear and move | `A x -> y` | A appears at x (unless it is already on the diagram) and moves to y |
+| Move | `A -> y` | A moves from its node to y |
+| Choose a path | `A -> y not z [z2…]` | Moves to y and leaves the paths not taken dashed with an ×. `x` may come first |
+| Go and come back | `A ~> y` | Goes to y and back to its node. `x` may come first |
+| Turned back | `A ~> y -> z` | Goes to y, turns back and moves to z. `x` may come first |
+| Appear | `A at x` | A appears at x |
+| Copy | `A copy B -> y` | A copy of A, called B, is put on y; A stays |
+| Leave | `A end` | A fades out |
+| Be lost | `A lost` | A disappears and leaves an × |
+| Relabel | `A = <text>` | Changes A's label |
+| Recolour | `A tone <1-6>` | Changes A's colour |
+| Mark | `A ok` / `A ng` / `A wait` / `A clear` | Puts a mark on A's corner, or removes it |
+| Take time | `busy x [steps] [label]` | Shows a progress bar on x, over that many steps (default 1) |
+| Result | `flag x [ok / ng / wait]` | Shows a result on x's corner for this step (default `ng`) |
+| Note | `note x <text>` / `note x -` | Changes or removes the text under x |
+
+Items follow Mermaid's edge between two nodes, in either direction; without an edge they go in a straight line. The words `busy`, `flag` and `note` cannot be item IDs. When a node has the same ID as an event word (for example a node called `ok`), split "appear and move" into `A at ok` and `A -> y`.
+
+### Lines that break Mermaid
+
+These are reported, and a diagram that has one is left as Mermaid drew it:
 
 1. A script after diagram code on the same line (`a --> b %% @do …`).
 2. `%%{` inside a script line (Mermaid reads it as a directive).
 3. A bare `%%` line with nothing after it.
 
+### Mistakes
+
+Mistakes are listed under the diagram with their line numbers, and are available from `player.errors`. Each has a `kind`, a `line` (or `null`) and a `message`.
+
+| Kind | When | Effect |
+|---|---|---|
+| `unknown-directive` | `@` is followed by a word that is not a directive | The line is ignored |
+| `do-before-step` | `@do` or `@dur` before the first `@step` | The line is ignored |
+| `bad-do` | An `@do` matches none of the forms | The line is ignored |
+| `bad-value` | A value is out of range, not a number or not one of the choices; an unknown option or legend effect; a reserved word as an item ID | The directive is ignored or the default is used |
+| `unknown-node` | A directive names a node the diagram does not have | The directive is ignored |
+| `unknown-item` | An event moves, changes or removes an item that is not on the diagram | The event is ignored |
+| `trailing-script` | A script after diagram code on the same line | The diagram stays static |
+| `directive-in-script` | `%%{` in a script line | The diagram stays static |
+| `bare-comment` | A bare `%%` line | The diagram stays static |
+| `unsupported-diagram` | The diagram is not a flowchart, graph or state diagram | The diagram stays static |
+| `over-limit` | The script is larger than the limits below | The diagram stays static; a pushed step is not added |
+| `unreadable-diagram` | No node could be found in what Mermaid drew | The diagram stays static |
+| `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static |
+| `internal` | Something went wrong inside mermaid-stepper | The diagram stays static |
+
+### Limits
+
+| | Limit |
+|---|---|
+| Steps | 500 |
+| Items (declared and appearing) | 200 |
+| `@do` lines in one step | 100 |
+| Characters in the source | 200,000 |
+
+## Controls
+
+Each scripted diagram gets its own controls: the list of steps (press a name to go to that step), Previous, Play/Pause, Next, speed, loop, and the views *Animated*, *Mermaid* (the same drawing without the animation layer) and *Overview* (the step numbers of one group on the edges they use), and a legend that lists only the effects the diagram uses.
+
+With the diagram focused, ← and → go back and forward, Space plays and pauses, and Home goes back to the start. Keys are not taken when anything else on the page has focus. When the system asks for reduced motion, Next and Play show each step finished without the movement, and `mode play` does not start by itself. The name and caption of each new step are announced to screen readers.
+
+The parts use the page's font and text colour, and take their colours from the diagram. Each part has a `data-ms-part` attribute (`title`, `claim`, `stage`, `steps`, `caption`, `prev`, `next`, `play`, `speed`, `loop`, `view`, `legend`, `errors`) for styling.
+
+## API
+
+In a page that uses the `<script>` file, the API is `window.mermaidStepper`. With npm, import it from `mermaid-stepper`.
+
+| Name | What it does |
+|---|---|
+| `install(mermaid, options?)` | Attaches to a Mermaid object and returns it. `options` are defaults for the `@option` names, for example `{ speed: 2 }`. Calling it again only changes the defaults |
+| `parse(source)` | Reads the script of a source without drawing: `{ script, errors }`; `script` is `null` without `%% @` lines. Never throws |
+| `attach(element, source?)` | Attaches to a diagram already drawn in `element`. Without `source`, the source kept when Mermaid drew it is used. Returns the player, or `null` |
+| `get(target)` | The player of a diagram, found by its element, an element inside it, or the id of its SVG |
+| `players` | The players on the page, in the order they were attached |
+| `version` | The version of mermaid-stepper |
+
+A player has:
+
+| Name | What it does |
+|---|---|
+| `next()` / `prev()` | One step forward or back |
+| `goto(step, t = 1)` | Shows that step at that progress. The same `goto` always shows the same picture |
+| `play()` / `pause()` | Starts or stops playing |
+| `reset()` | Goes back to before the first step |
+| `view(name, group?)` | `'anim'`, `'mermaid'` or `'overview'` |
+| `push(step)` | Adds a step at the end: `{ name, caption?, do: ['A -> y', …], dur?, beat? }`. Its text is shown as text |
+| `state` | `{ step, t, total, playing, view, group }` |
+| `errors` | The list of mistakes |
+| `element` | The element that holds the diagram |
+| `destroy()` | Removes the animation and leaves the diagram as Mermaid drew it |
+
+Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: { total, errors }`), `mermaid-stepper:step` when the step shown changes (`detail: { step, total }`), and `mermaid-stepper:error` when mistakes are added later (`detail: { errors }`).
+
+## Supported Mermaid versions
+
+- Mermaid 11 from 11.17.2, and Mermaid 12 from 12.3.0 (the peer dependency is `^11.17.2 || ^12.3.0`).
+- Tested with 11.17.2, 12.3.0 and 12.4.0.
+- Diagram types: `flowchart` / `graph` and `stateDiagram-v2` / `stateDiagram`. Subgraphs and composite states cannot be used as places for items.
+
+## Limitations
+
+- **Two copies of Mermaid on one page**: diagrams drawn by a copy mermaid-stepper is not attached to stay static.
+- **`securityLevel: 'sandbox'`**: Mermaid draws each diagram inside a sandboxed frame, so nothing can be laid over it; such diagrams stay static and say so.
+- **Loading late**: the `<script>` file must load before Mermaid draws the page (that is, before the page's `load` event). Diagrams drawn earlier stay static, and the console says how many.
+
+## Privacy
+
+mermaid-stepper makes no network requests and sends nothing anywhere.
+
 ## Contributing
 
-The design is still moving, so pull requests are not accepted yet. Issues with ideas and use cases are welcome.
+Pull requests are not accepted yet. Issues with ideas and use cases are welcome.
+
+To work on it: `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, `npm run test:e2e` (browser tests against each supported Mermaid version) and `npm run test:package`. `npm run screenshots` saves pictures of the examples in `screenshots/` for checking the layout by eye.
 
 ## Security
 

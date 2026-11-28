@@ -37,7 +37,8 @@
   "types": "./dist/index.d.ts",
   "files": [
     "dist/*.js",
-    "dist/**/*.d.ts"
+    "dist/**/*.d.ts",
+    "CHANGELOG.md"
   ],
   "sideEffects": [
     "./dist/mermaid.js",
@@ -50,7 +51,8 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "test:package": "vitest run --config vitest.package.config.ts",
-    "screenshots": "node scripts/screenshots.mjs"
+    "screenshots": "node scripts/screenshots.mjs",
+    "audit": "node scripts/audit.mjs"
   },
   "peerDependencies": {
     "mermaid": "^11.17.2 || ^12.3.0"
