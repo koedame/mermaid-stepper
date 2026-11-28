@@ -13,4 +13,4 @@ First release.
 - JavaScript API: `install`, `parse`, `attach`, `get`, `players`, `version`, and per-diagram `next`, `prev`, `goto`, `play`, `pause`, `reset`, `view`, `push`, `state`, `errors`, `destroy`, with `mermaid-stepper:ready`, `mermaid-stepper:step` and `mermaid-stepper:error` events.
 - For AI agents, the package and the repository include a skill (`skills/mermaid-stepper/SKILL.md`), the whole script syntax on one page (`docs/syntax.md`), `llms.txt` and the example sources (`examples/*.mmd`).
 
-Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-Rc3zms2RV9HQh6rcr+Ej+1LuFgx0SUkHtxqyrHloSoyNvxJnO9r/F0ZozZioANl8`
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-z9zapu6Nqwnx51pAWw9VPJtksvjYkyPd+h4y4KWbcbLWJduuMP5jIiAP5nr6a/DD`
