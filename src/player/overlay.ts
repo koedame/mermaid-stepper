@@ -10,6 +10,36 @@ import { show, svgEl, toneVar } from './svg.js';
 const ITEM_HEIGHT = 24;
 const MARK_TEXT: Record<Mark, string> = { ok: '✓', ng: '×', wait: '…' };
 
+/** A side of a node where its items wait, and how large they are drawn there. */
+type Side = 'top' | 'bottom' | 'left' | 'right';
+interface Place {
+  side: Side;
+  scale: number;
+}
+
+/**
+ * The sides tried for the items of a node, in order: the first one where they cover no node and
+ * no other node's items is used. Above the node in a left-right diagram, to its right in a
+ * top-down one; the side the edges come in from is tried last.
+ */
+const SIDES: Record<Direction, Side[]> = {
+  LR: ['top', 'bottom', 'right', 'left'],
+  RL: ['top', 'bottom', 'left', 'right'],
+  TB: ['right', 'left', 'bottom', 'top'],
+  BT: ['right', 'left', 'top', 'bottom'],
+};
+/** Sizes tried, each on every side, when no side has room at full size. */
+const SCALES = [1, 0.75, 0.5];
+/** Space between a node and the items above or below it, beside it, and between two items. */
+const GAP_ROW = 6;
+const GAP_COLUMN = 8;
+const SPACE = 4;
+/** Room kept under a node for its note or the label of its bar, above items waiting below it. */
+const NOTE_ROOM = 22;
+/** How far an item's mark reaches out of its tag (up and to the right), and room kept around each tag. */
+const MARK_OUT = 7;
+const MARGIN = 2;
+
 /** What the overlay draws from: the script played out, and where Mermaid put things. */
 export interface Scene {
   script: Script;
@@ -60,6 +90,12 @@ export class Overlay {
   private readonly edges: DiagramEdge[];
   private readonly caps = new Map<string, number>();
   private readonly direction: Direction;
+  /** Where the items of each node wait (only nodes that items ever wait at, or that have places). */
+  private readonly places = new Map<string, Place>();
+  /** The box each node's items can take, places included. */
+  private readonly regions = new Map<string, Box>();
+  /** The distance from the centre of one item to the next, at full size. */
+  private pitch = 0;
 
   /**
    * `scope` is a selector for the player's own wrapper around the SVG. The highlight rules are
@@ -82,13 +118,8 @@ export class Overlay {
       flags: svgEl('g', {}, this.group),
       badges: svgEl('g', {}, this.group),
     };
+    this.placeItems();
     for (const [id, box] of this.boxes) {
-      const cap = this.caps.get(id) ?? 0;
-      for (let k = 0; k < cap; k++) {
-        const [x, y] = this.slot(id, k, cap);
-        const w = scene.itemWidth;
-        svgEl('rect', { class: 'ms-cell', x: x - w / 2, y: y - ITEM_HEIGHT / 2, width: w, height: ITEM_HEIGHT, rx: 6 }, this.layers.cells);
-      }
       const width = Math.max(0, box.x1 - box.x0 - 20);
       const track = svgEl('rect', { class: 'ms-track', x: box.x0 + 10, y: box.y1 - 8, width, height: 4, rx: 2, display: 'none' }, this.layers.dyn);
       const fill = svgEl('rect', { class: 'ms-fill', x: box.x0 + 10, y: box.y1 - 8, width: 0, height: 4, rx: 2, display: 'none' }, this.layers.dyn);
@@ -102,10 +133,124 @@ export class Overlay {
     svg.appendChild(this.group);
   }
 
-  /** Replaces the played-out script (after steps are pushed). The layout stays. */
+  /** Replaces the played-out script (after steps are pushed). Where items wait is worked out again. */
   setScene(scene: Scene): void {
     this.scene = scene;
+    this.placeItems();
     this.createItems();
+  }
+
+  /**
+   * Chooses where the items of each node wait, from the drawing and the script alone, so that the
+   * same step always gives the same picture. For each node in turn, the first side (then the first
+   * smaller size) where its items, however many wait there at any step, cover no node, and where,
+   * at every step, the items and free places it has cover none of those of the nodes chosen before.
+   * When there is none, the one that covers least, at the smallest size. Then draws the free places
+   * of `@cap`.
+   */
+  private placeItems(): void {
+    const { script, worlds, plans, itemWidth } = this.scene;
+    this.pitch = Math.max(itemWidth, ...script.items.map((d) => d.width ?? 0));
+    // How many items wait at each node once each step has finished, and the most at any step.
+    const waiting = new Map<string, number[]>();
+    worlds.forEach((w, k) => {
+      for (const [node, q] of w.queues) {
+        if (q.length === 0) continue;
+        let counts = waiting.get(node);
+        if (!counts) waiting.set(node, (counts = new Array<number>(worlds.length).fill(0)));
+        counts[k] = q.length;
+      }
+    });
+    const most = new Map<string, number>();
+    const atLeast = (node: string, n: number) => most.set(node, Math.max(most.get(node) ?? 0, n));
+    for (const [node, counts] of waiting) atLeast(node, Math.max(...counts));
+    for (const [node, cap] of this.caps) atLeast(node, cap);
+    // Where an item appears before moving on, it is shown for a moment.
+    for (const plan of plans) {
+      for (const t of plan.touches.values()) if (t.spawnAt !== null) atLeast(t.spawnAt, 1);
+      for (const m of plan.moves) atLeast(m.from, 1);
+    }
+    const nodes = [...this.boxes.values()];
+    /** What a node shows at a place after each step: the box of its items and free places, if any. */
+    const shown = (id: string, place: Place): (Box | null)[] => {
+      const counts = waiting.get(id);
+      const cap = this.caps.get(id) ?? 0;
+      const cells = cap > 0 ? this.region(id, place, cap) : null;
+      const byCount = new Map<number, Box | null>();
+      return worlds.map((_, k) => {
+        const q = counts?.[k] ?? 0;
+        let box = byCount.get(q);
+        if (box === undefined) {
+          box = q > 0 ? this.region(id, place, q) : null;
+          if (box && cells) box = union(box, cells);
+          else box ??= cells;
+          byCount.set(q, box);
+        }
+        return box;
+      });
+    };
+    const chosen: { region: Box; shown: (Box | null)[] }[] = [];
+    this.places.clear();
+    this.regions.clear();
+    for (const id of this.boxes.keys()) {
+      const n = most.get(id) ?? 0;
+      if (n === 0) continue;
+      let best: { place: Place; region: Box; shown: (Box | null)[]; cover: number } | null = null;
+      search: for (const scale of SCALES) {
+        for (const side of SIDES[this.direction]) {
+          const place = { side, scale };
+          const region = this.region(id, place, n);
+          let cover = 0;
+          for (const b of nodes) cover += overlap(region, b);
+          let mine: (Box | null)[] | null = null;
+          for (const other of chosen) {
+            // Only nodes whose items could reach each other are compared step by step.
+            if (overlap(region, other.region) === 0) continue;
+            mine ??= shown(id, place);
+            for (let k = 0; k < mine.length; k++) {
+              const a = mine[k];
+              const b = other.shown[k];
+              if (a && b) cover += overlap(a, b);
+            }
+          }
+          if (cover === 0 || !best || cover < best.cover || (cover === best.cover && scale < best.place.scale)) {
+            best = { place, region, shown: mine ?? shown(id, place), cover };
+          }
+          if (cover === 0) break search;
+        }
+      }
+      if (!best) continue;
+      this.places.set(id, best.place);
+      this.regions.set(id, best.region);
+      chosen.push({ region: best.region, shown: best.shown });
+    }
+    this.layers.cells.replaceChildren();
+    for (const [id, cap] of this.caps) {
+      if (!this.boxes.has(id)) continue;
+      const s = this.scaleOf(id);
+      const w = itemWidth * s;
+      const h = ITEM_HEIGHT * s;
+      for (let k = 0; k < cap; k++) {
+        const [x, y] = this.slot(id, k, cap);
+        svgEl('rect', { class: 'ms-cell', x: x - w / 2, y: y - h / 2, width: w, height: h, rx: 6 * s }, this.layers.cells);
+      }
+    }
+  }
+
+  /** The box the items of a node can take at a place, `n` of them at most, with their marks. */
+  private region(node: string, place: Place, n: number): Box {
+    const m = this.caps.get(node) || n;
+    const a = this.slotAt(node, place, (m - 1) / 2);
+    const b = this.slotAt(node, place, (m - 1) / 2 - (n - 1));
+    const halfW = (this.pitch * place.scale) / 2;
+    const halfH = (ITEM_HEIGHT * place.scale) / 2;
+    const out = MARK_OUT * place.scale;
+    return {
+      x0: Math.min(a[0], b[0]) - halfW - MARGIN,
+      y0: Math.min(a[1], b[1]) - halfH - out - MARGIN,
+      x1: Math.max(a[0], b[0]) + halfW + out + MARGIN,
+      y1: Math.max(a[1], b[1]) + halfH + MARGIN,
+    };
   }
 
   /**
@@ -129,9 +274,6 @@ export class Overlay {
     const grow = (x: number, y: number) => {
       x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
     };
-    const most = new Map<string, number>();
-    for (const w of this.scene.worlds) for (const [node, q] of w.queues) most.set(node, Math.max(most.get(node) ?? 0, q.length));
-    const widest = Math.max(this.scene.itemWidth, ...this.scene.script.items.map((d) => d.width ?? 0));
     const texts = this.noteTexts();
     for (const [id, box] of this.boxes) {
       grow(box.x0, box.y0);
@@ -151,11 +293,10 @@ export class Overlay {
         grow(cx - widest / 2 - 4, box.y1);
         grow(cx + widest / 2 + 4, box.y1);
       }
-      const n = Math.max(this.caps.get(id) ?? 0, most.get(id) ?? 0);
-      for (let k = 0; k < n; k++) {
-        const [x, y] = this.slot(id, k, n);
-        grow(x - widest / 2, y - ITEM_HEIGHT / 2 - 10);
-        grow(x + widest / 2 + 10, y + ITEM_HEIGHT / 2);
+      const region = this.regions.get(id);
+      if (region) {
+        grow(region.x0, region.y0);
+        grow(region.x1, region.y1);
       }
     }
     return { x0, y0, x1, y1 };
@@ -182,17 +323,41 @@ export class Overlay {
     this.group.remove();
   }
 
-  /** Where an item sits on a node: above it in a left-right diagram, to its right in a top-down one. Index 0 is the front. */
+  private placeOf(node: string): Place {
+    return this.places.get(node) ?? { side: SIDES[this.direction][0] as Side, scale: 1 };
+  }
+
+  private scaleOf(node: string): number {
+    return this.placeOf(node).scale;
+  }
+
+  /**
+   * Where the item at `index` of `count` waits on a node, at the node's place. Index 0 is the front
+   * of the queue: in a row, the end the diagram flows to (the left in a right-to-left diagram); in
+   * a column, the bottom in a top-down diagram and the top in a bottom-up one. With `@cap`, the
+   * places are those of the cap, and items past it line up behind the last.
+   */
   private slot(node: string, index: number, count: number): Point {
+    const m = this.caps.get(node) || count;
+    return this.slotAt(node, this.placeOf(node), (m - 1) / 2 - index);
+  }
+
+  /** The centre of the item `off` places ahead of the middle of a node's row or column. */
+  private slotAt(node: string, place: Place, off: number): Point {
     const box = this.boxes.get(node) as Box;
     const [cx, cy] = centre(box);
-    const m = this.caps.get(node) || count;
-    const off = (m - 1) / 2 - Math.min(index, m - 1);
-    const w = this.scene.itemWidth;
-    if (this.direction === 'TB' || this.direction === 'BT') {
-      return [box.x1 + w / 2 + 8, cy + (this.direction === 'BT' ? -off : off) * (ITEM_HEIGHT + 4)];
+    const w = this.pitch * place.scale;
+    const h = ITEM_HEIGHT * place.scale;
+    const along = this.direction === 'RL' ? -1 : 1;
+    const down = this.direction === 'BT' ? -1 : 1;
+    const row = (y: number): Point => [cx + along * off * (w + SPACE * place.scale), y];
+    const column = (x: number): Point => [x, cy + down * off * (h + SPACE * place.scale)];
+    switch (place.side) {
+      case 'top': return row(box.y0 - h / 2 - GAP_ROW);
+      case 'bottom': return row(box.y1 + NOTE_ROOM + h / 2);
+      case 'right': return column(box.x1 + w / 2 + GAP_COLUMN);
+      case 'left': return column(box.x0 - w / 2 - GAP_COLUMN);
     }
-    return [cx + (this.direction === 'RL' ? -off : off) * (w + 4), box.y0 - ITEM_HEIGHT / 2 - 6];
   }
 
   private itemPos(world: World, id: string): Point {
@@ -214,7 +379,9 @@ export class Overlay {
     if (via) {
       const go = this.path(a, via);
       const o0 = sub(p0, go[0] as Point);
-      const turn: Point = this.direction === 'TB' || this.direction === 'BT' ? [o0[0], 0] : [0, o0[1]];
+      // Beside a node, an item keeps its distance across; above or below it, its height.
+      const side = this.placeOf(a).side;
+      const turn: Point = side === 'left' || side === 'right' ? [o0[0], 0] : [0, o0[1]];
       const out = shift(go, o0, turn);
       const back = b === a ? shift(go.slice().reverse(), turn, sub(p1, go[0] as Point)).slice(1) : [p1];
       const points = out.concat(back);
@@ -398,11 +565,15 @@ export class Overlay {
       let pos: Point;
       let opacity = 1;
       let look: ItemState;
+      // On its way between two nodes, an item takes the size of the one it goes to.
+      let scale = this.scaleOf((now ?? was as ItemState).node);
       if (now) {
         const p1 = this.itemPos(after, id);
         const via = touch?.via ?? null;
         if (was) {
           const p0 = this.itemPos(before, id);
+          const s0 = this.scaleOf(was.node);
+          scale = s0 + (scale - s0) * e;
           pos = was.node !== now.node || via
             ? pointAt(this.route(was.node, now.node, via, p0, p1).points, e)
             : [p0[0] + (p1[0] - p0[0]) * e, p0[1] + (p1[1] - p0[1]) * e];
@@ -433,7 +604,7 @@ export class Overlay {
       show(parts.g, opacity > 0);
       parts.g.setAttribute('style', `--ms-tone: ${toneVar(look.tone)}`);
       parts.g.setAttribute('opacity', String(opacity));
-      parts.g.setAttribute('transform', `translate(${pos[0].toFixed(1)},${pos[1].toFixed(1)})`);
+      parts.g.setAttribute('transform', `translate(${pos[0].toFixed(1)},${pos[1].toFixed(1)})${scale === 1 ? '' : ` scale(${scale.toFixed(3)})`}`);
       parts.rect.setAttribute('x', String(-w / 2));
       parts.rect.setAttribute('width', String(w));
       parts.label.textContent = look.label;
@@ -549,4 +720,14 @@ function arrowTransform(points: Point[]): string {
   const a = points[points.length - 2] as Point;
   const b = points[points.length - 1] as Point;
   return `translate(${b[0]},${b[1]}) rotate(${(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI})`;
+}
+
+/** The area two boxes share. */
+function overlap(a: Box, b: Box): number {
+  return Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+}
+
+/** The smallest box that holds both. */
+function union(a: Box, b: Box): Box {
+  return { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
 }

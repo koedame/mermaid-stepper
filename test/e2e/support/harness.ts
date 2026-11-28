@@ -138,8 +138,30 @@ const rectOf = (el: Element): Rect => {
 };
 
 /**
+ * True when an element can be seen: its box on screen is not empty and lies at least partly inside
+ * the SVG's viewport, and neither it nor any element around it is hidden by `display`, by
+ * `visibility` or by an opacity of 0, whether set by an attribute or by CSS.
+ */
+export function isSeen(el: Element): boolean {
+  const svg = el.closest('svg');
+  const r = el.getBoundingClientRect();
+  if (!(r.width > 0 && r.height > 0)) return false;
+  if (svg) {
+    const v = svg.getBoundingClientRect();
+    if (r.right <= v.left || r.left >= v.right || r.bottom <= v.top || r.top >= v.bottom) return false;
+  }
+  if (getComputedStyle(el).visibility !== 'visible') return false;
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    const style = getComputedStyle(e);
+    if (style.display === 'none' || Number(style.opacity) <= 0) return false;
+    if (e.getAttribute('display') === 'none' || Number(e.getAttribute('opacity') ?? '1') <= 0) return false;
+  }
+  return true;
+}
+
+/**
  * Where things are on screen, read with getBoundingClientRect and not through the library's own
- * coordinates: the SVG, each node (by node ID), and each item that is shown (its tag).
+ * coordinates: the SVG, each node (by node ID), and each item that can be seen (its tag).
  */
 export function onScreen(target: Element | string): { svg: Rect; nodes: Record<string, Rect>; items: Record<string, Rect> } {
   const svg = svgIn(target);
@@ -148,8 +170,8 @@ export function onScreen(target: Element | string): { svg: Rect; nodes: Record<s
   if (map) for (const [id, n] of map.nodes) nodes[id] = rectOf(n.element);
   const items: Record<string, Rect> = {};
   for (const g of Array.from(svg.querySelectorAll<SVGGElement>('[data-ms-item]'))) {
-    if (g.getAttribute('display') === 'none' || Number(g.getAttribute('opacity') ?? '1') <= 0) continue;
-    items[g.getAttribute('data-ms-item') as string] = rectOf(g.querySelector('rect') as SVGRectElement);
+    const rect = g.querySelector('rect') as SVGRectElement;
+    if (isSeen(rect)) items[g.getAttribute('data-ms-item') as string] = rectOf(rect);
   }
   return { svg: rectOf(svg), nodes, items };
 }

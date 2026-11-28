@@ -1,6 +1,8 @@
-import { test, expect, waitForDone } from './support/fixtures';
+import { test, expect, waitForDone, type Site } from './support/fixtures';
 import { scriptPage } from './support/pages';
 import type { Rect } from './support/harness';
+import { ORDER, ORDER_PLACES } from './support/examples';
+import type { Page } from '@playwright/test';
 
 const SCRIPT = [
   '  %% @cap b 2',
@@ -15,48 +17,118 @@ const SCRIPT = [
   '  %% @do Y -> c',
 ];
 
-/** Diagrams that lay out their nodes in every direction. */
-const DIAGRAMS: [string, string][] = [
-  ['flowchart LR', 'flowchart LR\n  a[Start] --> b[Middle] --> c[End]'],
-  ['flowchart TD', 'flowchart TD\n  a[Start] --> b[Middle] --> c[End]'],
-  ['flowchart BT', 'flowchart BT\n  a[Start] --> b[Middle] --> c[End]'],
-  ['flowchart RL', 'flowchart RL\n  a[Start] --> b[Middle] --> c[End]'],
-  ['stateDiagram-v2 without a direction (top-down)', 'stateDiagram-v2\n  a --> b\n  b --> c'],
-  ['stateDiagram-v2 direction LR', 'stateDiagram-v2\n  direction LR\n  a --> b\n  b --> c'],
+type Flow = 'LR' | 'RL' | 'TB' | 'BT';
+
+/**
+ * Diagrams that lay out their nodes in every direction, in a line, with the way they flow. Their
+ * nodes are wide enough for the items of one node not to reach over the free places of the next.
+ */
+const DIAGRAMS: [string, string, Flow][] = [
+  ['flowchart LR', 'flowchart LR\n  a[Start] --> b[Middle] --> c[End]', 'LR'],
+  ['flowchart TD', 'flowchart TD\n  a[Start] --> b[Middle] --> c[End]', 'TB'],
+  ['flowchart BT', 'flowchart BT\n  a[Start] --> b[Middle] --> c[End]', 'BT'],
+  ['flowchart RL', 'flowchart RL\n  a[Start] --> b[Middle] --> c[End]', 'RL'],
+  ['stateDiagram-v2 without a direction (top-down)', 'stateDiagram-v2\n  a: Order placed\n  b: Payment checked\n  c: Parcel shipped\n  a --> b\n  b --> c', 'TB'],
+  ['stateDiagram-v2 direction LR', 'stateDiagram-v2\n  direction LR\n  a: Order placed\n  b: Payment checked\n  c: Parcel shipped\n  a --> b\n  b --> c', 'LR'],
 ];
 
 /** Where the script puts each item once each step has finished. */
-const EXPECTED: Record<number, Record<string, string>> = {
-  0: { X: 'a', Y: 'a' },
-  1: { X: 'b', Y: 'a' },
-  2: { X: 'b', Y: 'b' },
-  3: { X: 'c', Y: 'c' },
-};
+const EXPECTED: Record<string, string>[] = [
+  { X: 'a', Y: 'a' },
+  { X: 'b', Y: 'a' },
+  { X: 'b', Y: 'b' },
+  { X: 'c', Y: 'c' },
+];
+
+/** A node with three children, and items waiting at it and at each child. */
+const BRANCH_SCRIPT = [
+  '  %% @item X at=a',
+  '  %% @item Y at=a',
+  '  %% @item L at=b',
+  '  %% @item M at=c',
+  '  %% @item R at=d',
+  '  %% @step one',
+  '  %% @do X -> c',
+  '  %% @step two',
+  '  %% @do Y -> d',
+];
+const BRANCHING: [string, string][] = [
+  ['flowchart TD', 'flowchart TD\n  a[Start] --> b[Left]\n  a --> c[Middle]\n  a --> d[Right]'],
+  ['flowchart BT', 'flowchart BT\n  a[Start] --> b[Left]\n  a --> c[Middle]\n  a --> d[Right]'],
+  ['flowchart LR', 'flowchart LR\n  a[Start] --> b[Top]\n  a --> c[Middle]\n  a --> d[Bottom]'],
+  ['flowchart RL', 'flowchart RL\n  a[Start] --> b[Top]\n  a --> c[Middle]\n  a --> d[Bottom]'],
+  ['stateDiagram-v2 without a direction (top-down)', 'stateDiagram-v2\n  a --> b\n  a --> c\n  a --> d'],
+];
+const BRANCH_EXPECTED: Record<string, string>[] = [
+  { X: 'a', Y: 'a', L: 'b', M: 'c', R: 'd' },
+  { X: 'c', Y: 'a', L: 'b', M: 'c', R: 'd' },
+  { X: 'c', Y: 'd', L: 'b', M: 'c', R: 'd' },
+];
 
 const overlap = (a: Rect, b: Rect) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
 const centre = (r: Rect): [number, number] => [(r.x0 + r.x1) / 2, (r.y0 + r.y1) / 2];
 const distance = (r: Rect, p: [number, number]) => Math.hypot(Math.max(r.x0 - p[0], 0, p[0] - r.x1), Math.max(r.y0 - p[1], 0, p[1] - r.y1));
 
-for (const [name, diagram] of DIAGRAMS) {
-  test(`FT-0009: when a ${name} diagram is stepped through, every item sits next to the node the script says, on screen, without covering a node or another item, and inside the drawing`, { tag: '@engines' }, async ({ page, site }) => {
-    await site.open(scriptPage({ diagrams: [[diagram, ...SCRIPT].join('\n')], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
-    await waitForDone(page);
-    for (const step of [0, 1, 2, 3]) {
-      const seen = await page.evaluate((k) => {
-        window.mermaidStepper.players[0]!.goto(k, 1);
-        return window.__T.onScreen('#d1');
-      }, step);
-      const where: Record<string, string> = {};
-      for (const [id, box] of Object.entries(seen.items)) {
-        const nearest = Object.entries(seen.nodes).sort((a, b) => distance(a[1], centre(box)) - distance(b[1], centre(box)))[0]?.[0];
-        where[id] = nearest ?? '';
-        for (const [node, nodeBox] of Object.entries(seen.nodes)) expect(overlap(box, nodeBox), `step ${step}: ${id} covers ${node}`).toBe(0);
-        for (const [other, otherBox] of Object.entries(seen.items)) if (other !== id) expect(overlap(box, otherBox), `step ${step}: ${id} covers ${other}`).toBe(0);
-        expect(box.x0 >= seen.svg.x0 - 0.5 && box.y0 >= seen.svg.y0 - 0.5 && box.x1 <= seen.svg.x1 + 0.5 && box.y1 <= seen.svg.y1 + 0.5, `step ${step}: ${id} inside the drawing`).toBe(true);
+type Seen = { svg: Rect; nodes: Record<string, Rect>; items: Record<string, Rect> };
+
+/** Opens one scripted diagram and returns what is seen on screen once each step has finished. */
+async function stepThrough(page: Page, site: Site, source: string, steps: number): Promise<Seen[]> {
+  await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  const out: Seen[] = [];
+  for (let step = 0; step <= steps; step++) {
+    out.push(await page.evaluate((k) => {
+      window.mermaidStepper.players[0]!.goto(k, 1);
+      return window.__T.onScreen('#d1');
+    }, step));
+  }
+  expect(site.problems).toEqual([]);
+  return out;
+}
+
+/** The node nearest to each item seen: where it sits. */
+const places = (seen: Seen) => Object.fromEntries(Object.entries(seen.items).map(([id, box]) => [id, Object.entries(seen.nodes).sort((a, b) => distance(a[1], centre(box)) - distance(b[1], centre(box)))[0]?.[0] ?? '']));
+
+/** No item covers a node or another item, and every item is inside the drawing. */
+function expectClear(seen: Seen, step: number): void {
+  for (const [id, box] of Object.entries(seen.items)) {
+    for (const [node, nodeBox] of Object.entries(seen.nodes)) expect(overlap(box, nodeBox), `step ${step}: ${id} covers ${node}`).toBe(0);
+    for (const [other, otherBox] of Object.entries(seen.items)) if (other !== id) expect(overlap(box, otherBox), `step ${step}: ${id} covers ${other}`).toBe(0);
+    expect(box.x0 >= seen.svg.x0 - 0.5 && box.y0 >= seen.svg.y0 - 0.5 && box.x1 <= seen.svg.x1 + 0.5 && box.y1 <= seen.svg.y1 + 0.5, `step ${step}: ${id} inside the drawing`).toBe(true);
+  }
+}
+
+for (const [name, diagram, flow] of DIAGRAMS) {
+  test(`FT-0009: when a ${name} diagram is stepped through, every item is seen next to the node the script says, without covering a node or another item, and inside the drawing`, { tag: '@engines' }, async ({ page, site }) => {
+    const seen = await stepThrough(page, site, [diagram, ...SCRIPT].join('\n'), 3);
+    seen.forEach((s, step) => {
+      expectClear(s, step);
+      expect(places(s), `step ${step}`).toEqual(EXPECTED[step]);
+    });
+  });
+
+  const across = flow === 'LR' || flow === 'RL';
+  test(`FT-0009: when a ${name} diagram is stepped through, items wait ${across ? 'above' : 'to the right of'} their node, and the one that came first is nearest the way the diagram flows`, async ({ page, site }) => {
+    const seen = await stepThrough(page, site, [diagram, ...SCRIPT].join('\n'), 3);
+    seen.forEach((s, step) => {
+      for (const [id, node] of Object.entries(EXPECTED[step]!)) {
+        const item = s.items[id]!;
+        const box = s.nodes[node]!;
+        const [x, y] = centre(item);
+        if (across) {
+          expect(item.y1, `step ${step}: ${id} above ${node}`).toBeLessThanOrEqual(box.y0 + 0.5);
+          expect(x > box.x0 - (item.x1 - item.x0) && x < box.x1 + (item.x1 - item.x0), `step ${step}: ${id} over ${node}`).toBe(true);
+        } else {
+          expect(item.x0, `step ${step}: ${id} right of ${node}`).toBeGreaterThanOrEqual(box.x1 - 0.5);
+          expect(y > box.y0 - (item.y1 - item.y0) && y < box.y1 + (item.y1 - item.y0), `step ${step}: ${id} beside ${node}`).toBe(true);
+        }
       }
-      expect(where, `step ${step}`).toEqual(EXPECTED[step]);
-    }
-    expect(site.problems).toEqual([]);
+    });
+    // At step 2 both wait at b; X came first.
+    const [xx, xy] = centre(seen[2]!.items['X']!);
+    const [yx, yy] = centre(seen[2]!.items['Y']!);
+    const ahead = { LR: xx > yx, RL: xx < yx, TB: xy > yy, BT: xy < yy }[flow];
+    expect(ahead, `X is ahead of Y towards ${flow}`).toBe(true);
   });
 
   test(`FT-0011: when a step of a ${name} diagram is shown at progress 0.25, 0.5 and 0.75, the moving item is on its way: each time nearer where it ends, and away from both ends`, async ({ page, site }) => {
@@ -81,6 +153,24 @@ for (const [name, diagram] of DIAGRAMS) {
   });
 }
 
+for (const [name, diagram] of BRANCHING) {
+  test(`FT-0009: when a ${name} diagram has a node with three children and items wait at it and at each child, every item is seen next to the node the script says, without covering a node or another item, and inside the drawing`, { tag: '@engines' }, async ({ page, site }) => {
+    const seen = await stepThrough(page, site, [diagram, ...BRANCH_SCRIPT].join('\n'), 2);
+    seen.forEach((s, step) => {
+      expectClear(s, step);
+      expect(places(s), `step ${step}`).toEqual(BRANCH_EXPECTED[step]);
+    });
+  });
+}
+
+test('FT-0009: when a state diagram that starts and ends with [*] is stepped through, its item is seen next to the state the script says, without covering a state, the start or the end, and inside the drawing', async ({ page, site }) => {
+  const seen = await stepThrough(page, site, ORDER, ORDER_PLACES.length - 1);
+  seen.forEach((s, step) => {
+    expectClear(s, step);
+    expect(places(s), `step ${step}`).toEqual(ORDER_PLACES[step]);
+  });
+});
+
 // Mermaid lays a diagram out where it draws it: drawn inside a hidden element, its nodes come out
 // squeezed. A page with tabs draws from a string and puts the drawing into the hidden tab instead.
 test('FT-0009: when a diagram drawn from a string is put into a hidden section and then shown, its items are laid out next to their nodes on screen and Next moves them', { tag: '@engines' }, async ({ page, site }) => {
@@ -95,12 +185,32 @@ test('FT-0009: when a diagram drawn from a string is put into a hidden section a
   await expect.poll(() => page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
   await page.evaluate(() => document.getElementById('tab')!.classList.add('open'));
   await expect.poll(() => page.evaluate(() => Object.keys(window.__T.onScreen('#d1').items).length)).toBe(2);
-  const nearest = async () => {
-    const seen = await page.evaluate(() => window.__T.onScreen('#d1'));
-    return Object.fromEntries(Object.entries(seen.items).map(([id, box]) => [id, Object.entries(seen.nodes).sort((a, b) => distance(a[1], centre(box)) - distance(b[1], centre(box)))[0]?.[0]]));
-  };
+  const nearest = async () => places(await page.evaluate(() => window.__T.onScreen('#d1')));
   expect(await nearest()).toEqual(EXPECTED[0]);
   await page.locator('#d1 [data-ms-part="next"]').click();
   await expect.poll(() => page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }))).toMatchObject({ step: 1, t: 1 });
   expect(await nearest()).toEqual(EXPECTED[1]);
+});
+
+/** A drawing made by hand in the shape Mermaid draws: node c with a node on each side, `gap` units away. */
+const surrounded = (gap: number) => {
+  const node = (id: string, k: number, x: number, y: number) => `<g class="node" id="hand-flowchart-${id}-${k}"><rect x="${x}" y="${y}" width="60" height="30"></rect></g>`;
+  return `<div id="d1"><svg id="hand" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" width="400" height="400" style="max-width: 400px">
+    ${node('c', 0, 170, 185)}${node('n', 1, 170, 185 - gap - 30)}${node('s', 2, 170, 215 + gap)}${node('w', 3, 110 - gap, 185)}${node('e', 4, 230 + gap, 185)}
+  </svg></div>`;
+};
+const SURROUNDED_SOURCE = 'flowchart LR\n  c\n  n\n  s\n  w\n  e\n  %% @item X at=c\n  %% @step wait\n  %% @do X ok';
+
+test('FT-0009: when a node has another node close on every side, its item is drawn smaller where that leaves room, rather than over a neighbour', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [], harness: true, before: surrounded(30), init: { startOnLoad: false }, script: `window.mermaidStepper.attach(document.getElementById('d1'), ${JSON.stringify(SURROUNDED_SOURCE)}); window.done = true;` }));
+  await waitForDone(page);
+  const seen = await page.evaluate(() => {
+    window.mermaidStepper.players[0]!.goto(1, 1);
+    return window.__T.onScreen('#d1');
+  });
+  expectClear(seen, 1);
+  expect(places(seen)).toEqual({ X: 'c' });
+  // The drawing is one pixel to one unit, and an item is 60 wide at full size.
+  const tag = seen.items['X']!;
+  expect(tag.x1 - tag.x0, 'the width of the tag').toBeLessThan(60);
 });

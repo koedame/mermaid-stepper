@@ -96,6 +96,7 @@ What can follow `@do`. Words are separated by spaces. `A` and `B` are item IDs; 
 | Note | `note x <text>` / `note x -` | Changes the text under x, or removes it |
 
 - Items follow Mermaid's edge between the two nodes, in either direction. Without an edge, they go in a straight line.
+- Items wait at a node in a row above it in a left-to-right or right-to-left diagram, and in a column to its right in a top-down or bottom-up one; the first in the queue is the one nearest the way the diagram flows. Where they would cover another node, or the items or free places of a node near it, they wait on another side (below or beside the node; in a top-down diagram, left, below or above) or are drawn smaller, down to half size. Where items wait depends only on the drawing and the script, so a step always looks the same.
 - Events for the same item in one step take effect in the order they are written.
 - Subgraphs and composite states cannot be used as places.
 
