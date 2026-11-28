@@ -1,5 +1,6 @@
-// Runs before `npm publish` (as `prepublishOnly`), and in CI: builds dist/ from nothing, then runs
-// every check of what would be published. Any failure stops the publish.
+// Runs before `npm publish` (as `prepublishOnly`), and in CI on every push: checks the dependencies
+// for advisories, builds dist/ from nothing, then runs every check of what would be published. Any
+// failure stops the publish.
 import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -16,6 +17,7 @@ function npm(...args) {
 
 /** The checks, in order. The package checks include that CHANGELOG.md gives the SHA-384 of the built script file. */
 const STEPS = [
+  ['Dependency audit (any advisory not accepted in scripts/audit.mjs fails)', () => npm('run', 'audit')],
   ['Build from nothing', () => {
     rmSync(`${root}dist`, { recursive: true, force: true });
     execFileSync(process.execPath, [`${root}scripts/build.mjs`], { cwd: root, stdio: 'inherit' });

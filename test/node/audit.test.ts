@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { judge } from '../../scripts/audit.mjs';
 
 const ACCEPTED = [{ id: 'GHSA-aaaa-bbbb-cccc', package: 'katex', versions: ['0.16.47'], reason: 'test reason' }];
@@ -48,5 +49,21 @@ describe('the dependency audit', () => {
     const r = judge({ vulnerabilities: {}, metadata: {} }, versionsOf, ACCEPTED);
     expect(r.failed).toBe(false);
     expect(r.lines).toContain('no longer reported, remove it from the list: GHSA-aaaa-bbbb-cccc in katex');
+  });
+});
+
+describe('where the dependency audit runs', () => {
+  const read = (file: string) => readFileSync(new URL(`../../${file}`, import.meta.url), 'utf8');
+
+  test('when the checks before publishing are read, the first one runs the dependency audit, so publishing with an advisory that is not accepted fails', () => {
+    const steps = read('scripts/prepublish.mjs').split('const STEPS = [')[1] ?? '';
+    const first = steps.split('\n').find((line) => line.trim().startsWith('['));
+    expect(first).toContain("npm('run', 'audit')");
+  });
+
+  test('when the CI workflow is read, it runs the checks before publishing on every push to main and every pull request', () => {
+    const ci = read('.github/workflows/ci.yml');
+    expect(ci).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/m);
+    expect(ci).toContain('run: npm run prepublishOnly');
   });
 });
