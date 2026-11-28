@@ -70,9 +70,17 @@ describe('ST-0026: limits', () => {
   });
 
   test('ST-0026: when the free places of @cap add up to 1,000 over the nodes, it is read; one more is over-limit on that line', () => {
-    const caps = (n: number) => Array.from({ length: Math.ceil(n / 50) }, (_, i) => `%% @cap n${i % 3} ${Math.min(50, n - i * 50)}`);
+    const caps = (n: number) => Array.from({ length: Math.ceil(n / 50) }, (_, i) => `%% @cap n${i} ${Math.min(50, n - i * 50)}`);
     expect(mistakes(flow('%% @step s', ...caps(1_000)))).toEqual([]);
     expect(mistakes(flow('%% @step s', ...caps(1_001)))).toEqual([['over-limit', 24]]);
+  });
+
+  test('ST-0026: when @cap is given again for the same node, only its latest count is added up: 21 lines of 50 for one node are read', () => {
+    expect(mistakes(flow('%% @step s', ...Array.from({ length: 21 }, () => '%% @cap a 50')))).toEqual([]);
+    // Raising a node's count again adds only the difference.
+    const caps = [...Array.from({ length: 19 }, (_, i) => `%% @cap n${i} 50`), '%% @cap last 40', '%% @cap last 50', '%% @cap last 1'];
+    expect(mistakes(flow('%% @step s', ...caps))).toEqual([]);
+    expect(mistakes(flow('%% @step s', ...caps.slice(0, -1), '%% @cap last 50', '%% @cap other 1'))).toEqual([['over-limit', 26]]);
   });
 
   test('ST-0026: when a path choice lists 20 different paths not taken, repeats counted once, it is read with each path once; 21 is over-limit', () => {

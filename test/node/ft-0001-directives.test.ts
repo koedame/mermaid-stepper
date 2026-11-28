@@ -41,6 +41,14 @@ describe('FT-0001: whole-diagram directives', () => {
     expect(read(flow('%% @step x')).caps).toEqual([]);
   });
 
+  test('FT-0001: when @cap is given again for the same node, the later line replaces the earlier one', () => {
+    const s = read(flow('%% @cap b 2', '%% @cap c', '%% @cap b 5'));
+    expect(s.caps).toEqual([
+      { node: 'c', value: 1, line: 4 },
+      { node: 'b', value: 5, line: 5 },
+    ]);
+  });
+
   test('FT-0001: when @note is written, the node starts with that text', () => {
     const s = read(flow('%% @note c searched 0 times'));
     expect(s.notes).toEqual([{ node: 'c', value: 'searched 0 times', line: 3 }]);

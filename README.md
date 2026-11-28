@@ -94,7 +94,7 @@ A script line is a whole line of its own: optional indentation, `%%`, optional s
 | `@title` | `@title <text>` | Heading above the diagram |
 | `@claim` | `@claim <text>` | One sentence under the heading: what the diagram shows |
 | `@item` | `@item <id> [label…] [tone=1-6] [at=<node>] [w=24-240]` | Declares an item. Words not starting with `tone=`, `at=` or `w=` are the label. With `at`, the item is on that node from the start. Undeclared items appear with their ID as the label |
-| `@cap` | `@cap <node> [1-50]` | How many items fit on a node; free places show as dashed boxes. Without a count, 1 |
+| `@cap` | `@cap <node> [1-50]` | How many items fit on a node; free places show as dashed boxes. Without a count, 1. Given again for a node, the later line replaces the earlier one |
 | `@note` | `@note <node> <text>` | Text under a node at the start |
 | `@legend` | `@legend <effect> <text>` or `@legend <effect> off` | Rewords or hides a row of the legend (effects below) |
 | `@option` | `@option <name> <value>` | A display setting (below) |

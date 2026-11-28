@@ -37,7 +37,7 @@ flowchart LR
 | `@title` | `@title <text>` | Heading above the diagram | No heading |
 | `@claim` | `@claim <text>` | One sentence under the heading: what the diagram shows | Nothing shown |
 | `@item` | `@item <id> [label…] [tone=<1-6>] [at=<node>] [w=<24-240>]` | Declares an item. Words that do not start with `tone=`, `at=` or `w=` form the label (so `a=b` is part of the label). With `at`, the item is on that node from the start | An undeclared item is created when it first appears, with its ID as the label, tone 1 and the diagram's item width |
-| `@cap` | `@cap <node> [<1-50>]` | How many items fit on the node; free places show as dashed boxes. Without a count, 1 | No boxes |
+| `@cap` | `@cap <node> [<1-50>]` | How many items fit on the node; free places show as dashed boxes. Without a count, 1. Given again for the same node, the later line replaces the earlier one, and only its count is added up towards the limit | No boxes |
 | `@note` | `@note <node> <text>` | Text under the node at the start | No text |
 | `@legend` | `@legend <effect> <text>` or `@legend <effect> off` | Rewords a row of the legend, or hides it. Effects are listed [below](#legend-effects) | The default wording |
 | `@option` | `@option <name> <value>` | A display setting (next table) | The default |
