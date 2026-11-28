@@ -58,8 +58,8 @@ flowchart LR
 | `view` | `anim` `mermaid` `overview` | `anim` | The first view: animated, plain Mermaid, or the overview (the step numbers of one round on the edges they use) |
 | `legend` | `closed` `open` `none` | `closed` | The legend |
 | `controls` | `on` `off` | `on` | Show the controls |
-| `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds, at `@dur 1`. While the diagram plays by itself, a step and the pause after it last at least 200 ms together, whatever `@dur`, `speed`, `stepMs` and `holdMs` say |
-| `holdMs` | 0 to 20000 | `600` | Pause between steps while playing, in milliseconds |
+| `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds, at `@dur 1`, divided by the speed. While the diagram plays by itself, a step and the pause after it last at least 200 ms together, whatever `@dur`, `speed`, `stepMs` and `holdMs` say |
+| `holdMs` | 0 to 20000 | `600` | Pause between steps while playing, in milliseconds divided by the speed |
 | `item` | 24 to 240 | `60` | Width of items |
 | `spacing` | `keep` `wide` | `keep` | `wide` draws this one diagram with Mermaid's dagre layout and wider gaps, so items have room |
 

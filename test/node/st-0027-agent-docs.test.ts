@@ -125,6 +125,19 @@ describe('ST-0027: documents for AI agents', () => {
     }
   });
 
+  test('ST-0027: when the skill, the syntax page and the README say how long a played step lasts, they divide its movement and its pause by the speed, as the player does', () => {
+    const skill = read(SKILL).split('\n').find((l) => l.includes('`@option mode play`')) ?? '';
+    expect(skill).toContain('`stepMs × @dur ÷ speed`');
+    expect(skill).toContain('`holdMs ÷ speed`');
+    for (const file of [SKILL, SYNTAX, 'README.md']) {
+      const rows = markedTableRows(read(file), 'options');
+      for (const name of ['stepMs', 'holdMs']) {
+        const row = rows.find((cells) => cells[0] === `\`${name}\``) ?? [];
+        expect(row.join(' | '), `${file}: ${name}`).toContain('divided by the speed');
+      }
+    }
+  });
+
   test('ST-0027: when the skill describes over-limit, it names every limit with its value', () => {
     const row = read(SKILL).split('\n').find((l) => l.startsWith('| `over-limit`')) ?? '';
     for (const n of Object.values(LIMITS)) expect(row, String(n)).toContain(n.toLocaleString('en-US'));

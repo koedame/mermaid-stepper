@@ -213,3 +213,18 @@ test('ST-0012: when a step listener pauses and plays again as looping goes back 
   expect(state.t).toBeGreaterThan(0.3);
   expect(state.t).toBeLessThan(0.7);
 });
+
+test('ST-0012: when a diagram plays at speed 2 with stepMs 200 and holdMs 2000, a step starts every 1.1 s: its movement takes stepMs ÷ 2 and the pause after it holdMs ÷ 2', async ({ page, site }) => {
+  await page.clock.install();
+  const source = 'flowchart LR\n  a --> b\n  %% @option stepMs 200\n  %% @option holdMs 2000\n  %% @option speed 2\n  %% @option mode play\n  %% @item X at=a\n  %% @step one\n  %% @do X -> b\n  %% @step two\n  %% @do X -> a\n  %% @step three\n  %% @do X -> b';
+  await site.open(scriptPage({ diagrams: [source], script: RECORD }));
+  await waitForDiagrams(page);
+  await page.clock.runFor(4000);
+  const shown = await page.evaluate(() => window.shownAt as number[]);
+  expect(shown.length, 'steps shown').toBe(3);
+  for (let k = 1; k < shown.length; k++) {
+    const gap = shown[k]! - shown[k - 1]!;
+    expect(gap, `from step ${k} to ${k + 1}`).toBeGreaterThanOrEqual(1100);
+    expect(gap, `from step ${k} to ${k + 1}`).toBeLessThan(1150);
+  }
+});

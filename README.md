@@ -114,8 +114,8 @@ The legend effects are `item` `move` `active` `slot` `work` `alt` `bounce` `flag
 | `view` | `anim` `mermaid` `overview` | `anim` | First view: animated, plain Mermaid, or the overview of one group |
 | `legend` | `closed` `open` `none` | `closed` | The legend |
 | `controls` | `on` `off` | `on` | Show the controls |
-| `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds (at `@dur 1`). While playing, a step and the pause after it last at least 200 ms together |
-| `holdMs` | 0 to 20000 | `600` | Pause between steps while playing |
+| `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds (at `@dur 1`), divided by the speed. While playing, a step and the pause after it last at least 200 ms together |
+| `holdMs` | 0 to 20000 | `600` | Pause between steps while playing, in milliseconds divided by the speed |
 | `item` | 24 to 240 | `60` | Width of items |
 | `spacing` | `keep` `wide` | `keep` | `wide` draws this one diagram with Mermaid's dagre layout and wider gaps, so items have room |
 
