@@ -203,7 +203,7 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `directive-in-script` | Remove `%%{` from the script line |
 | `bare-comment` | Remove the line with only `%%`, or write text after it |
 | `unsupported-diagram` | Only flowcharts and state diagrams can be animated |
-| `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, or 50,000 characters given to `push()` in all. Split the diagram |
+| `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, 50,000 characters given to `push()` in all, or 1,000 free places from `@cap` in all. Split the diagram |
 | `unreadable-diagram` | No node could be read from the drawing. Use Mermaid 11.16.1 or later, or 12.2.0 or later |
 | `sandboxed` | The page uses `securityLevel: 'sandbox'`. Use another level |
 | `internal` | A fault in mermaid-stepper. Report it with the source |

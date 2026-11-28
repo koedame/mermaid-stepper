@@ -69,6 +69,12 @@ describe('ST-0026: limits', () => {
     expect(mistakes(flow(...again))).toEqual([]);
   });
 
+  test('ST-0026: when the free places of @cap add up to 1,000 over the nodes, it is read; one more is over-limit on that line', () => {
+    const caps = (n: number) => Array.from({ length: Math.ceil(n / 50) }, (_, i) => `%% @cap n${i % 3} ${Math.min(50, n - i * 50)}`);
+    expect(mistakes(flow('%% @step s', ...caps(1_000)))).toEqual([]);
+    expect(mistakes(flow('%% @step s', ...caps(1_001)))).toEqual([['over-limit', 24]]);
+  });
+
   test('ST-0026: when a path choice lists 20 different paths not taken, repeats counted once, it is read with each path once; 21 is over-limit', () => {
     const not = (n: number, repeat = 1) => Array.from({ length: n * repeat }, (_, i) => `n${i % n}`).join(' ');
     const { script, errors } = parse(flow('%% @step s', `%% @do A a -> b not ${not(20, 2)}`));

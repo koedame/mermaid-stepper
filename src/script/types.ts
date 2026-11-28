@@ -189,4 +189,6 @@ export const LIMITS = {
   lineLength: 2_000,
   /** Characters of all the text given to `push`, added up over every call. */
   pushedText: 50_000,
+  /** Free places from `@cap`, added up over every node. */
+  places: 1_000,
 } as const;

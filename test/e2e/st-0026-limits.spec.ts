@@ -17,6 +17,10 @@ const KINDS: { what: string; make: (base: string, n: number) => string; limit: n
     what: 'paths not taken in one choice', limit: 20,
     make: (b, n) => withLines(b, '  %% @step s1', `  %% @do A ${b.includes('src') ? 'src -> q' : 'draft -> mgr'} not ${Array.from({ length: n }, (_, i) => `n${i + 1}`).join(' ')}`),
   },
+  {
+    what: 'free places from @cap', limit: 1_000,
+    make: (b, n) => withLines(b, '  %% @step s1', ...Array.from({ length: Math.ceil(n / 50) }, (_, i) => `  %% @cap ${b.includes('src') ? 'q' : 'mgr'} ${Math.min(50, n - i * 50)}`)),
+  },
   { what: 'characters in a script line', limit: 2_000, make: (b, n) => withLines(b, '  %% @step s1', `  %% @title ${'t'.repeat(n - 12)}`) },
   {
     what: 'characters', limit: 50_000,

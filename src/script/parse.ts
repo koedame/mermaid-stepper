@@ -205,6 +205,8 @@ class Reader {
   private beat: string | null = null;
   private group = 0;
   private stopped = false;
+  /** Free places from `@cap` so far. */
+  private places = 0;
 
   constructor(
     private readonly kind: DiagramKind,
@@ -313,6 +315,10 @@ class Reader {
     if (extra.length > 0 || n === null || !Number.isInteger(n) || n < 1 || n > 50) {
       return this.error('bad-value', line, 'The count after "@cap <node>" must be an integer from 1 to 50');
     }
+    if (this.places + n > LIMITS.places) {
+      return this.overLimit(line, `More than ${LIMITS.places} free places from "@cap" in all; the diagram is left static`);
+    }
+    this.places += n;
     this.caps.push({ node, value: n, line });
   }
 
