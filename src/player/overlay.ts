@@ -84,20 +84,37 @@ export class Overlay {
         svgEl('rect', { class: 'ms-cell', x: x - w / 2, y: y - ITEM_HEIGHT / 2, width: w, height: ITEM_HEIGHT, rx: 6 }, this.layers.cells);
       }
       const width = Math.max(0, box.x1 - box.x0 - 20);
-      const track = svgEl('rect', { class: 'ms-track', x: box.x0 + 10, y: box.y1 - 8, width, height: 4, rx: 2, visibility: 'hidden' }, this.layers.dyn);
-      const fill = svgEl('rect', { class: 'ms-fill', x: box.x0 + 10, y: box.y1 - 8, width: 0, height: 4, rx: 2, visibility: 'hidden' }, this.layers.dyn);
+      const track = svgEl('rect', { class: 'ms-track', x: box.x0 + 10, y: box.y1 - 8, width, height: 4, rx: 2, display: 'none' }, this.layers.dyn);
+      const fill = svgEl('rect', { class: 'ms-fill', x: box.x0 + 10, y: box.y1 - 8, width: 0, height: 4, rx: 2, display: 'none' }, this.layers.dyn);
       const note = svgEl('text', { class: 'ms-note', 'data-ms-note': id, x: (box.x0 + box.x1) / 2, y: box.y1 + 16, 'text-anchor': 'middle' }, this.layers.dyn);
-      const flag = svgEl('g', { class: 'ms-flag', 'data-ms-flag': id, transform: `translate(${box.x1 - 2},${box.y0 + 2})`, visibility: 'hidden' }, this.layers.flags);
+      const flag = svgEl('g', { class: 'ms-flag', 'data-ms-flag': id, transform: `translate(${box.x1 - 2},${box.y0 + 2})`, display: 'none' }, this.layers.flags);
       svgEl('circle', { r: 11 }, flag);
       const flagText = svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central' }, flag);
       this.nodeParts.set(id, { track, fill, note, flag, flagText });
     }
+    this.createItems();
     svg.appendChild(this.group);
   }
 
   /** Replaces the played-out script (after steps are pushed). The layout stays. */
   setScene(scene: Scene): void {
     this.scene = scene;
+    this.createItems();
+  }
+
+  /**
+   * Creates the element of every item in the order the script names them, so items that
+   * overlap are stacked the same way however the picture was reached.
+   */
+  private createItems(): void {
+    const { script } = this.scene;
+    for (const d of script.items) this.itemEl(d.id);
+    for (const step of script.steps) {
+      for (const e of step.events) {
+        if ('item' in e) this.itemEl(e.item);
+        if (e.type === 'copy') this.itemEl(e.as);
+      }
+    }
   }
 
   /** The box that holds everything the overlay may draw, in SVG coordinates. */
@@ -231,10 +248,10 @@ export class Overlay {
   private itemEl(id: string): ItemParts {
     const found = this.itemParts.get(id);
     if (found) return found;
-    const g = svgEl('g', { class: 'ms-item', 'data-ms-item': id, visibility: 'hidden' }, this.layers.items);
+    const g = svgEl('g', { class: 'ms-item', 'data-ms-item': id, display: 'none' }, this.layers.items);
     const rect = svgEl('rect', { y: -ITEM_HEIGHT / 2, height: ITEM_HEIGHT, rx: 6 }, g);
     const label = svgEl('text', { class: 'ms-label', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, g);
-    const mark = svgEl('g', { class: 'ms-mark', visibility: 'hidden' }, g);
+    const mark = svgEl('g', { class: 'ms-mark', display: 'none' }, g);
     svgEl('circle', { r: 8 }, mark);
     const markText = svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central' }, mark);
     const parts = { g, rect, label, mark, markText };

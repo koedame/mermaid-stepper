@@ -1,0 +1,132 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { test, expect, waitForDiagrams, waitForDone, ROOT } from './support/fixtures';
+import { scriptPage } from './support/pages';
+import { PAIR, withLines, withoutScript } from './support/examples';
+
+const pkg = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { version: string };
+
+for (const [name, source] of PAIR) {
+  test(`FT-0006: when parse is given a scripted source, a source without a script, a source with mistakes and a non-string (${name}), it never throws and returns the script and errors`, async ({ page, site }) => {
+    await site.open(scriptPage({ diagrams: [], init: { startOnLoad: false } }));
+    const r = await page.evaluate(([s, plain]) => {
+      const { parse } = window.mermaidStepper;
+      return {
+        scripted: parse(s),
+        plain: parse(plain),
+        wrong: parse(s + '\n  %% @nonsense'),
+        notString: parse(undefined as unknown as string),
+      };
+    }, [source, withoutScript(source)] as const);
+    expect(r.scripted.script).not.toBeNull();
+    expect(r.scripted.errors).toEqual([]);
+    expect(r.plain).toEqual({ script: null, errors: [] });
+    expect(r.wrong.errors.map((e) => e.kind)).toEqual(['unknown-directive']);
+    expect(r.notString).toEqual({ script: null, errors: [] });
+  });
+
+  test(`FT-0006: when a diagram is driven through the API (${name}), get finds it three ways and each call changes state as the table says`, async ({ page, site }) => {
+    await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+    await waitForDone(page);
+    const r = await page.evaluate(async () => {
+      const ms = window.mermaidStepper;
+      const host = document.getElementById('d1') as HTMLElement;
+      const p = ms.get(host);
+      if (!p) throw new Error('no player');
+      const svgId = (host.querySelector('svg') as SVGSVGElement).id;
+      const out: Record<string, unknown> = {
+        sameByInner: ms.get(host.querySelector('g.node')) === p,
+        sameById: ms.get(svgId) === p,
+        inList: ms.players.length === 1 && ms.players[0] === p,
+        element: p.element === host,
+        version: ms.version,
+      };
+      const total = p.state.total;
+      const seen: [string, unknown][] = [];
+      const note = (label: string) => seen.push([label, { ...p.state }]);
+      p.next(); note('next');
+      p.next(); note('next again');
+      p.prev(); note('prev');
+      p.goto(3, 0.45); note('goto 3 0.45');
+      p.goto(999); note('goto past the end');
+      p.goto(-5); note('goto before the start');
+      p.goto(2);
+      p.play(); note('play');
+      p.pause(); note('pause');
+      p.view('overview'); note('overview');
+      p.view('mermaid'); note('mermaid');
+      p.view('anim'); note('anim');
+      p.reset(); note('reset');
+      p.goto(total);
+      p.push({ name: 'Extra', caption: 'one more step', do: [] });
+      note('push at the end');
+      return { out, total, seen };
+    });
+    expect(r.out).toEqual({ sameByInner: true, sameById: true, inList: true, element: true, version: pkg.version });
+    const T = r.total;
+    const states = Object.fromEntries(r.seen) as Record<string, { step: number; t: number; total: number; playing: boolean; view: string; group: number | null }>;
+    expect(states['next']).toMatchObject({ step: 1, total: T, playing: false, view: 'anim', group: null });
+    expect(states['next again']?.step).toBe(2);
+    expect(states['prev']).toMatchObject({ step: 1, t: 1 });
+    expect(states['goto 3 0.45']).toMatchObject({ step: 3, t: 0.45 });
+    expect(states['goto past the end']).toMatchObject({ step: T, t: 1 });
+    expect(states['goto before the start']).toMatchObject({ step: 0, t: 1 });
+    expect(states['play']).toMatchObject({ playing: true, view: 'anim' });
+    expect(states['pause']).toMatchObject({ playing: false, t: 1 });
+    expect(states['overview']).toMatchObject({ view: 'overview', group: 1, playing: false });
+    expect(states['mermaid']).toMatchObject({ view: 'mermaid', group: null });
+    expect(states['anim']).toMatchObject({ view: 'anim', group: null });
+    expect(states['reset']).toMatchObject({ step: 0, t: 1 });
+    expect(states['push at the end']).toMatchObject({ step: T + 1, total: T + 1 });
+  });
+
+  test(`FT-0006: when install is given a default speed of 2, a diagram that does not write a speed opens at 2× (${name})`, async ({ page, site }) => {
+    await site.open(scriptPage({ diagrams: [source], script: 'mermaidStepper.install(mermaid, { speed: 2 });' }));
+    await waitForDiagrams(page);
+    await expect(page.locator('#d1 [data-ms-part="speed"]')).toHaveValue('2');
+  });
+
+  test(`FT-0006: when attach is called without a source on a drawn diagram, it attaches with the kept source; on an element without an SVG it returns null (${name})`, async ({ page, site }) => {
+    await site.open(scriptPage({ diagrams: [source], before: '<div id="empty"></div>' }));
+    await waitForDiagrams(page);
+    const r = await page.evaluate(() => {
+      const ms = window.mermaidStepper;
+      const host = document.getElementById('d1') as HTMLElement;
+      const total = ms.get(host)?.state.total;
+      ms.get(host)?.destroy();
+      const again = ms.attach(host);
+      return { total, againTotal: again?.state.total, empty: ms.attach(document.getElementById('empty') as HTMLElement) };
+    });
+    expect(r.againTotal).toBe(r.total);
+    expect(r.empty).toBeNull();
+    expect(site.problems).toEqual([expect.stringMatching(/^warning: mermaid-stepper: attach\(\) found no SVG/)]);
+  });
+
+  test(`FT-0006: when destroy is called, the SVG is the same as Mermaid drew it and the controls are gone (${name})`, async ({ page, site }) => {
+    const drawn = async (addOn: 'none' | 'sync') => {
+      await site.open(scriptPage({
+        diagrams: [withLines(source)],
+        addOn,
+        init: { startOnLoad: false, deterministicIds: true },
+        script: 'mermaid.run().then(() => { window.done = true; });',
+      }));
+      await waitForDone(page);
+      return page.evaluate((destroy) => {
+        const host = document.getElementById('d1') as HTMLElement;
+        if (destroy) {
+          const p = window.mermaidStepper.get(host);
+          p?.next();
+          p?.goto(3, 0.5);
+          p?.destroy();
+        }
+        return { svg: host.querySelector('svg')?.outerHTML, html: host.innerHTML };
+      }, addOn === 'sync');
+    };
+    const plain = await drawn('none');
+    const after = await drawn('sync');
+    expect(after.svg).toBe(plain.svg);
+    expect(after.html).toBe(plain.html);
+    expect(await page.locator('[data-ms-part]').count()).toBe(0);
+    expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
+  });
+}

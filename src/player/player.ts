@@ -111,7 +111,7 @@ export class Player {
   private announced = -1;
 
   private readonly controlsShown: boolean;
-  private readonly saved: { attrs: Map<string, string | null>; parent: Node; next: Node | null };
+  private readonly saved: { attrs: Map<string, string | null>; parent: Node };
   private readonly root: HTMLDivElement;
   private readonly stage: HTMLDivElement;
   private readonly parts: {
@@ -146,9 +146,10 @@ export class Player {
     for (const d of checked.items) this.itemIds.add(d.id);
     for (const s of checked.steps) for (const e of s.events) for (const id of eventItems(e)) this.itemIds.add(id);
     this.script = this.replay(checked);
+    this.errorList = sortErrors(this.errorList);
 
     ensureStyles(host.ownerDocument);
-    this.saved = { attrs: new Map(SVG_ATTRS.map((a) => [a, svg.getAttribute(a)])), parent: svg.parentNode ?? host, next: svg.nextSibling };
+    this.saved = { attrs: new Map(SVG_ATTRS.map((a) => [a, svg.getAttribute(a)])), parent: svg.parentNode ?? host };
     this.root = htmlEl('div', { class: 'ms-player' });
     const title = this.script.title;
     if (title) htmlEl('div', { 'data-ms-part': 'title' }, title, this.root);
@@ -280,10 +281,8 @@ export class Player {
     cancelAnimationFrame(this.frame);
     this.resizeWatch?.disconnect();
     this.overlay?.remove();
-    const { parent, next } = this.saved;
-    if (next && next.parentNode === parent) parent.insertBefore(this.svg, next);
-    else if (this.root.parentNode === parent) parent.insertBefore(this.svg, this.root);
-    else parent.appendChild(this.svg);
+    // The wrapper stands where the SVG was. When the page has already removed it, leave the DOM alone.
+    if (this.root.parentNode) this.root.parentNode.insertBefore(this.svg, this.root);
     this.root.remove();
     for (const [name, value] of this.saved.attrs) {
       if (value === null) this.svg.removeAttribute(name);
@@ -561,6 +560,7 @@ export class Player {
   }
 
   private setView(name: View, group?: number): void {
+    if (name === this.currentView && (name !== 'overview' || group === undefined || group === this.overviewGroup)) return;
     this.stopPlaying();
     if (name === 'overview') {
       const groups = this.script.steps.reduce((m, s) => Math.max(m, s.group), 1);

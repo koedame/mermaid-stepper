@@ -19,8 +19,10 @@ export function htmlEl<K extends keyof HTMLElementTagNameMap>(name: K, attrs: At
   return el;
 }
 
+/** Shows or hides an element. `display` is used because a child's `visibility` can override its parent's. */
 export function show(el: Element, visible: boolean): void {
-  el.setAttribute('visibility', visible ? 'visible' : 'hidden');
+  if (visible) el.removeAttribute('display');
+  else el.setAttribute('display', 'none');
 }
 
 export const toneVar = (tone: number): string => `var(--ms-t${tone})`;

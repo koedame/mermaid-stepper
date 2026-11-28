@@ -1,0 +1,40 @@
+import { test, expect, waitForDone } from './support/fixtures';
+import { scriptPage, type AddOn } from './support/pages';
+
+const HTML_LABELS = {
+  flowchart: 'flowchart LR\n  a["<b>bold</b> <img src=x onerror=window.pwned=1> start"] --> b["<i>end</i>"]\n  %% @step Go\n  %% @do X a -> b',
+  stateDiagram: 'stateDiagram-v2\n  a: <b>bold</b> <img src=x onerror=window.pwned=1> start\n  a --> b\n  %% @item X at=a\n  %% @step Go\n  %% @do X -> b',
+};
+
+for (const [name, source] of Object.entries(HTML_LABELS)) {
+  test(`ST-0024: when the security level is strict, the labels Mermaid cleaned are the same with and without the add-on (${name})`, async ({ page, site }) => {
+    const labels = async (addOn: AddOn) => {
+      await site.open(scriptPage({
+        diagrams: [source],
+        addOn,
+        init: { startOnLoad: false, securityLevel: 'strict', deterministicIds: true },
+        script: 'mermaid.run().then(() => { window.done = true; });',
+      }));
+      await waitForDone(page);
+      return page.evaluate(() => Array.from(document.querySelectorAll('#d1 g.node')).map((n) => n.querySelector('.label, text')?.innerHTML ?? ''));
+    };
+    const without = await labels('none');
+    const withLib = await labels('sync');
+    expect(withLib).toEqual(without);
+    expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(1);
+    expect(await page.evaluate(() => window.pwned)).toBeUndefined();
+  });
+
+  test(`ST-0024: when the security level is sandbox, the diagram stays in Mermaid's frame without controls and one sandboxed error is listed (${name})`, async ({ page, site }) => {
+    await site.open(scriptPage({
+      diagrams: [source],
+      harness: true,
+      init: { startOnLoad: false, securityLevel: 'sandbox' },
+      script: 'mermaid.run().then(() => { window.done = true; });',
+    }));
+    await waitForDone(page);
+    expect(await page.locator('#d1 > iframe').count()).toBe(1);
+    expect(await page.locator('[data-ms-part="next"]').count()).toBe(0);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['sandboxed']);
+  });
+}
