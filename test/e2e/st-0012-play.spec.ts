@@ -222,9 +222,11 @@ test('ST-0012: when a diagram plays at speed 2 with stepMs 200 and holdMs 2000, 
   await page.clock.runFor(4000);
   const shown = await page.evaluate(() => window.shownAt as number[]);
   expect(shown.length, 'steps shown').toBe(3);
+  // A step's event is recorded just after the step starts, so a gap can be a few milliseconds
+  // short. Without the speed, the pause alone would be 2000 ms, or the movement 200 ms.
   for (let k = 1; k < shown.length; k++) {
     const gap = shown[k]! - shown[k - 1]!;
-    expect(gap, `from step ${k} to ${k + 1}`).toBeGreaterThanOrEqual(1100);
+    expect(gap, `from step ${k} to ${k + 1}`).toBeGreaterThan(1080);
     expect(gap, `from step ${k} to ${k + 1}`).toBeLessThan(1150);
   }
 });
