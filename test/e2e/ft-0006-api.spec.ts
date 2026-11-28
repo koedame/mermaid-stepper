@@ -154,3 +154,16 @@ test('FT-0006: when attach is called on an SVG that already has a player, it ret
   }, source);
   expect(r).toEqual({ same: true, players: 1, wrappers: 1 });
 });
+
+test('FT-0006: when push is given something that is not an object, or an object whose do is not an array, no step is added and a bad-value error is added for each', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b';
+  await site.open(scriptPage({ diagrams: [source] }));
+  await waitForDiagrams(page);
+  const r = await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    const push = p.push.bind(p) as (input: unknown) => void;
+    for (const input of [null, 'X -> b', 3, { name: 'string do', do: 'X -> b' }, { name: 'no do' }]) push(input);
+    return { total: p.state.total, errors: p.errors.map((e) => e.kind), shown: document.querySelectorAll('#d1 [data-ms-part="errors"] li').length };
+  });
+  expect(r).toEqual({ total: 1, errors: ['bad-value', 'bad-value', 'bad-value', 'bad-value', 'bad-value'], shown: 5 });
+});

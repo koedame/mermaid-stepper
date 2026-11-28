@@ -5,7 +5,8 @@ import { LIMITS } from '../script/types.js';
 import type { World } from '../script/timeline.js';
 import { buildTimeline } from '../script/timeline.js';
 import { isError, parseEvent } from '../script/event.js';
-import { eventItems, sortErrors } from '../script/parse.js';
+import { sortErrors } from '../script/parse.js';
+import { Budget } from '../script/budget.js';
 import { toNumber } from '../script/options.js';
 import { diagramColors } from './colors.js';
 import { fillLegend } from './legend.js';
@@ -96,7 +97,10 @@ export class Player {
   private map: DiagramMap;
   private overlay: Overlay | null = null;
   private errorList: ScriptError[];
-  private readonly itemIds = new Set<string>();
+  /** What the script uses, counted against the limits; `push` adds to it. */
+  private readonly budget = new Budget();
+  /** Characters given to `push` so far. */
+  private pushedText = 0;
 
   private stepNo = 0;
   private progress = 1;
@@ -143,9 +147,9 @@ export class Player {
     this.loop = options.loop === 'on';
     this.controlsShown = options.controls === 'on' && options.mode !== 'static';
 
+    this.budget.take(script.items.map((d) => d.id), script.notes.map((n) => n.node));
+    for (const s of script.steps) this.budget.takeEvents(s.events);
     const checked = dropUnknownNodes(script, map, this.errorList);
-    for (const d of checked.items) this.itemIds.add(d.id);
-    for (const s of checked.steps) for (const e of s.events) for (const id of eventItems(e)) this.itemIds.add(id);
     this.script = this.replay(checked);
     this.errorList = sortErrors(this.errorList);
 
@@ -476,30 +480,33 @@ export class Player {
   }
 
   /** Reads a step given to `push`. Returns `null` (and records why) when it cannot be added. */
-  private readPushed(input: PushStep): Step | null {
-    if (this.total >= LIMITS.steps) {
-      this.errorList.push({ kind: 'over-limit', line: null, message: `A diagram can have at most ${LIMITS.steps} steps; the pushed step was not added` });
+  private readPushed(input: unknown): Step | null {
+    const refuse = (kind: 'bad-value' | 'over-limit', why: string): null => {
+      this.errorList.push({ kind, line: null, message: `${why}; the pushed step was not added` });
       return null;
-    }
-    const raw = input && typeof input === 'object' ? input : ({} as PushStep);
-    const list = Array.isArray(raw.do) ? raw.do : [];
-    if (list.length > LIMITS.eventsPerStep) {
-      this.errorList.push({ kind: 'over-limit', line: null, message: `A step can have at most ${LIMITS.eventsPerStep} events; the pushed step was not added` });
-      return null;
-    }
+    };
+    if (!input || typeof input !== 'object') return refuse('bad-value', 'push takes an object: { name, caption?, do: [...], dur?, beat? }');
+    const raw = input as Partial<Record<keyof PushStep, unknown>>;
+    if (!Array.isArray(raw.do)) return refuse('bad-value', '"do" must be an array of event strings');
+    const list = raw.do.map(String);
+    const texts = [raw.name, raw.caption, raw.beat].filter((t) => t !== undefined && t !== null).map(String).concat(list);
+    const length = texts.reduce((n, t) => n + t.length, 0);
+    if (this.pushedText + length > LIMITS.pushedText) return refuse('over-limit', `The text given to push can add up to at most ${LIMITS.pushedText} characters`);
+    if (this.total >= LIMITS.steps) return refuse('over-limit', `A diagram can have at most ${LIMITS.steps} steps`);
+    if (list.length > LIMITS.eventsPerStep) return refuse('over-limit', `A step can have at most ${LIMITS.eventsPerStep} events`);
+    if (list.some((t) => t.length > LIMITS.lineLength)) return refuse('over-limit', `An event can have at most ${LIMITS.lineLength} characters`);
     const events: ScriptEvent[] = [];
+    const mistakes: ScriptError[] = [];
     for (const text of list) {
-      const e = parseEvent(String(text), null);
-      if (isError(e)) this.errorList.push(e);
-      else events.push(e);
+      const e = parseEvent(text, null);
+      if (!isError(e)) events.push(e);
+      else if (e.kind === 'over-limit') return refuse('over-limit', e.message);
+      else mistakes.push(e);
     }
-    const ids = new Set(this.itemIds);
-    for (const e of events) for (const id of eventItems(e)) ids.add(id);
-    if (ids.size > LIMITS.items) {
-      this.errorList.push({ kind: 'over-limit', line: null, message: `A diagram can have at most ${LIMITS.items} items; the pushed step was not added` });
-      return null;
-    }
-    for (const id of ids) this.itemIds.add(id);
+    const over = this.budget.takeEvents(events);
+    if (over !== null) return refuse('over-limit', `The diagram would have ${over}`);
+    this.pushedText += length;
+    this.errorList.push(...mistakes);
     let dur = 1;
     if (raw.dur !== undefined) {
       const n = Number(raw.dur);
