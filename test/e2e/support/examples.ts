@@ -35,10 +35,15 @@ export const EXAMPLE_NODES: Record<ExampleName, string[]> = {
   cache: ['ui', 'app', 'cache', 'db'],
 };
 
-/** Adds option lines right after the first line, so the other line numbers move by the same amount. */
-export function withOptions(source: string, ...options: string[]): string {
+/** Adds lines right after the first line, so the other line numbers move by the same amount. */
+export function afterFirstLine(source: string, ...lines: string[]): string {
   const [head, ...rest] = source.split('\n');
-  return [head, ...options.map((o) => `  %% @option ${o}`), ...rest].join('\n');
+  return [head, ...lines, ...rest].join('\n');
+}
+
+/** Adds option lines right after the first line. */
+export function withOptions(source: string, ...options: string[]): string {
+  return afterFirstLine(source, ...options.map((o) => `  %% @option ${o}`));
 }
 
 /** The examples with short steps, for tests that wait for playback. */

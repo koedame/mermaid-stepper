@@ -1,9 +1,9 @@
 import { test, expect, waitForDiagrams, waitForProcessed } from './support/fixtures';
 import { scriptPage } from './support/pages';
-import { PAIR } from './support/examples';
+import { afterFirstLine, PAIR } from './support/examples';
 
 /** Inserts a line after the first line; it becomes line 2. */
-const insert = (source: string, line: string) => source.replace('\n', `\n${line}\n`);
+const insert = (source: string, line: string) => afterFirstLine(source, line);
 
 const FORMS: { kind: string; line: Record<string, string> }[] = [
   { kind: 'trailing-script', line: { 'queue (flowchart)': '  src --> q %% @do A -> q', 'approval (stateDiagram-v2)': '  draft --> mgr %% @do r -> mgr' } },

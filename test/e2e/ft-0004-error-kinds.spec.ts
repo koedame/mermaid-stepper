@@ -1,6 +1,6 @@
 import { test, expect, waitForProcessed } from './support/fixtures';
 import { scriptPage, type AddOn } from './support/pages';
-import { PAIR, withLines } from './support/examples';
+import { afterFirstLine, PAIR, withLines } from './support/examples';
 
 interface Case {
   kind: string;
@@ -15,7 +15,7 @@ const appended = (source: string, ...lines: string[]) => {
   const s = withLines(source, ...lines);
   return { source: s, line: s.split('\n').length };
 };
-const second = (source: string, line: string) => ({ source: source.replace('\n', `\n${line}\n`), line: 2 });
+const second = (source: string, line: string) => ({ source: afterFirstLine(source, line), line: 2 });
 
 const CASES: Case[] = [
   { kind: 'unknown-directive', animated: true, make: (s) => appended(s, '  %% @nonsense here') },

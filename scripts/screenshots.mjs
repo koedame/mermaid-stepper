@@ -12,7 +12,11 @@ const examples = ['queue', 'approval', 'cpu', 'cache'];
 const widths = [400, 1200];
 
 const escape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-const wide = (s) => s.replace('\n', '\n  %% @option spacing wide\n');
+/** Adds the spacing option right after the first line. */
+const wide = (s) => {
+  const [head, ...rest] = s.split('\n');
+  return [head, '  %% @option spacing wide', ...rest].join('\n');
+};
 
 function page(source) {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">

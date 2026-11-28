@@ -1,18 +1,18 @@
 import { test, expect } from '../support/fixtures';
-import { example, EXAMPLE_NAMES, withLines } from '../support/examples';
+import { afterFirstLine, example, EXAMPLE_NAMES, withLines } from '../support/examples';
 import { parse } from '../../../src/script/parse.js';
 
 const queue = example('queue');
 const SOURCES: string[] = [
   ...EXAMPLE_NAMES.map(example),
   withLines(queue, '  %% @nonsense here'),
-  queue.replace('\n', '\n  %% @dur 2\n'),
+  afterFirstLine(queue, '  %% @dur 2'),
   withLines(queue, '  %% @do A =>'),
   withLines(queue, '  %% @option speed 3'),
   withLines(queue, '  %% @do NOBODY -> q'),
-  queue.replace('\n', '\n  src --> q %% @do A -> q\n'),
-  queue.replace('\n', '\n  %% @title %%{init: {"theme": "dark"}}%%\n'),
-  queue.replace('\n', '\n%%\n'),
+  afterFirstLine(queue, '  src --> q %% @do A -> q'),
+  afterFirstLine(queue, '  %% @title %%{init: {"theme": "dark"}}%%'),
+  afterFirstLine(queue, '%%'),
   'sequenceDiagram\n  A->>B: hello\n  %% @step Ask\n  %% @do X A -> B',
   withLines(queue, ...Array.from({ length: 501 }, (_, i) => `  %% @step extra ${i}`)),
   'flowchart LR\n  a --> b\n',
