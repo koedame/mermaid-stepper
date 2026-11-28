@@ -235,7 +235,7 @@ A player has:
 | Name | What it does |
 |---|---|
 | `next()` / `prev()` | One step forward or back. Only in the *Animated* view; in the other views they do nothing |
-| `goto(step, t = 1)` | Shows that step at that progress. The same `goto` always shows the same picture. A `step` that is not a finite number changes nothing, and the console says so |
+| `goto(step, t = 1)` | Shows that step at that progress. The picture depends only on the script and the drawing, so the same `goto` shows the same picture until `push()` adds a step; where items wait is then chosen again from all the steps, so a step shown before can look different (its items on another side of a node, or at another size). A `step` that is not a finite number changes nothing, and the console says so |
 | `play()` / `pause()` | Starts or stops playing. `play()` works only in the *Animated* view |
 | `reset()` | Goes back to before the first step |
 | `view(name, group?)` | `'anim'`, `'mermaid'` or `'overview'`. Another name changes nothing, and the console says so |

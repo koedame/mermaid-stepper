@@ -364,3 +364,59 @@ test('FT-0009: when an edge comes into a node of a left-to-right diagram from ab
   expect(sideOf(tag, seen.nodes['c']!)).toBe('below');
   expect((tag.x1 - tag.x0) * seen.unit, 'the width of the tag, in units').toBeCloseTo(60, 0);
 });
+
+/** Items, nodes and free places seen on screen, with the units of the drawing per pixel. */
+const unitsSeen = (page: Page, step: number, host = 'd1') => page.evaluate(([k, h]) => {
+  window.mermaidStepper.get(document.getElementById(h as string))!.goto(k as number, 1);
+  const seen = window.__T.onScreen(`#${h}`);
+  const unit = window.__T.unitsPerPixel(`#${h}`);
+  const rect = (el: Element) => { const b = el.getBoundingClientRect(); return { x0: b.left, y0: b.top, x1: b.right, y1: b.bottom }; };
+  const cells = Array.from(document.querySelectorAll(`#${h} .ms-cell`)).filter((c) => window.__T.isSeen(c)).map(rect);
+  return { ...seen, unit, cells };
+}, [step, host] as const);
+
+test('FT-0009: when one step crowds five items onto a node with two free places, the step before, with one item there, looks as it does without the crowded step, its item in the first free place; the crowded step shows all five smaller, in and after the free places, covering nothing', async ({ page, site }) => {
+  const one = ['flowchart LR', '  a[Start] --> b[Mid] --> c[End]', '  x[Above] --> b', '  %% @cap b 2', '  %% @step one', '  %% @do A at b'];
+  const crowded = [...one, '  %% @step crowd', ...['B', 'C', 'D', 'E'].map((id) => `  %% @do ${id} at b`)];
+  await site.open(scriptPage({ diagrams: [crowded.join('\n'), one.join('\n')], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  const same = (a: Rect, b: Rect) => Math.abs(a.x0 - b.x0) < 0.5 && Math.abs(a.y0 - b.y0) < 0.5 && Math.abs(a.x1 - b.x1) < 0.5 && Math.abs(a.y1 - b.y1) < 0.5;
+  /** A box in units of the drawing, from the top left corner of node b. */
+  const fromB = (r: Rect, seen: { nodes: Record<string, Rect>; unit: number }) => {
+    const b = seen.nodes['b']!;
+    return { x0: (r.x0 - b.x0) * seen.unit, y0: (r.y0 - b.y0) * seen.unit, x1: (r.x1 - b.x0) * seen.unit, y1: (r.y1 - b.y0) * seen.unit };
+  };
+  const first = await unitsSeen(page, 1, 'd1');
+  const alone = await unitsSeen(page, 1, 'd2');
+  const a = first.items['A']!;
+  expect(same(fromB(a, first), fromB(alone.items['A']!, alone)), 'A at step 1 is where it is without the crowded step').toBe(true);
+  expect(first.cells.map((c) => fromB(c, first)).every((c, k) => same(c, fromB(alone.cells[k]!, alone))), 'the free places at step 1 are where they are without the crowded step').toBe(true);
+  expect(first.cells, 'free places at step 1').toHaveLength(2);
+  expect(first.cells.filter((c) => same(c, a)), 'A fills a free place of its size').toHaveLength(1);
+  expectClear(first, 1);
+  const crowd = await unitsSeen(page, 2, 'd1');
+  expect(Object.keys(crowd.items).sort()).toEqual(['A', 'B', 'C', 'D', 'E']);
+  for (const [id, r] of Object.entries(crowd.items)) expect(r.x1 - r.x0, `the width of ${id} at step 2`).toBeLessThan(a.x1 - a.x0 - 1);
+  expect(crowd.cells.filter((c) => same(c, crowd.items['A']!) || same(c, crowd.items['B']!)), 'A and B fill the two free places').toHaveLength(2);
+  expectClear(crowd, 2);
+});
+
+test('FT-0009: when two items of a node are declared 240 wide, the items of the other nodes take the room of their own width: every item is shown at full size, covering nothing', async ({ page, site }) => {
+  const source = [
+    'flowchart LR',
+    '  a[A node with a really quite long label inside it] --> b[Short] --> c[Another rather long label for a node]',
+    '  %% @item A A very long item name that will not fit w=240',
+    '  %% @item B Another very long item name w=240',
+    '  %% @step s1',
+    '  %% @do A at a',
+    '  %% @do B at a',
+    '  %% @do C at b',
+    '  %% @do D at c',
+  ].join('\n');
+  await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  const seen = await unitsSeen(page, 1);
+  const width = (id: string) => (seen.items[id]!.x1 - seen.items[id]!.x0) * seen.unit;
+  expect({ A: width('A'), B: width('B'), C: width('C'), D: width('D') }).toEqual({ A: expect.closeTo(240, 0), B: expect.closeTo(240, 0), C: expect.closeTo(60, 0), D: expect.closeTo(60, 0) });
+  expectClear(seen, 1);
+});
