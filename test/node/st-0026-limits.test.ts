@@ -78,3 +78,13 @@ describe('ST-0026: limits', () => {
     expect(mistakes(flow('%% @step s', `%% @do A a -> b not ${not(21)}`))).toEqual([['over-limit', 4]]);
   });
 });
+
+describe('ST-0026: reading long sources', () => {
+  test('ST-0026: when an element holds 200,000 indented lines, reading its source as Mermaid does neither throws nor takes long', async () => {
+    const { dedent } = await import('../../src/intercept/source.js');
+    const text = `flowchart LR\n${'  a --> b\n'.repeat(200_000)}`;
+    let out = '';
+    expect(cpuTime(() => { out = dedent(text); })).toBeLessThan(2000);
+    expect(out.split('\n')[1]).toBe('a --> b');
+  });
+});

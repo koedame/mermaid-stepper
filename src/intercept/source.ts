@@ -15,7 +15,9 @@ export function dedent(text: string): string {
   let s = text.replace(/\r?\n([\t ]*)$/, '');
   const matches = s.match(/\n([\t ]+|(?!\s).)/g);
   if (matches) {
-    const min = Math.min(...matches.map((m) => m.match(/[\t ]/g)?.length ?? 0));
+    // A loop, not Math.min(...): a long source has more lines than a call can take arguments.
+    let min = Infinity;
+    for (const m of matches) min = Math.min(min, m.match(/[\t ]/g)?.length ?? 0);
     s = s.replace(new RegExp(`\n[\t ]{${min}}`, 'g'), '\n');
   }
   return s.replace(/^\r?\n/, '');
