@@ -78,3 +78,48 @@ test('IT-0002: when a "spacing wide" diagram and another diagram with its own sp
   };
   expect(await gapOf('sync')).toBeCloseTo(await gapOf('none'), 1);
 });
+
+const [, QUEUE_SOURCE] = PAIR[0] as [string, string];
+
+for (const [what, replace] of [
+  ['has no registerExternalDiagrams', 'mermaid.registerExternalDiagrams = undefined;'],
+  ['cannot register its diagram types', 'mermaid.registerExternalDiagrams = () => Promise.reject(new Error("cannot register (test)"));'],
+] as const) {
+  test(`IT-0002: when Mermaid ${what}, a diagram that writes "spacing wide" is drawn with Mermaid's own spacing, stays animated, and lists one bad-value mistake on that line`, async ({ page, site }) => {
+    const wide = withOptions(QUEUE_SOURCE, 'spacing wide');
+    const capture = async (addOn: AddOn, source: string) => {
+      await site.open(scriptPage({
+        diagrams: [source],
+        addOn,
+        harness: true,
+        init: { startOnLoad: false },
+        script: `${replace} mermaid.run().then(() => { window.done = true; }, (e) => { window.failure = String(e); window.done = true; });`,
+      }));
+      await waitForDone(page);
+      return page.evaluate(() => ({ failure: window.failure ?? null, nodes: window.__T.nodes('#d1') }));
+    };
+    const plain = await capture('none', QUEUE_SOURCE);
+    const withLib = await capture('sync', wide);
+    expect(withLib.failure).toBeNull();
+    for (const [id, box] of Object.entries(plain.nodes)) {
+      for (const c of ['x0', 'y0', 'x1', 'y1'] as const) expect(Math.abs((withLib.nodes[id]?.[c] ?? NaN) - box[c]), `${id}.${c}`).toBeLessThan(0.01);
+    }
+    expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(1);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line]))).toEqual([['bad-value', 2]]);
+  });
+}
+
+test('IT-0002: when a second run reaches a "spacing wide" diagram before Mermaid has drawn it, the source and the line numbers it reports are still those written', async ({ page, site }) => {
+  const wide = `${withOptions(QUEUE_SOURCE, 'spacing wide')}\n  %% @do A -> nowhere`;
+  const lines = wide.split('\n').length;
+  await site.open(scriptPage({
+    diagrams: [QUEUE_SOURCE, wide],
+    harness: true,
+    init: { startOnLoad: false },
+    // Mermaid draws the elements one after the other; when the first one is drawn, the second one is not yet.
+    script: `let again = null; mermaid.run({ querySelector: '.mermaid', postRenderCallback: () => { again ??= mermaid.run({ nodes: [document.getElementById('d2')] }); } }).then(() => again).then(() => { window.done = true; });`,
+  }));
+  await waitForDone(page);
+  expect(await page.evaluate(() => window.__T.shownErrors('d2').map((e) => [e.kind, e.line]))).toEqual([['unknown-node', lines]]);
+  expect(await page.evaluate(() => window.mermaidStepper.get(document.getElementById('d2'))?.state.total)).toBeGreaterThan(0);
+});

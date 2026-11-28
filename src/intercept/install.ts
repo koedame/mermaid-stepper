@@ -1,4 +1,4 @@
-import type { Options, ParseResult, ScriptError } from '../script/types.js';
+import type { Direction, Options, ParseResult, ScriptError } from '../script/types.js';
 import { FATAL_KINDS } from '../script/types.js';
 import { hasScript, parse } from '../script/parse.js';
 import { isOptionName, readOption, resolveOptions } from '../script/options.js';
@@ -55,15 +55,19 @@ interface Pending {
   drawn: boolean;
 }
 
-/** What `prepare` found. `spaced` is set when a source got a spacing directive from us. */
+/** What `prepare` found. */
 interface Prepared {
   pending: Pending[];
-  spaced: boolean;
+  /** Diagrams that write `spacing wide`: they get a spacing directive once Mermaid can take it. */
+  wide: { item: Pending; direction: Direction }[];
   /** Elements whose source could not be read; their mistake is shown once Mermaid has drawn them. */
   failed: { element: Element; entry: ScriptError }[];
 }
 
-const NOTHING: Prepared = { pending: [], spaced: false, failed: [] };
+const NOTHING: Prepared = { pending: [], wide: [], failed: [] };
+
+/** Elements whose text we changed for `spacing wide`: the text we wrote, and the source as written. */
+const spaced = new WeakMap<Element, { text: string; source: string }>();
 
 /** Whether to give Mermaid a copy of the source with the spacing directive. */
 function wantsWideSpacing(parsed: ParseResult): boolean {
@@ -73,26 +77,26 @@ function wantsWideSpacing(parsed: ParseResult): boolean {
 
 /**
  * Keeps the source of each element Mermaid will draw, and finds the mistakes that must be
- * reported even when Mermaid cannot draw the diagram. For `@option spacing wide`, gives
- * Mermaid a copy of the source with a spacing directive (the kept source stays as written).
+ * reported even when Mermaid cannot draw the diagram, and the diagrams that want wide spacing.
  */
 function prepare(elements: Element[]): Prepared {
-  const prepared: Prepared = { pending: [], spaced: false, failed: [] };
+  const prepared: Prepared = { pending: [], wide: [], failed: [] };
   for (const element of elements) {
     // One element that cannot be read must not keep the others from getting a player.
     try {
       if (element.getAttribute('data-processed')) continue;
       // Mermaid is about to draw this element again: an old list of mistakes no longer applies.
       showStaticErrors(element, []);
-      const source = elementSource(element);
+      // An element we gave a spacing directive, read again before Mermaid drew it, still has the source as written.
+      const read = elementSource(element);
+      const kept = spaced.get(element);
+      const source = kept && kept.text === read ? kept.source : read;
       rememberSource(element, source);
       if (!hasScript(source)) continue;
       const parsed = parse(source);
-      prepared.pending.push({ element, source, parsed, drawn: false });
-      if (parsed.script && wantsWideSpacing(parsed)) {
-        element.textContent = withWideSpacing(source, parsed.script.direction);
-        prepared.spaced = true;
-      }
+      const item: Pending = { element, source, parsed, drawn: false };
+      prepared.pending.push(item);
+      if (parsed.script && wantsWideSpacing(parsed)) prepared.wide.push({ item, direction: parsed.script.direction });
     } catch (error) {
       prepared.failed.push({ element, entry: internalError(error, { phase: 'prepare', element }) });
     }
@@ -104,11 +108,52 @@ function prepare(elements: Element[]): Prepared {
  * Mermaid's `run` reads directives from each source before it has registered its diagram types
  * when the page never called `initialize`, and then fails on any source with an init directive.
  * Registering an empty list of extra diagrams registers the built-in types without touching
- * the config, so the spacing directive cannot make the page's diagrams fail.
+ * the config, so the spacing directive cannot make the page's diagrams fail. Resolves to
+ * whether that worked.
  */
-function registerDiagramTypes(m: MermaidLike): void {
-  const result = m.registerExternalDiagrams?.([]);
-  if (result && typeof (result as Promise<void>).catch === 'function') (result as Promise<void>).catch(() => undefined);
+async function registerDiagramTypes(m: MermaidLike): Promise<boolean> {
+  if (typeof m.registerExternalDiagrams !== 'function') return false;
+  try {
+    await m.registerExternalDiagrams([]);
+    return true;
+  } catch (error) {
+    console.warn('mermaid-stepper: Mermaid could not register its diagram types, so "spacing wide" is not used.', error);
+    return false;
+  }
+}
+
+const SPACING_LINE = /^\s*%%\s*@option\s+spacing\s+wide\s*$/;
+
+/** Registers Mermaid's diagram types and then gives the diagrams their spacing; never rejects. */
+async function withSpacing(m: MermaidLike, prepared: Prepared): Promise<void> {
+  const possible = await registerDiagramTypes(m);
+  try {
+    applySpacing(prepared, possible);
+  } catch (error) {
+    internalError(error, { phase: 'prepare' });
+  }
+}
+
+/**
+ * Gives each diagram that wants wide spacing its spacing directive, or, when Mermaid cannot
+ * take one, keeps Mermaid's spacing and lists why (the diagram is still animated).
+ */
+function applySpacing(prepared: Prepared, possible: boolean): void {
+  for (const { item, direction } of prepared.wide) {
+    // Another call has handed the element to Mermaid meanwhile; its text must not change under it.
+    if (item.element.getAttribute('data-processed')) continue;
+    if (possible) {
+      const text = withWideSpacing(item.source, direction);
+      item.element.textContent = text;
+      spaced.set(item.element, { text, source: item.source });
+      continue;
+    }
+    const index = item.source.split('\n').findIndex((l) => SPACING_LINE.test(l));
+    item.parsed = {
+      ...item.parsed,
+      errors: [...item.parsed.errors, { kind: 'bad-value', line: index < 0 ? null : index + 1, message: '"spacing wide" needs a Mermaid that can register its diagram types first (registerExternalDiagrams); Mermaid\'s own spacing is used' }],
+    };
+  }
 }
 
 /** The elements Mermaid's `run` will draw. With neither `nodes` nor `querySelector` it draws none (and fails). */
@@ -222,18 +267,18 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
   m.run = function (this: unknown, options?: RunOptions) {
     let call = options;
     let prepared = NOTHING;
+    const run = () => settle(originalRun.call(this, call), prepared);
     try {
       // Called with no argument, Mermaid draws `.mermaid`. Passing our callback needs an object,
       // so that default is written out; any object the page passes is left as it is.
       const opts: RunOptions = options === undefined ? { querySelector: '.mermaid' } : { ...options };
       prepared = prepare(targets(opts));
-      if (prepared.spaced) registerDiagramTypes(m);
       opts.postRenderCallback = chainCallback(prepared.pending, options?.postRenderCallback);
       call = opts;
     } catch (error) {
       internalError(error, { phase: 'prepare' });
     }
-    return settle(originalRun.call(this, call), prepared);
+    return prepared.wide.length === 0 ? run() : withSpacing(m, prepared).then(run);
   };
 
   const originalInit = m.init;
@@ -241,6 +286,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
     m.init = function (this: unknown, config?: unknown, nodes?: unknown, callback?: Callback) {
       let wrapped = callback;
       let prepared = NOTHING;
+      const init = () => settle(originalInit.call(this, config, nodes, wrapped), prepared);
       try {
         // The same targets Mermaid's init picks: a selector, one element, or a list of them.
         const list = typeof nodes === 'string'
@@ -251,12 +297,11 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
               ? Array.from(nodes as ArrayLike<Element>)
               : Array.from(document.querySelectorAll('.mermaid'));
         prepared = prepare(list);
-        if (prepared.spaced) registerDiagramTypes(m);
         wrapped = chainCallback(prepared.pending, callback);
       } catch (error) {
         internalError(error, { phase: 'prepare' });
       }
-      return settle(originalInit.call(this, config, nodes, wrapped), prepared);
+      return prepared.wide.length === 0 ? init() : withSpacing(m, prepared).then(init);
     };
   }
 
