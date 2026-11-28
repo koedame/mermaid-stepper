@@ -1,4 +1,4 @@
-import type { Options, ParseResult } from '../script/types.js';
+import type { Options, ParseResult, ScriptError } from '../script/types.js';
 import { FATAL_KINDS } from '../script/types.js';
 import { hasScript, parse } from '../script/parse.js';
 import { isOptionName, readOption, resolveOptions } from '../script/options.js';
@@ -58,7 +58,11 @@ interface Pending {
 interface Prepared {
   pending: Pending[];
   spaced: boolean;
+  /** Elements whose source could not be read; their mistake is shown once Mermaid has drawn them. */
+  failed: { element: Element; entry: ScriptError }[];
 }
+
+const NOTHING: Prepared = { pending: [], spaced: false, failed: [] };
 
 /** Whether to give Mermaid a copy of the source with the spacing directive. */
 function wantsWideSpacing(parsed: ParseResult): boolean {
@@ -72,21 +76,25 @@ function wantsWideSpacing(parsed: ParseResult): boolean {
  * Mermaid a copy of the source with a spacing directive (the kept source stays as written).
  */
 function prepare(elements: Element[]): Prepared {
-  const pending: Pending[] = [];
-  let spaced = false;
+  const prepared: Prepared = { pending: [], spaced: false, failed: [] };
   for (const element of elements) {
-    if (element.getAttribute('data-processed')) continue;
-    const source = elementSource(element);
-    rememberSource(element, source);
-    if (!hasScript(source)) continue;
-    const parsed = parse(source);
-    pending.push({ element, source, parsed, drawn: false });
-    if (parsed.script && wantsWideSpacing(parsed)) {
-      element.textContent = withWideSpacing(source, parsed.script.direction);
-      spaced = true;
+    // One element that cannot be read must not keep the others from getting a player.
+    try {
+      if (element.getAttribute('data-processed')) continue;
+      const source = elementSource(element);
+      rememberSource(element, source);
+      if (!hasScript(source)) continue;
+      const parsed = parse(source);
+      prepared.pending.push({ element, source, parsed, drawn: false });
+      if (parsed.script && wantsWideSpacing(parsed)) {
+        element.textContent = withWideSpacing(source, parsed.script.direction);
+        prepared.spaced = true;
+      }
+    } catch (error) {
+      prepared.failed.push({ element, entry: internalError(error, { phase: 'prepare', element }) });
     }
   }
-  return { pending, spaced };
+  return prepared;
 }
 
 /**
@@ -129,8 +137,9 @@ function drawn(id: string, pending: Pending[]): void {
   }
 }
 
-/** After Mermaid has finished: report diagrams it could not draw, and sandboxed ones. */
-function finish(pending: Pending[]): void {
+/** After Mermaid has finished: report diagrams it could not draw, sandboxed ones, and ones that could not be read. */
+function finish({ pending, failed }: Prepared): void {
+  for (const { element, entry } of failed) showStaticErrors(element, [entry]);
   for (const item of pending) {
     if (item.drawn) continue;
     const svg = drawnSvg(item.element);
@@ -153,7 +162,7 @@ function chainCallback(pending: Pending[], user: Callback | undefined): Callback
     try {
       drawn(id, pending);
     } catch (error) {
-      internalError(error);
+      internalError(error, { phase: 'attach', id });
     }
     return user ? user(id) : undefined;
   };
@@ -162,9 +171,9 @@ function chainCallback(pending: Pending[], user: Callback | undefined): Callback
 function settle(result: Promise<void>, prepared: Prepared): Promise<void> {
   const done = () => {
     try {
-      finish(prepared.pending);
+      finish(prepared);
     } catch (error) {
-      internalError(error);
+      internalError(error, { phase: 'attach' });
     }
   };
   return Promise.resolve(result).then(
@@ -196,7 +205,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
   const originalRun = m.run;
   m.run = function (this: unknown, options?: RunOptions) {
     let call = options;
-    let prepared: Prepared = { pending: [], spaced: false };
+    let prepared = NOTHING;
     try {
       const opts: RunOptions = { ...(options ?? {}) };
       // Mermaid needs one of the two; with neither it fails. Fill in its own default.
@@ -206,7 +215,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
       opts.postRenderCallback = chainCallback(prepared.pending, options?.postRenderCallback);
       call = opts;
     } catch (error) {
-      internalError(error);
+      internalError(error, { phase: 'prepare' });
     }
     return settle(originalRun.call(this, call), prepared);
   };
@@ -215,7 +224,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
   if (typeof originalInit === 'function') {
     m.init = function (this: unknown, config?: unknown, nodes?: unknown, callback?: Callback) {
       let wrapped = callback;
-      let prepared: Prepared = { pending: [], spaced: false };
+      let prepared = NOTHING;
       try {
         // The same targets Mermaid's init picks: a selector, one element, or a list of them.
         const list = typeof nodes === 'string'
@@ -229,7 +238,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
         if (prepared.spaced) registerDiagramTypes(m);
         wrapped = chainCallback(prepared.pending, callback);
       } catch (error) {
-        internalError(error);
+        internalError(error, { phase: 'prepare' });
       }
       return settle(originalInit.call(this, config, nodes, wrapped), prepared);
     };
@@ -250,7 +259,7 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
         watchPage();
       }
     } catch (error) {
-      internalError(error);
+      internalError(error, { phase: 'render', id });
     }
     const result = originalRender.call(this, id, call, container);
     if (!scripted) return result;
@@ -269,11 +278,11 @@ export function install<T>(mermaid: T, options?: Partial<Record<keyof Options, u
               const svg = Array.from(element.querySelectorAll('svg')).find((s) => s.id === id);
               if (svg) attachInserted(svg);
             } catch (error) {
-              internalError(error);
+              internalError(error, { phase: 'attach', id });
             }
           };
         } catch (error) {
-          internalError(error);
+          internalError(error, { phase: 'attach', id });
         }
         return r;
       },

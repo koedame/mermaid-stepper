@@ -180,3 +180,22 @@ test('FT-0006: when attach is called with a different source on a diagram that h
   }, source);
   expect(r).toEqual({ same: false, total: 2, players: 1, wrappers: 1, svgs: 1 });
 });
+
+test('FT-0006: when a player is destroyed while playing, later calls on it do nothing: no timers, no step events, and the SVG stays as Mermaid drew it', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b --> c\n  %% @option stepMs 200\n  %% @option holdMs 50\n  %% @option loop on\n  %% @step one\n  %% @do X a -> b\n  %% @step two\n  %% @do X -> c';
+  await site.open(scriptPage({ diagrams: [source] }));
+  await waitForDiagrams(page);
+  const r = await page.evaluate(async () => {
+    const p = window.mermaidStepper.players[0]!;
+    p.play();
+    await new Promise((res) => setTimeout(res, 300));
+    p.destroy();
+    const svg = (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML;
+    const before = window.events.length;
+    p.next(); p.play(); p.goto(2); p.view('overview'); p.push({ name: 'more', do: ['X -> a'] });
+    await new Promise((res) => setTimeout(res, 800));
+    return { events: window.events.length - before, same: (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML === svg, playing: p.state.playing, parts: document.querySelectorAll('#d1 [data-ms-part]').length };
+  });
+  expect(r).toEqual({ events: 0, same: true, playing: false, parts: 0 });
+  expect(site.problems).toEqual([]);
+});

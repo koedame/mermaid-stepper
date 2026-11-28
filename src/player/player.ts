@@ -15,6 +15,7 @@ import type { Busy, StepPlan } from './plan.js';
 import { planSteps, usedEffects } from './plan.js';
 import { htmlEl, toneVar } from './svg.js';
 import { ensureStyles } from './styles.js';
+import { internalError, showStaticErrors, unreadableDiagram, type Phase } from '../report.js';
 
 export type View = 'anim' | 'mermaid' | 'overview';
 
@@ -115,6 +116,10 @@ export class Player {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private building = true;
   private announced = -1;
+  /** Set once the player is removed (destroyed, dropped or stopped by a failure); it then does nothing. */
+  private destroyed = false;
+  /** `mode play` on a diagram drawn while hidden: it starts once the diagram is shown. */
+  private playWhenShown = false;
 
   private readonly controlsShown: boolean;
   private readonly saved: { attrs: Map<string, string | null>; parent: Node };
@@ -180,21 +185,59 @@ export class Player {
     }
     this.showErrors();
 
-    if (hasSize(map)) this.layout();
-    else this.waitForSize();
+    try {
+      if (hasSize(map)) this.layout();
+      else this.waitForSize();
 
-    this.stepNo = Math.min(options.step, this.total);
-    this.progress = options.t;
-    if (options.view === 'overview') this.setView('overview', options.group);
-    else if (options.view === 'mermaid') this.setView('mermaid');
-    else this.render();
+      this.stepNo = Math.min(options.step, this.total);
+      this.progress = options.t;
+      if (options.view === 'overview') this.setView('overview', options.group);
+      else if (options.view === 'mermaid') this.setView('mermaid');
+      else this.render();
+    } catch (error) {
+      // The caller puts the drawing back; nothing of this player may carry on.
+      this.resizeWatch?.disconnect();
+      this.resizeWatch = null;
+      throw error;
+    }
     this.building = false;
   }
 
   /** Announces the player and, for `mode play`, starts playing. Called once it is registered. */
   start(): void {
-    this.dispatch(EVENT.ready, { total: this.total, errors: this.errors });
-    if (this.options.mode === 'play' && this.currentView === 'anim' && !reducedMotion()) this.play();
+    this.guard('play', () => {
+      this.dispatch(EVENT.ready, { total: this.total, errors: this.errors });
+      if (this.options.mode !== 'play' || this.currentView !== 'anim' || reducedMotion()) return;
+      // Hidden when drawn: nothing can be seen yet, so playing waits until the diagram is shown.
+      if (this.overlay) this.play();
+      else this.playWhenShown = true;
+    });
+  }
+
+  /**
+   * Runs `fn`, unless the player has been removed. A failure inside it is the library's own: the
+   * player stops for good and the diagram is left as Mermaid drew it, with the mistake listed.
+   */
+  private guard(phase: Phase, fn: () => void): void {
+    if (this.destroyed) return;
+    try {
+      fn();
+    } catch (error) {
+      this.fail(internalError(error, { phase, element: this.element }));
+    }
+  }
+
+  /** Stops for good: puts the drawing back, lists the mistake under it and in `errors`, and fires the error event. */
+  private fail(entry: ScriptError): void {
+    if (this.destroyed) return;
+    this.errorList.push(entry);
+    try {
+      this.teardown(true);
+    } catch (error) {
+      console.error('mermaid-stepper: the player could not be removed after the failure above.', error);
+    }
+    showStaticErrors(this.element, this.errorList);
+    this.dispatch(EVENT.error, { errors: this.errors });
   }
 
   /* ---------- the per-diagram API ---------- */
@@ -219,24 +262,30 @@ export class Player {
   }
 
   next(): void {
-    if (this.currentView !== 'anim') return;
-    this.stopPlaying();
-    if (this.stepNo < this.total) this.animate(this.stepNo + 1);
-    else this.show(this.stepNo, 1);
+    this.guard('control', () => {
+      if (this.currentView !== 'anim') return;
+      this.stopPlaying();
+      if (this.stepNo < this.total) this.animate(this.stepNo + 1);
+      else this.show(this.stepNo, 1);
+    });
   }
 
   prev(): void {
-    if (this.currentView !== 'anim') return;
-    this.stopPlaying();
-    if (this.stepNo > 0) this.show(this.stepNo - 1, 1);
-    else this.show(0, 1);
+    this.guard('control', () => {
+      if (this.currentView !== 'anim') return;
+      this.stopPlaying();
+      if (this.stepNo > 0) this.show(this.stepNo - 1, 1);
+      else this.show(0, 1);
+    });
   }
 
   goto(step: number, t = 1): void {
-    this.stopPlaying();
-    const s = Number.isFinite(step) ? Math.round(step) : 0;
-    const p = Number.isFinite(t) ? Math.max(0, Math.min(1, t)) : 1;
-    this.show(Math.max(0, Math.min(this.total, s)), p);
+    this.guard('control', () => {
+      this.stopPlaying();
+      const s = Number.isFinite(step) ? Math.round(step) : 0;
+      const p = Number.isFinite(t) ? Math.max(0, Math.min(1, t)) : 1;
+      this.show(Math.max(0, Math.min(this.total, s)), p);
+    });
   }
 
   reset(): void {
@@ -244,16 +293,24 @@ export class Player {
   }
 
   play(): void {
-    if (this.currentView !== 'anim' || this.playing || this.total === 0) return;
-    this.playing = true;
-    if (this.stepNo >= this.total) this.show(0, 1);
-    this.sync();
-    this.chain();
+    this.guard('play', () => {
+      if (this.currentView !== 'anim' || this.playing || this.total === 0) return;
+      this.playing = true;
+      if (this.stepNo >= this.total) {
+        this.show(0, 1);
+        // The step event fired there; a listener may have paused or moved the player.
+        if (!this.playing || this.frame !== 0) return;
+      }
+      this.sync();
+      this.chain();
+    });
   }
 
   pause(): void {
-    if (!this.playing) return;
-    this.stopPlaying();
+    this.guard('control', () => {
+      if (!this.playing) return;
+      this.stopPlaying();
+    });
   }
 
   private toggle(): void {
@@ -262,11 +319,17 @@ export class Player {
   }
 
   view(name: View, group?: number): void {
-    if (name !== 'anim' && name !== 'mermaid' && name !== 'overview') return;
-    this.setView(name, group);
+    this.guard('control', () => {
+      if (name !== 'anim' && name !== 'mermaid' && name !== 'overview') return;
+      this.setView(name, group);
+    });
   }
 
   push(input: PushStep): void {
+    this.guard('control', () => this.add(input));
+  }
+
+  private add(input: PushStep): void {
     const before = this.errorList.length;
     const step = this.readPushed(input);
     if (step) {
@@ -288,7 +351,7 @@ export class Player {
   }
 
   destroy(): void {
-    this.teardown(true);
+    if (!this.destroyed) this.teardown(true);
   }
 
   /**
@@ -297,15 +360,19 @@ export class Player {
    * @internal
    */
   discard(): void {
-    this.teardown(false);
+    if (!this.destroyed) this.teardown(false);
   }
 
   private teardown(release: boolean): void {
+    this.destroyed = true;
+    this.playWhenShown = false;
     try {
       this.stopTimers();
       this.playing = false;
       this.resizeWatch?.disconnect();
+      this.resizeWatch = null;
       this.overlay?.remove();
+      this.overlay = null;
       // The wrapper stands where the SVG was. When Mermaid replaced the drawing, the wrapper has no
       // parent; when the SVG itself was removed, it is no longer in the stage. Neither is put back.
       if (this.root.parentNode && this.svg.parentNode === this.stage) this.root.parentNode.insertBefore(this.svg, this.root);
@@ -392,16 +459,24 @@ export class Player {
 
   /** A diagram drawn while hidden has no sizes yet; lay it out once it is shown. */
   private waitForSize(): void {
-    if (typeof ResizeObserver !== 'function') return;
-    this.resizeWatch = new ResizeObserver(() => {
+    this.resizeWatch = new ResizeObserver(() => this.guard('layout', () => {
       const map = readDiagram(this.svg);
-      if (!map || !hasSize(map)) return;
+      if (!map || !hasSize(map)) {
+        // Shown, but still no node to read: the drawing has a shape this library does not know.
+        const box = this.svg.getBoundingClientRect();
+        if (!map && box.width > 0 && box.height > 0) this.fail(unreadableDiagram());
+        return;
+      }
       this.resizeWatch?.disconnect();
       this.resizeWatch = null;
       this.map = map;
       this.layout();
       this.render();
-    });
+      if (this.playWhenShown) {
+        this.playWhenShown = false;
+        this.play();
+      }
+    }));
     this.resizeWatch.observe(this.svg);
   }
 
@@ -437,7 +512,7 @@ export class Player {
     });
     const view = htmlEl('div', { 'data-ms-part': 'view', role: 'group', 'aria-label': 'View' }, undefined, bar);
     for (const [v, text] of [['anim', 'Animated'], ['mermaid', 'Mermaid'], ['overview', 'Overview']] as const) {
-      htmlEl('button', { type: 'button', 'data-ms-view': v, 'aria-pressed': 'false' }, text, view).addEventListener('click', () => this.setView(v));
+      htmlEl('button', { type: 'button', 'data-ms-view': v, 'aria-pressed': 'false' }, text, view).addEventListener('click', () => this.view(v));
     }
     Object.assign(this.parts, { steps, caption, prev, next, play, speed, loop, view });
     this.fillSteps();
@@ -560,7 +635,7 @@ export class Player {
     const run = this.runs;
     if (reducedMotion()) {
       this.show(step, 1);
-      if (done && run === this.runs) this.timer = setTimeout(done, this.stepLength(step));
+      if (done && run === this.runs) this.timer = setTimeout(() => this.guard('play', done), this.stepLength(step));
       return;
     }
     const length = this.stepLength(step);
@@ -568,7 +643,7 @@ export class Player {
     // Showing the step fires its event; a listener may stop or move the player right there.
     this.show(step, 0);
     if (run !== this.runs) return;
-    const tick = (now: number) => {
+    const tick = (now: number) => this.guard('play', () => {
       if (run !== this.runs) return;
       const t = Math.max(0, Math.min(1, (now - start) / length));
       this.show(step, t);
@@ -577,23 +652,27 @@ export class Player {
         this.frame = 0;
         done?.();
       }
-    };
+    });
     this.frame = requestAnimationFrame(tick);
   }
 
   private chain(): void {
     this.animate(this.stepNo + 1, () => {
-      this.timer = setTimeout(() => {
+      this.timer = setTimeout(() => this.guard('play', () => {
         if (!this.playing) return;
         if (this.stepNo < this.total) this.chain();
         else if (this.loop) {
           this.show(0, 1);
-          this.timer = setTimeout(() => this.playing && this.chain(), this.options.holdMs / this.speed);
+          // The step event fired there; a listener may have paused or moved the player.
+          if (!this.playing || this.frame !== 0) return;
+          this.timer = setTimeout(() => this.guard('play', () => {
+            if (this.playing) this.chain();
+          }), this.options.holdMs / this.speed);
         } else {
           this.playing = false;
           this.sync();
         }
-      }, this.options.holdMs / this.speed);
+      }), this.options.holdMs / this.speed);
     });
   }
 
@@ -617,7 +696,9 @@ export class Player {
   }
 
   /** Shows (step, progress) in the current view and keeps the controls in step. */
-  private show(step: number, t: number): void {
+  private show(at: number, t: number): void {
+    if (this.destroyed) return;
+    const step = Math.max(0, Math.min(this.total, at));
     const changed = step !== this.stepNo;
     this.stepNo = step;
     this.progress = t;
@@ -681,6 +762,7 @@ export class Player {
   }
 
   private readonly onKey = (ev: KeyboardEvent): void => {
+    if (this.destroyed) return;
     if (ev.target !== this.stage || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     if (this.currentView !== 'anim') return;
     if (ev.key === 'ArrowRight') this.next();

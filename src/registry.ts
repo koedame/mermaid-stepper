@@ -1,11 +1,10 @@
-import type { Options, ParseResult, ScriptError } from './script/types.js';
+import type { Options, ParseResult } from './script/types.js';
 import { FATAL_KINDS } from './script/types.js';
 import { hasScript, parse } from './script/parse.js';
 import { resolveOptions } from './script/options.js';
-import { readDiagram } from './diagram/read.js';
+import { hasSize, readDiagram } from './diagram/read.js';
 import { Player } from './player/player.js';
-import { htmlEl } from './player/svg.js';
-import { ensureStyles } from './player/styles.js';
+import { internalError, showStaticErrors, unreadableDiagram } from './report.js';
 import { dedent } from './intercept/source.js';
 
 declare const __MERMAID_RANGE__: string;
@@ -23,7 +22,6 @@ const sourcesById = new Map<string, string>();
 const RENDER_SOURCES = 100;
 /** Render ids Mermaid is drawing right now; their SVG is in the page while it draws, but not finished. */
 const rendering = new Set<string>();
-const panels = new WeakMap<Element, HTMLElement>();
 /** SVGs put back by `destroy()`; seeing them inserted again must not attach a new player. */
 const released = new WeakSet<Element>();
 let warnedUnreadable = false;
@@ -79,7 +77,7 @@ function prune(): void {
       p.discard();
     } catch (error) {
       players = Object.freeze(players.filter((x) => x !== p));
-      internalError(error);
+      internalError(error, { phase: 'cleanup', element: p.element });
     }
   }
 }
@@ -122,7 +120,7 @@ export function watchPage(): void {
         }
       }
     } catch (error) {
-      internalError(error);
+      internalError(error, { phase: 'watch' });
     }
   });
   observer.observe(document.documentElement, { childList: true, subtree: true });
@@ -133,27 +131,7 @@ function register(player: Player): void {
   watchPage();
 }
 
-/** Shows the mistakes of a diagram that stays static, right after its element. */
-export function showStaticErrors(host: Element, errors: ScriptError[]): void {
-  panels.get(host)?.remove();
-  panels.delete(host);
-  if (errors.length === 0) return;
-  ensureStyles(host.ownerDocument);
-  const panel = htmlEl('div', { class: 'ms-errors', 'data-ms-part': 'errors' });
-  const ul = htmlEl('ul', {}, undefined, panel);
-  for (const e of errors) {
-    const attrs: Record<string, string | number> = { 'data-ms-kind': e.kind };
-    if (e.line !== null) attrs['data-ms-line'] = e.line;
-    htmlEl('li', attrs, e.line === null ? e.message : `Line ${e.line}: ${e.message}`, ul);
-  }
-  host.after(panel);
-  panels.set(host, panel);
-}
-
-export function internalError(error: unknown): ScriptError {
-  console.error('mermaid-stepper: something went wrong; the diagram is left as Mermaid drew it.', error);
-  return { kind: 'internal', line: null, message: 'Something went wrong inside mermaid-stepper; the diagram is left as Mermaid drew it' };
-}
+export { internalError, showStaticErrors };
 
 /**
  * Puts a player on a diagram Mermaid has drawn. Diagrams without a script are left alone;
@@ -183,14 +161,20 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
         warnedUnreadable = true;
         console.warn(`mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static. Supported Mermaid versions: ${__MERMAID_RANGE__}.`);
       }
-      showStaticErrors(host, [...result.errors, { kind: 'unreadable-diagram', line: null, message: `The nodes of this diagram could not be read; supported Mermaid versions are ${__MERMAID_RANGE__}` }]);
+      showStaticErrors(host, [...result.errors, unreadableDiagram()]);
+      return null;
+    }
+    if (!hasSize(map) && typeof ResizeObserver !== 'function') {
+      // Drawn while hidden, in a browser that cannot say when it is shown: there is nothing to lay out.
+      showStaticErrors(host, [...result.errors, { kind: 'unreadable-diagram', line: null, message: 'This diagram was drawn while hidden, and this browser cannot tell when it is shown' }]);
       return null;
     }
     const options = resolveOptions(result.script.options, defaults);
     player = new Player(host, svg, result.script, result.errors, map, options, remove);
   } catch (error) {
+    const entry = internalError(error, { phase: 'attach', element: host });
     restore(svg, snapshot);
-    showStaticErrors(host, [...result.errors, internalError(error)]);
+    showStaticErrors(host, [...result.errors, entry]);
     return null;
   }
   showStaticErrors(host, []);
@@ -199,7 +183,8 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
   register(player);
   // Listeners of the ready event can find the player from here on.
   player.start();
-  return player;
+  // Starting can fail (and stop the player for good); then there is no player to hand out.
+  return players.includes(player) ? player : null;
 }
 
 /** True when two sources are the same text once indentation and line endings are read as Mermaid reads them. */
@@ -219,8 +204,8 @@ function restore(svg: SVGSVGElement, snapshot: { parent: ParentNode | null; next
     if (root && !root.contains(svg)) root.remove();
     for (const name of svg.getAttributeNames()) svg.removeAttribute(name);
     for (const [name, value] of snapshot.attrs) svg.setAttribute(name, value);
-  } catch {
-    // Nothing more can be done; the error has been reported.
+  } catch (error) {
+    console.error('mermaid-stepper: the drawing could not be put back the way Mermaid left it after the failure above.', error);
   }
 }
 
@@ -257,7 +242,7 @@ export function attach(element: Element, source?: string): Player | null {
     }
     return attachRendered(host, svg, text);
   } catch (error) {
-    internalError(error);
+    internalError(error, { phase: 'attach', element });
     return null;
   }
 }

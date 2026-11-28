@@ -25,4 +25,14 @@ export default async function globalSetup(): Promise<void> {
     },
   };
   await buildBundles({ outdir: path.join(ROOT, 'test-dist/faulty'), globalOnly: true, plugins: [throwingRead] });
+  const overlayStub = path.join(ROOT, 'test/e2e/support/failing-on-demand.ts');
+  const parseStub = path.join(ROOT, 'test/e2e/support/failing-parse.ts');
+  const failOnDemand: Plugin = {
+    name: 'failing-on-demand',
+    setup(b) {
+      b.onResolve({ filter: /overlay\.js$/ }, (args) => (args.importer === overlayStub ? undefined : { path: overlayStub }));
+      b.onResolve({ filter: /script\/parse\.js$/ }, (args) => (args.importer === parseStub || !/(registry|install)\.ts$/.test(args.importer) ? undefined : { path: parseStub }));
+    },
+  };
+  await buildBundles({ outdir: path.join(ROOT, 'test-dist/failing'), globalOnly: true, plugins: [failOnDemand] });
 }

@@ -4,7 +4,7 @@ export function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-export type AddOn = 'sync' | 'async' | 'defer' | 'none' | 'faulty';
+export type AddOn = 'sync' | 'async' | 'defer' | 'none' | 'faulty' | 'failing';
 
 export interface PageSpec {
   /** Sources drawn in `<pre class="mermaid" id="d1">`, `d2`, … */
@@ -26,6 +26,8 @@ const ADD_ON: Record<AddOn, string> = {
   async: '<script async src="/dist/mermaid-stepper.min.js"></script>',
   defer: '<script defer src="/dist/mermaid-stepper.min.js"></script>',
   faulty: '<script src="/test-dist/faulty/mermaid-stepper.min.js"></script>',
+  /** Fails where `window.__msFail` says (see support/failing-on-demand.ts). */
+  failing: '<script src="/test-dist/failing/mermaid-stepper.min.js"></script>',
   none: '',
 };
 

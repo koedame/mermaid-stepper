@@ -38,3 +38,49 @@ for (const [name, source] of FAST) {
     expect((await state()).playing).toBe(true);
   });
 }
+
+const ONE_STEP = 'flowchart LR\n  a --> b\n  %% @option stepMs 200\n  %% @option holdMs 50\n  %% @step one\n  %% @do X a -> b';
+
+test('ST-0012: when a step listener moves the player on while Play rewinds to the start, playback follows the listener and never goes past the last step', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [ONE_STEP] }));
+  await waitForDiagrams(page);
+  await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    p.goto(1);
+    document.getElementById('wrap')!.addEventListener('mermaid-stepper:step', (e) => {
+      if ((e as CustomEvent).detail.step === 0) p.next();
+    });
+    p.play();
+  });
+  await expect.poll(() => page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }))).toMatchObject({ step: 1, t: 1, playing: false });
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => window.mermaidStepper.players[0]!.state.step)).toBe(1);
+  expect(site.problems).toEqual([]);
+});
+
+test('ST-0012: when a step listener pauses the player as Play rewinds to the start, playback stops there', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [ONE_STEP] }));
+  await waitForDiagrams(page);
+  await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    p.goto(1);
+    document.getElementById('wrap')!.addEventListener('mermaid-stepper:step', (e) => {
+      if ((e as CustomEvent).detail.step === 0) p.pause();
+    });
+    p.play();
+  });
+  await page.waitForTimeout(400);
+  expect(await page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }))).toMatchObject({ step: 0, playing: false });
+  expect(site.problems).toEqual([]);
+});
+
+test('ST-0012: when a diagram that opens playing is drawn in a hidden section, it waits there and starts playing from the beginning once shown', async ({ page, site }) => {
+  const source = ONE_STEP.replace('%% @step one', '%% @option mode play\n  %% @step one\n  %% @do X -> a\n  %% @step two\n  %% @do X -> b\n  %% @step three');
+  await site.open(scriptPage({ diagrams: [source], before: '<style>#wrap:not(.open) { display: none; }</style>', init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await page.waitForFunction(() => window.done === true);
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }))).toMatchObject({ step: 0, playing: false });
+  await page.evaluate(() => document.getElementById('wrap')!.classList.add('open'));
+  await expect.poll(() => page.evaluate(() => window.mermaidStepper.players[0]!.state.playing)).toBe(true);
+  expect(await page.evaluate(() => window.mermaidStepper.players[0]!.state.step)).toBeLessThanOrEqual(1);
+});
