@@ -62,9 +62,11 @@ export function judge(report, versionsOf, accepted = ACCEPTED) {
 
 /** Runs `npm audit --json`. It exits with 1 when it finds advisories; any other failure is thrown. */
 function runAudit() {
-  const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+  // The npm that runs this script (`npm run audit`), started with Node itself, works on every platform.
+  const cli = process.env.npm_execpath;
+  const [command, args] = cli ? [process.execPath, [cli, 'audit', '--json']] : ['npm', ['audit', '--json']];
   try {
-    return execFileSync(npm, ['audit', '--json'], { encoding: 'utf8' });
+    return execFileSync(command, args, { encoding: 'utf8', shell: !cli && process.platform === 'win32' });
   } catch (error) {
     if (error.status === 1 && typeof error.stdout === 'string' && error.stdout.trim() !== '') return error.stdout;
     throw error;
