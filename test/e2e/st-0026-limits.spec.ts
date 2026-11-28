@@ -136,3 +136,22 @@ test.describe('ST-0026: limits on pushed steps', () => {
     expect(r).toEqual({ total: 3, errors: ['over-limit', 'over-limit', 'over-limit'] });
   });
 });
+
+test('ST-0026: when a 2,000-character script line repeats one path not taken a thousand times, the diagram opens within a second and draws that path once', async ({ page, site }) => {
+  const line = `  %% @do X a -> b not ${'c '.repeat(1_000)}`.slice(0, 2_000).trimEnd();
+  const source = ['flowchart LR', '  a --> b', '  a --> c', '  %% @step one', line].join('\n');
+  expect(line.length).toBeLessThanOrEqual(2_000);
+  await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  const r = await page.evaluate((src) => {
+    const host = document.getElementById('d1') as HTMLElement;
+    window.mermaidStepper.get(host)?.destroy();
+    const t0 = performance.now();
+    window.mermaidStepper.attach(host, src)!.goto(1, 1);
+    const took = performance.now() - t0;
+    const crosses = Array.from(host.querySelectorAll('.ms-x')).filter((x) => x.getAttribute('display') !== 'none').length;
+    return { took, crosses };
+  }, source);
+  expect(r.took).toBeLessThan(1000);
+  expect(r.crosses).toBe(1);
+});
