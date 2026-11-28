@@ -3,7 +3,7 @@ import { hasSize, readDiagram } from '../diagram/read.js';
 import type { Options, Script, ScriptError, ScriptEvent, Step } from '../script/types.js';
 import { LIMITS } from '../script/types.js';
 import type { World } from '../script/timeline.js';
-import { buildTimeline } from '../script/timeline.js';
+import { buildTimeline, Notes } from '../script/timeline.js';
 import { isError, parseEvent } from '../script/event.js';
 import { sortErrors } from '../script/parse.js';
 import { Budget } from '../script/budget.js';
@@ -92,6 +92,7 @@ export class Player {
   private readonly options: Options;
   private script: Script;
   private worlds: World[] = [];
+  private notes = new Notes();
   private plans: StepPlan[] = [];
   private busy: Busy[] = [];
   private map: DiagramMap;
@@ -335,6 +336,7 @@ export class Player {
     const timeline = buildTimeline(script);
     this.errorList.push(...timeline.errors);
     this.worlds = timeline.worlds;
+    this.notes = timeline.notes;
     const { plans, busy } = planSteps(timeline.script, timeline.worlds);
     this.plans = plans;
     this.busy = busy;
@@ -342,7 +344,7 @@ export class Player {
   }
 
   private scene(): Scene {
-    return { script: this.script, worlds: this.worlds, plans: this.plans, busy: this.busy, map: this.map, itemWidth: this.options.item };
+    return { script: this.script, worlds: this.worlds, notes: this.notes, plans: this.plans, busy: this.busy, map: this.map, itemWidth: this.options.item };
   }
 
   /** Reads where Mermaid put the nodes, then builds the overlay and widens the picture to fit it. */

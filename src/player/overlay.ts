@@ -1,6 +1,6 @@
 import type { Box, DiagramEdge, DiagramMap, Point } from '../diagram/read.js';
 import type { Direction, Mark, Script } from '../script/types.js';
-import type { ItemState, World } from '../script/timeline.js';
+import type { ItemState, Notes, World } from '../script/timeline.js';
 import type { Busy, Move, StepPlan } from './plan.js';
 import { ARRIVE, DEPART, declaredLook } from './plan.js';
 import { centre, clamp01, ease, edgeBetween, lengthOf, pathBetween, pointAt, shift } from './geometry.js';
@@ -13,6 +13,7 @@ const MARK_TEXT: Record<Mark, string> = { ok: '✓', ng: '×', wait: '…' };
 export interface Scene {
   script: Script;
   worlds: World[];
+  notes: Notes;
   plans: StepPlan[];
   busy: Busy[];
   map: DiagramMap;
@@ -157,15 +158,13 @@ export class Overlay {
 
   /** Every text that may show under each node: notes and the labels of bars. */
   private noteTexts(): Map<string, Set<string>> {
-    const texts = new Map<string, Set<string>>();
-    const add = (node: string, text: string) => {
-      if (text === '') return;
-      const set = texts.get(node) ?? new Set<string>();
-      set.add(text);
-      texts.set(node, set);
-    };
-    for (const w of this.scene.worlds) for (const [node, text] of w.notes) add(node, text);
-    for (const b of this.scene.busy) add(b.node, b.label);
+    const texts = this.scene.notes.texts();
+    for (const b of this.scene.busy) {
+      if (b.label === '') continue;
+      const set = texts.get(b.node) ?? new Set<string>();
+      set.add(b.label);
+      texts.set(b.node, set);
+    }
     return texts;
   }
 
@@ -340,7 +339,7 @@ export class Overlay {
         const full = Number(parts.track.getAttribute('width'));
         parts.fill.setAttribute('width', String(full * clamp01((step - bar.start + Math.min(1, t / ARRIVE)) / bar.count)));
       }
-      const label = working && bar?.label ? bar.label : (arrived ? after : before).notes.get(id) ?? '';
+      const label = working && bar?.label ? bar.label : this.scene.notes.at(id, arrived ? step : Math.max(0, step - 1)) ?? '';
       parts.note.textContent = label;
       parts.note.setAttribute('class', working && bar?.label ? 'ms-note ms-working' : 'ms-note');
       parts.note.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);

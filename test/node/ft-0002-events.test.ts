@@ -111,10 +111,11 @@ describe('FT-0002: events of @do', () => {
   });
 
   test('FT-0002: when "note x text" and "note x -" are applied, the note under x is set and then removed', () => {
-    const set = run('%% @note x zero', '%% @step s', '%% @do note x one').end;
-    expect(set.notes.get('x')).toBe('one');
-    const cleared = run('%% @note x zero', '%% @step s', '%% @do note x -').end;
-    expect(cleared.notes.has('x')).toBe(false);
+    const notes = (...lines: string[]) => buildTimeline(parse(['flowchart LR', '  x --> y --> z', ...lines].join('\n')).script!).notes;
+    const set = notes('%% @note x zero', '%% @step s', '%% @do note x one');
+    expect([set.at('x', 0), set.at('x', 1)]).toEqual(['zero', 'one']);
+    const cleared = notes('%% @note x zero', '%% @step s', '%% @do note x -', '%% @step t', '%% @do note x two');
+    expect([cleared.at('x', 0), cleared.at('x', 1), cleared.at('x', 2)]).toEqual(['zero', undefined, 'two']);
   });
 
   test('FT-0002: when two events in one step touch the same item, they apply in the written order', () => {

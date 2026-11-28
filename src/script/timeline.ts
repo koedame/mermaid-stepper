@@ -9,17 +9,61 @@ export interface ItemState {
   width: number | null;
 }
 
-/** Where everything is once a step has finished. */
+/** Where every item is once a step has finished. */
 export interface World {
   items: Map<string, ItemState>;
   /** Items on each node, in arrival order. The first one is at the front. */
   queues: Map<string, string[]>;
-  notes: Map<string, string>;
+}
+
+/**
+ * The notes under the nodes over all steps. Each node keeps the list of its changes, so a step
+ * that changes no note costs nothing and a step that changes one note stores only that note.
+ */
+export class Notes {
+  private readonly changes = new Map<string, { step: number; text: string | null }[]>();
+
+  /** Sets (or with `null` removes) the note under `node` from step `step` on. */
+  set(node: string, step: number, text: string | null): void {
+    const list = this.changes.get(node);
+    if (!list) this.changes.set(node, [{ step, text }]);
+    else if (list[list.length - 1]?.step === step) (list[list.length - 1] as { text: string | null }).text = text;
+    else list.push({ step, text });
+  }
+
+  /** The note under `node` once step `step` has finished (0 is before the first step). */
+  at(node: string, step: number): string | undefined {
+    const list = this.changes.get(node);
+    if (!list) return undefined;
+    let lo = 0;
+    let hi = list.length - 1;
+    let found = -1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if ((list[mid] as { step: number }).step <= step) {
+        found = mid;
+        lo = mid + 1;
+      } else hi = mid - 1;
+    }
+    return found < 0 ? undefined : list[found]?.text ?? undefined;
+  }
+
+  /** Every text each node shows at some step. */
+  texts(): Map<string, Set<string>> {
+    const out = new Map<string, Set<string>>();
+    for (const [node, list] of this.changes) {
+      const set = new Set<string>();
+      for (const c of list) if (c.text !== null && c.text !== '') set.add(c.text);
+      if (set.size > 0) out.set(node, set);
+    }
+    return out;
+  }
 }
 
 export interface Timeline {
   /** `worlds[0]` is before the first step, `worlds[k]` is after step `k`. */
   worlds: World[];
+  notes: Notes;
   /** The script without the events that pointed at items that were not there. */
   script: Script;
   errors: ScriptError[];
@@ -30,7 +74,7 @@ function cloneWorld(w: World): World {
   for (const [id, s] of w.items) items.set(id, { ...s });
   const queues = new Map<string, string[]>();
   for (const [node, q] of w.queues) queues.set(node, q.slice());
-  return { items, queues, notes: new Map(w.notes) };
+  return { items, queues };
 }
 
 function freshState(decl: ItemDecl | undefined, id: string, node: string): ItemState {
@@ -91,8 +135,9 @@ export function buildTimeline(script: Script): Timeline {
   const decls = new Map<string, ItemDecl>();
   for (const d of script.items) decls.set(d.id, d);
 
-  const first: World = { items: new Map(), queues: new Map(), notes: new Map() };
-  for (const n of script.notes) first.notes.set(n.node, n.value);
+  const first: World = { items: new Map(), queues: new Map() };
+  const notes = new Notes();
+  for (const n of script.notes) notes.set(n.node, 0, n.value);
   for (const d of script.items) {
     if (d.at !== null && !first.items.has(d.id)) place(first, d.id, freshState(d, d.id, d.at));
   }
@@ -104,8 +149,10 @@ export function buildTimeline(script: Script): Timeline {
 
   for (const step of script.steps) {
     world = cloneWorld(world);
+    const number = worlds.length;
     const kept: ScriptEvent[] = [];
     for (const e of step.events) {
+      if (e.type === 'note') notes.set(e.node, number, e.text);
       const mistake = apply(world, e, decls);
       if (mistake) errors.push(mistake);
       else kept.push(e);
@@ -114,7 +161,7 @@ export function buildTimeline(script: Script): Timeline {
     worlds.push(world);
   }
 
-  return { worlds, script: { ...script, steps }, errors };
+  return { worlds, notes, script: { ...script, steps }, errors };
 }
 
 /** Applies one event. Returns the mistake that keeps it from applying, or `null`. */
@@ -164,9 +211,6 @@ function apply(w: World, e: ScriptEvent, decls: Map<string, ItemDecl>): ScriptEr
       return null;
     }
     case 'note':
-      if (e.text === null) w.notes.delete(e.node);
-      else w.notes.set(e.node, e.text);
-      return null;
     case 'busy':
     case 'flag':
       return null;
