@@ -603,7 +603,10 @@ export class Player {
     this.fillSteps();
   }
 
-  /** Without the controls, one button to pause and play again, under the diagram. */
+  /**
+   * Without the controls, one button to pause and play again, under the diagram, with the live
+   * region that names the step it stops at.
+   */
   private addPauseButton(): void {
     if (this.parts.play) return;
     const bar = htmlEl('div', { class: 'ms-controls' });
@@ -611,6 +614,7 @@ export class Player {
     play.addEventListener('click', () => this.toggle());
     this.stage.after(bar);
     this.parts.play = play;
+    this.parts.live ??= htmlEl('div', { class: 'ms-live', 'aria-live': 'polite' }, '', this.root);
   }
 
   private buildLegend(): void {

@@ -228,3 +228,24 @@ test('ST-0012: when a diagram plays at speed 2 with stepMs 200 and holdMs 2000, 
     expect(gap, `from step ${k} to ${k + 1}`).toBeLessThan(1150);
   }
 });
+
+for (const how of ['plays by itself', 'is played by the page'] as const) {
+  test(`ST-0012: when a diagram without controls ${how}, its single button pauses it and the live region then names the step it stopped at, having said nothing while it played`, async ({ page, site }) => {
+    const [, source] = FAST[0] as [string, string];
+    await page.clock.install();
+    await site.open(scriptPage({ diagrams: [withOptions(source, 'controls off', ...(how === 'plays by itself' ? ['mode play'] : []))] }));
+    await waitForDiagrams(page);
+    await page.clock.pauseAt(Date.now() + 1000);
+    if (how === 'is played by the page') await page.evaluate(() => window.mermaidStepper.players[0]!.play());
+    await expect(page.locator('#d1 .ms-live[aria-live="polite"]')).toHaveCount(1);
+    await watchLive(page);
+    await page.clock.runFor(1500);
+    expect(await page.evaluate(() => (window.liveWrites as string[]).length), 'while playing').toBe(0);
+    await page.locator('#d1 [data-ms-part="play"]').click();
+    const stopped = await page.evaluate(() => window.mermaidStepper.players[0]!.state);
+    expect(stopped.playing).toBe(false);
+    const { script } = await page.evaluate((s) => window.mermaidStepper.parse(s), source);
+    const st = script!.steps[stopped.step - 1]!;
+    expect(await page.evaluate(() => window.liveWrites)).toEqual([st.caption ? `${st.name}: ${st.caption}` : st.name]);
+  });
+}
