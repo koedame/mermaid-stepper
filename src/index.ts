@@ -1,4 +1,5 @@
 export { install } from './intercept/install.js';
+export type { InstallOptions } from './intercept/install.js';
 export { parse } from './script/parse.js';
 export { attach, get, players } from './registry.js';
 export type { Player, PlayerState, PushStep, View } from './player/player.js';

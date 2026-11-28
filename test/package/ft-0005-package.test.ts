@@ -60,8 +60,8 @@ describe('FT-0005: the package', () => {
   test('FT-0005: when package.json is read, mermaid is a peer dependency for the 11 and 12 series and there are no runtime dependencies', () => {
     expect(pkg.peerDependencies.mermaid).toMatch(/^\^11\.\d+\.\d+ \|\| \^12\.\d+\.\d+$/);
     expect(pkg.dependencies ?? {}).toEqual({});
-    expect(pkg.exports['.']).toEqual({ types: './dist/index.d.ts', import: './dist/index.js' });
-    expect(pkg.exports['./mermaid']).toEqual({ types: './dist/mermaid.d.ts', import: './dist/mermaid.js' });
+    expect(pkg.exports['.']).toEqual({ types: './dist/index.d.ts', import: './dist/index.js', default: './dist/index.js' });
+    expect(pkg.exports['./mermaid']).toEqual({ types: './dist/mermaid.d.ts', import: './dist/mermaid.js', default: './dist/mermaid.js' });
     expect(pkg.license).toBe('MIT');
   });
 
@@ -83,6 +83,52 @@ describe('FT-0005: the package', () => {
     writeFileSync(path.join(project, 'check.mjs'), script);
     const out = execFileSync(process.execPath, ['check.mjs'], { cwd: project, encoding: 'utf8' });
     expect(JSON.parse(out.trim().split('\n').pop() as string)).toEqual({ same: true, install: 'function', parse: 'function', version: pkg.version });
+  });
+
+  test('FT-0005: when CommonJS code requires both entries, on a Node that can require ES modules they load and the drop-in entry gives Mermaid itself; on an older Node the error is that ES modules cannot be required', () => {
+    const project = installed();
+    const script = [
+      'let out;',
+      'try {',
+      "  const stepper = require('mermaid-stepper');",
+      "  const dropIn = require('mermaid-stepper/mermaid').default;",
+      "  const mermaid = require('mermaid').default;",
+      "  out = { same: dropIn === mermaid, install: typeof stepper.install, version: stepper.version };",
+      '} catch (error) {',
+      '  out = { error: error.code };',
+      '}',
+      'console.log(JSON.stringify(out));',
+    ].join('\n');
+    writeFileSync(path.join(project, 'check.cjs'), script);
+    const out = execFileSync(process.execPath, ['check.cjs'], { cwd: project, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const result = JSON.parse(out.trim().split('\n').pop() as string);
+    const canRequire = (process.features as { require_module?: boolean }).require_module === true;
+    expect(result).toEqual(canRequire ? { same: true, install: 'function', version: pkg.version } : { error: 'ERR_REQUIRE_ESM' });
+  });
+
+  test('FT-0005: when the published types are read, the entry exports and the members of a player are exactly the ones the README documents', () => {
+    const readme = readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+    const api = readme.slice(readme.indexOf('\n## API'), readme.indexOf('\n## ', readme.indexOf('\n## API') + 1));
+    const tables = api.split(/\n\s*\n/).filter((block) => block.trim().startsWith('|'));
+    /** The names in the first column of a README table, without the header. */
+    const names = (table: string) => table.trim().split('\n').slice(2).flatMap((row) => [...(row.split('|')[1] ?? '').matchAll(/`(\w+)/g)].map((m) => m[1] as string)).sort();
+    const [entry, player] = tables.map(names);
+
+    const index = readFileSync(path.join(ROOT, 'dist/index.d.ts'), 'utf8');
+    const values = [
+      ...[...index.matchAll(/^export \{([^}]+)\} from/gm)].flatMap((m) => (m[1] as string).split(',').map((n) => n.trim())),
+      ...[...index.matchAll(/^export declare const (\w+)/gm)].map((m) => m[1] as string),
+    ].sort();
+    expect(values).toEqual(entry);
+
+    const declared = readFileSync(path.join(ROOT, 'dist/player/player.d.ts'), 'utf8');
+    const body = declared.slice(declared.indexOf('export declare class Player {'), declared.indexOf('\n}', declared.indexOf('export declare class Player {')));
+    const members = body.split('\n').slice(1)
+      .map((line) => /^\s+(?:readonly\s+|get\s+|static\s+)*([#\w]+)\s*[(:;?]/.exec(line)?.[1])
+      .filter((name): name is string => !!name)
+      .filter((name) => !new RegExp(`^\\s+private\\b.*\\b${name}\\b`, 'm').test(body))
+      .sort();
+    expect(members).toEqual(player);
   });
 
   test('FT-0005: when a TypeScript project imports the package and its types, it type-checks with strict settings', () => {

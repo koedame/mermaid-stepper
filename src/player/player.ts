@@ -46,11 +46,12 @@ const EVENT = {
 
 const SVG_ATTRS = ['viewBox', 'width', 'height', 'style', 'role', 'aria-label'] as const;
 const PAD = 12;
-/** How many mistakes `push` adds to the list; after them, one entry says that later ones are not listed. */
+/** How many mistakes `push` adds to the list; after them, one entry says that later ones are not listed. @internal */
 export const PUSH_MISTAKES = 100;
 /**
  * The shortest a step lasts while the diagram plays by itself, its movement and the pause after
  * it together, whatever `@dur`, `speed`, `stepMs` and `holdMs` say: a diagram cannot flash.
+ * @internal
  */
 export const MIN_PLAYED_STEP_MS = 200;
 
@@ -154,6 +155,7 @@ export class Player {
   private resizeWatch: ResizeObserver | null = null;
   private readonly onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void;
 
+  /** @internal Players are made by the library; pages get them from `attach`, `get` and `players`. */
   constructor(host: HTMLElement, svg: SVGSVGElement, script: Script, errors: ScriptError[], map: DiagramMap, options: Options, onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void) {
     this.element = host;
     this.svg = svg;
@@ -218,7 +220,7 @@ export class Player {
     this.building = false;
   }
 
-  /** Announces the player and, for `mode play`, starts playing. Called once it is registered. */
+  /** Announces the player and, for `mode play`, starts playing. Called once it is registered. @internal */
   start(): void {
     this.guard('play', () => {
       this.dispatch(EVENT.ready, { total: this.total, errors: this.errors });
@@ -261,6 +263,7 @@ export class Player {
 
   /* ---------- the per-diagram API ---------- */
 
+  /** @internal The number of steps; pages read it from `state`. */
   get total(): number {
     return this.script.steps.length;
   }
@@ -430,17 +433,17 @@ export class Player {
     }
   }
 
-  /** False once the page has removed the diagram. */
+  /** False once the page has removed the diagram. @internal */
   get isConnected(): boolean {
     return this.svg.isConnected;
   }
 
-  /** The id of the SVG Mermaid drew. */
+  /** The id of the SVG Mermaid drew. @internal */
   get svgId(): string {
     return this.svg.id;
   }
 
-  /** True when this player draws on the given SVG. */
+  /** True when this player draws on the given SVG. @internal */
   owns(svg: Element): boolean {
     return svg === this.svg;
   }
