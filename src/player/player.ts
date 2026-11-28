@@ -13,6 +13,7 @@ import { fillLegend } from './legend.js';
 import { Overlay, type Scene } from './overlay.js';
 import type { Busy, StepPlan } from './plan.js';
 import { planSteps, usedEffects } from './plan.js';
+import { edgeBetween } from './geometry.js';
 import { htmlEl, toneVar } from './svg.js';
 import { ensureStyles } from './styles.js';
 import { internalError, showStaticErrors, unreadableDiagram, type Phase } from '../report.js';
@@ -57,6 +58,8 @@ export const MIN_PLAYED_STEP_MS = 200;
 
 /** Numbers the players, so that each one's highlight rules apply to its own wrapper only. */
 let playerCount = 0;
+/** Said once a page: a drawing without a viewBox cannot be widened to hold the items beside its outer nodes. */
+let warnedViewBox = false;
 
 const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -153,6 +156,8 @@ export class Player {
     live?: HTMLDivElement;
   };
   private resizeWatch: ResizeObserver | null = null;
+  /** Set once this player has said that items go in a straight line beside edges it could not follow. */
+  private warnedStraight = false;
   private readonly onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void;
 
   /** @internal Players are made by the library; pages get them from `attach`, `get` and `players`. */
@@ -478,13 +483,41 @@ export class Player {
     this.overlay = new Overlay(this.svg, this.scene(), `[data-ms-player="${this.root.getAttribute('data-ms-player')}"]`);
     this.overlay.setVisible(this.currentView !== 'mermaid');
     this.fitViewBox();
+    this.warnStraightLines();
+  }
+
+  /**
+   * Edges that do not end at two nodes (to a subgraph, say) are not followed. When an item then
+   * goes between two nodes in a straight line, one of those may be the edge the author meant: the
+   * console says so, once for this diagram.
+   */
+  private warnStraightLines(): void {
+    if (this.warnedStraight || this.map.unmatched === 0) return;
+    const straight = new Set<string>();
+    for (const plan of this.plans) {
+      for (const m of plan.moves) {
+        const to = m.via ?? m.to;
+        if (!m.copy && !edgeBetween(this.map.edges, m.from, to)) straight.add(`${m.from} -> ${to}`);
+      }
+    }
+    if (straight.size === 0) return;
+    this.warnedStraight = true;
+    const which = this.script.title ?? (this.element.id || this.svg.id);
+    console.warn(`mermaid-stepper: in the diagram "${which}", items go in a straight line (${[...straight].join(', ')}): no edge joins those nodes, and ${this.map.unmatched} edge(s) Mermaid drew do not end at two nodes (an edge to a subgraph, say), so they cannot be followed.`);
   }
 
   /** Grows the viewBox so items above or beside the outer nodes are not cut off, keeping the scale. */
   private fitViewBox(): void {
     const original = this.saved.attrs.get('viewBox');
     const vb = (original ?? '').trim().split(/[\s,]+/).map(Number);
-    if (!this.overlay || vb.length !== 4 || !vb.every(Number.isFinite)) return;
+    if (!this.overlay) return;
+    if (vb.length !== 4 || !vb.every(Number.isFinite)) {
+      if (!warnedViewBox) {
+        warnedViewBox = true;
+        console.warn('mermaid-stepper: a diagram has no viewBox, so the drawing cannot be widened, and items beside its outer nodes may be cut off.');
+      }
+      return;
+    }
     const [x, y, w, h] = vb as [number, number, number, number];
     const e = this.overlay.extent();
     const x0 = Math.min(x, e.x0 - PAD);
@@ -603,6 +636,7 @@ export class Player {
     if (this.parts.legendList) fillLegend(this.parts.legendList, usedEffects(this.script), this.script.legend);
     this.overlay?.setScene(this.scene());
     this.fitViewBox();
+    this.warnStraightLines();
   }
 
   private showErrors(): void {
