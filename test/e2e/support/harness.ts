@@ -129,3 +129,27 @@ export function ids(target: Element | string, unordered = false): { nodes: strin
     edges: map.edges.map((e) => (unordered ? [e.from, e.to].sort().join('|') : `${e.from}>${e.to}`)).sort(),
   };
 }
+
+export interface Rect { x0: number; y0: number; x1: number; y1: number }
+
+const rectOf = (el: Element): Rect => {
+  const r = el.getBoundingClientRect();
+  return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom };
+};
+
+/**
+ * Where things are on screen, read with getBoundingClientRect and not through the library's own
+ * coordinates: the SVG, each node (by node ID), and each item that is shown (its tag).
+ */
+export function onScreen(target: Element | string): { svg: Rect; nodes: Record<string, Rect>; items: Record<string, Rect> } {
+  const svg = svgIn(target);
+  const map = readDiagram(svg);
+  const nodes: Record<string, Rect> = {};
+  if (map) for (const [id, n] of map.nodes) nodes[id] = rectOf(n.element);
+  const items: Record<string, Rect> = {};
+  for (const g of Array.from(svg.querySelectorAll<SVGGElement>('[data-ms-item]'))) {
+    if (g.getAttribute('display') === 'none' || Number(g.getAttribute('opacity') ?? '1') <= 0) continue;
+    items[g.getAttribute('data-ms-item') as string] = rectOf(g.querySelector('rect') as SVGRectElement);
+  }
+  return { svg: rectOf(svg), nodes, items };
+}
