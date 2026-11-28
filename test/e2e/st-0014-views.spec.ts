@@ -21,3 +21,51 @@ for (const [name, source] of PAIR) {
     expect(await page.locator('#d1 .ms-overlay').evaluate((g) => getComputedStyle(g).display)).not.toBe('none');
   });
 }
+
+/** Stroke widths of the shapes of every node in a diagram. */
+const nodeStrokes = (page: import('@playwright/test').Page, id: string) => page.evaluate((host) => Array.from(document.querySelectorAll(`#${host} g.node`)).map((n) => getComputedStyle(n.querySelector('rect, polygon, circle, path') as Element).strokeWidth), id);
+
+test('ST-0014: when the page shows one drawing in two places (so two SVGs share their ids) and attaches to both, stepping one lights nodes in that one only', async ({ page, site }) => {
+  const [, source] = PAIR[0] as [string, string];
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="d1"></div><div id="d2"></div>',
+    init: { startOnLoad: false },
+    script: `
+      (async () => {
+        const source = ${JSON.stringify(source)};
+        const { svg } = await mermaid.render('twice', source);
+        for (const id of ['d1', 'd2']) document.getElementById(id).innerHTML = svg;
+        await new Promise((r) => setTimeout(r, 50));
+        for (const id of ['d1', 'd2']) mermaidStepper.attach(document.getElementById(id), source);
+        window.done = true;
+      })();`,
+  }));
+  await page.waitForFunction(() => window.done === true);
+  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(2);
+  const before = await nodeStrokes(page, 'd2');
+  await page.evaluate(() => window.mermaidStepper.get(document.getElementById('d1'))!.goto(2));
+  expect(await nodeStrokes(page, 'd2')).toEqual(before);
+  expect(await nodeStrokes(page, 'd1')).not.toEqual(before);
+});
+
+for (const [what, strip] of [
+  ['its edges have no ids', "for (const p of svg.querySelectorAll('.edgePaths path, path[data-edge]')) p.removeAttribute('id');"],
+] as const) {
+  test(`ST-0014: when ${what}, a moving item still shows the way it takes`, async ({ page, site }) => {
+    const source = 'flowchart LR\n  a --> b --> c\n  %% @step one\n  %% @do X a -> b';
+    await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+    await page.waitForFunction(() => window.done === true);
+    const shown = await page.evaluate(([src, code]) => {
+      const host = document.getElementById('d1') as HTMLElement;
+      window.mermaidStepper.get(host)!.destroy();
+      const svg = host.querySelector('svg') as SVGSVGElement;
+      new Function('svg', code)(svg);
+      window.mermaidStepper.attach(host, src)!.goto(1, 0.5);
+      const lit = Array.from(svg.querySelectorAll('.edgePaths path, path[data-edge]')).some((p) => parseFloat(getComputedStyle(p).strokeWidth) >= 2.5);
+      const own = Array.from(svg.querySelectorAll('.ms-overlay .ms-line-on')).filter((p) => p.getAttribute('display') !== 'none').length;
+      return lit || own > 0;
+    }, [source, strip] as const);
+    expect(shown).toBe(true);
+  });
+}

@@ -61,7 +61,11 @@ export class Overlay {
   private readonly caps = new Map<string, number>();
   private readonly direction: Direction;
 
-  constructor(private readonly svg: SVGSVGElement, scene: Scene) {
+  /**
+   * `scope` is a selector for the player's own wrapper around the SVG. The highlight rules are
+   * limited to it rather than to the SVG's id, which two drawings on one page can share.
+   */
+  constructor(private readonly svg: SVGSVGElement, scene: Scene, private readonly scope: string) {
     this.scene = scene;
     this.boxes = new Map([...scene.map.nodes].map(([id, n]) => [id, n as Box]));
     this.edges = scene.map.edges;
@@ -323,12 +327,11 @@ export class Overlay {
     }
 
     const rules: string[] = [];
-    const scope = this.svg.id ? `#${CSS.escape(this.svg.id)} ` : null;
     const tone = plan ? plan.tone : 1;
     for (const [id, parts] of this.nodeParts) {
       const node = this.scene.map.nodes.get(id);
-      if (scope && node?.element.id && plan?.active.includes(id)) {
-        const n = `${scope}#${CSS.escape(node.element.id)}`;
+      if (node?.element.id && plan?.active.includes(id)) {
+        const n = `${this.scope} #${CSS.escape(node.element.id)}`;
         const shapes = ['> rect', '> polygon', '> circle', '> ellipse', '> path', '.label-container', '.label-container > path'].map((s) => `${n} ${s}`).join(', ');
         rules.push(`${shapes} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important; fill: color-mix(in srgb, ${toneVar(tone)} 12%, var(--ms-surface)) !important; }`);
       }
@@ -359,7 +362,7 @@ export class Overlay {
         const itemTone = (after.items.get(m.item) ?? before.items.get(m.item))?.tone ?? 1;
         const target = m.via ?? m.to;
         const consider = m.not.length > 0 && !decided;
-        const lit = this.lightEdge(rules, scope, m.from, target, itemTone, consider ? 'consider' : 'on', !m.via);
+        const lit = this.lightEdge(rules, m.from, target, itemTone, consider ? 'consider' : 'on', !m.via);
         if (!lit) {
           const way = this.path(m.from, target);
           if (consider) {
@@ -378,7 +381,7 @@ export class Overlay {
             }
           }
         }
-        this.drawUntaken(rules, scope, m, itemTone, decided);
+        this.drawUntaken(rules, m, itemTone, decided);
       }
     }
     this.setHighlight(rules.join('\n'));
@@ -443,13 +446,15 @@ export class Overlay {
     if (overview !== null) this.drawBadges(overview);
   }
 
-  /** Lights up Mermaid's own edge between two nodes. Returns `false` when there is no such edge. */
-  private lightEdge(rules: string[], scope: string | null, a: string, b: string, tone: number, kind: 'on' | 'consider' | 'alt', oneWay: boolean): boolean {
+  /**
+   * Lights up Mermaid's own edge between two nodes. Returns `false` when there is no such edge,
+   * or it has no id to style it by; the caller then draws its own line.
+   */
+  private lightEdge(rules: string[], a: string, b: string, tone: number, kind: 'on' | 'consider' | 'alt', oneWay: boolean): boolean {
     const found = edgeBetween(this.edges, a, b);
-    if (!found) return false;
+    if (!found || !found.edge.element.id) return false;
     const { edge, forward } = found;
-    if (!scope || !edge.element.id) return true;
-    const sel = `${scope}#${CSS.escape(edge.element.id)}`;
+    const sel = `${this.scope} #${CSS.escape(edge.element.id)}`;
     if (kind === 'alt') {
       rules.push(`${sel} { stroke: var(--ms-muted) !important; stroke-width: 1.5px !important; stroke-dasharray: 5 5 !important; }`);
     } else if (kind === 'consider') {
@@ -465,11 +470,11 @@ export class Overlay {
   }
 
   /** The paths an item did not take: dashed candidates before the choice, then dashed with an ×. */
-  private drawUntaken(rules: string[], scope: string | null, m: Move, tone: number, decided: boolean): void {
+  private drawUntaken(rules: string[], m: Move, tone: number, decided: boolean): void {
     for (const x of m.not) {
       if (!this.boxes.has(x)) continue;
       const way = this.path(m.from, x);
-      if (!this.lightEdge(rules, scope, m.from, x, tone, decided ? 'alt' : 'consider', false)) {
+      if (!this.lightEdge(rules, m.from, x, tone, decided ? 'alt' : 'consider', false)) {
         const el = this.take('alt');
         el.setAttribute('d', pathData(way));
         el.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);

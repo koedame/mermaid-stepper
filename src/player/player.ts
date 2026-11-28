@@ -47,6 +47,9 @@ const EVENT = {
 const SVG_ATTRS = ['viewBox', 'width', 'height', 'style', 'role', 'aria-label'] as const;
 const PAD = 12;
 
+/** Numbers the players, so that each one's highlight rules apply to its own wrapper only. */
+let playerCount = 0;
+
 const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 /** Removes events that name nodes the diagram does not have, and reports them. */
@@ -161,7 +164,7 @@ export class Player {
 
     ensureStyles(host.ownerDocument);
     this.saved = { attrs: new Map(SVG_ATTRS.map((a) => [a, svg.getAttribute(a)])), parent: svg.parentNode ?? host };
-    this.root = htmlEl('div', { class: 'ms-player' });
+    this.root = htmlEl('div', { class: 'ms-player', 'data-ms-player': ++playerCount });
     const title = this.script.title;
     if (title) htmlEl('div', { 'data-ms-part': 'title' }, title, this.root);
     if (this.script.claim) htmlEl('p', { 'data-ms-part': 'claim' }, this.script.claim, this.root);
@@ -428,7 +431,7 @@ export class Player {
     this.root.style.setProperty('--ms-line', colors.line);
     this.root.style.setProperty('--ms-muted', `color-mix(in srgb, ${colors.ink} 55%, ${colors.surface})`);
     this.overlay?.remove();
-    this.overlay = new Overlay(this.svg, this.scene());
+    this.overlay = new Overlay(this.svg, this.scene(), `[data-ms-player="${this.root.getAttribute('data-ms-player')}"]`);
     this.overlay.setVisible(this.currentView !== 'mermaid');
     this.fitViewBox();
   }
