@@ -414,7 +414,8 @@ function textOf(el: Element): string {
  * otherwise than the text they go with: either can be seen and the other is hidden. Which text a
  * shape goes with is read from how Mermaid draws, not by the library:
  *
- * - a group with one text (a node and its label, an event of a timeline and its box, a card): each shape in it;
+ * - a group with one text (a node and its label, an event of a timeline and its box, a card), or
+ *   with several that are all hidden (a box with its name and its value): each shape in it;
  * - a task of a Gantt chart: its bar and its text, which have one id;
  * - a participant of a sequence diagram: its life line and its box, which have one data-id.
  *
@@ -432,7 +433,8 @@ export function shapesApart(target: Element | string): string[] {
   };
   for (const g of Array.from(svg.querySelectorAll('g')).filter(own)) {
     const texts = Array.from(g.querySelectorAll('text, foreignObject')).filter((t) => !t.closest('.ms-overlay') && !t.parentElement?.closest('text, foreignObject') && textOf(t) !== '');
-    if (texts.length !== 1) continue;
+    // A group of one text, or of several that are all hidden (a box with its name and its value).
+    if (texts.length === 0 || (texts.length > 1 && !texts.every(hidden))) continue;
     const text = texts[0] as Element;
     for (const shape of Array.from(g.querySelectorAll(SHAPES)).filter((e) => own(e) && !e.closest('text') && sized(e))) apart(text, shape);
   }

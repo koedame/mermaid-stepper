@@ -109,6 +109,8 @@ for (const name of EXAMPLES) {
       expect(await textsShown(page, 'hidden'), `step ${step}: hidden`).toEqual(textsOf(parts, want.hidden, want.more));
       expect(Object.entries(await texts(page)).filter(([, s]) => s !== 'hidden' && s !== 'shown'), `step ${step}: neither hidden nor shown`).toEqual([]);
       if (want.elements) expect(await hiddenElements(page, want.elements[0]), `step ${step}: ${want.elements[0]} hidden`).toEqual(want.elements[1]);
+      // The shapes without text (wedges, bars, bands) are hidden and shown with the texts they go with.
+      expect(await page.evaluate(() => window.__T.shapesApart('#d1')), `step ${step}: shapes`).toEqual([]);
       expect(keys(parts, (p) => p.outlined), `step ${step}: outlined`).toEqual(want.outlined);
       expect(await page.evaluate(() => document.querySelectorAll('#d1 .ms-outline:not([display="none"])').length), `step ${step}: outlines drawn`).toBe(want.outlined.length);
       for (const p of Object.values(parts).filter((x) => x.outlined)) expect(p.inside, `step ${step}: ${p.key} is inside the drawing`).toBe(true);
