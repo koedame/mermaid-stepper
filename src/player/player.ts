@@ -86,6 +86,8 @@ export class Player {
   private plans: StepPlan[] = [];
   private busy: Busy[] = [];
   private map: DiagramMap;
+  /** The source Mermaid drew the diagram from, which some kinds are read with. */
+  private readonly source: string;
   private overlay: Overlay | null = null;
   /** The colours of each node as Mermaid drew it, read when the diagram is laid out. */
   private colors: { nodes: Map<string, NodeColors>; dark: boolean } = { nodes: new Map(), dark: false };
@@ -138,11 +140,12 @@ export class Player {
   private readonly onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void;
 
   /** @internal Players are made by the library; pages get them from `attach`, `get` and `players`. */
-  constructor(host: HTMLElement, svg: SVGSVGElement, script: Script, errors: ScriptError[], map: DiagramMap, options: Options, onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void) {
+  constructor(host: HTMLElement, svg: SVGSVGElement, script: Script, errors: ScriptError[], map: DiagramMap, source: string, options: Options, onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void) {
     this.element = host;
     this.svg = svg;
     this.options = options;
     this.map = map;
+    this.source = source;
     this.onDestroy = onDestroy;
     this.errorList = errors.slice();
     this.speed = options.speed;
@@ -525,7 +528,7 @@ export class Player {
   /** A diagram drawn while hidden has no sizes yet; lay it out once it is shown. */
   private waitForSize(): void {
     this.resizeWatch = new ResizeObserver(() => this.guard('layout', () => {
-      const map = readDiagram(this.svg, this.script.kind);
+      const map = readDiagram(this.svg, this.script.kind, this.source);
       if (!map || !hasSize(map)) {
         // Shown, but still no node to read: the drawing has a shape this library does not know.
         const box = this.svg.getBoundingClientRect();

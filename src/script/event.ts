@@ -30,7 +30,7 @@ function nameMistake(text: string, line: number | null, m: NameMistake): ScriptE
 
 /** The mistake for an event that uses items, in a kind of diagram where items cannot be used. */
 export function noItems(kind: KindSyntax, line: number | null, what: string): ScriptError {
-  return { kind: 'unsupported-event', line, message: `${what}: items cannot be used in ${kind.name} yet; light its ${kind.numbered?.many ?? 'parts'} with focus, or bring them in with show` };
+  return { kind: 'unsupported-event', line, message: `${what}: items cannot be used in ${kind.name}${kind.without?.later ? ' yet' : ''}; light its ${kind.numbered?.many ?? 'parts'} with focus, or bring them in with show` };
 }
 
 /**
@@ -88,7 +88,7 @@ export function partList(words: Words, report: (m: NameMistake) => ScriptError, 
 function nodeEvent(head: NodeEventWord, words: Words, shown: string, line: number | null, kind: KindSyntax): Parsed {
   switch (head) {
     case 'busy': {
-      if (!kind.items) return { kind: 'unsupported-event', line, message: `@do ${shown}: "busy" cannot be used in ${kind.name}: an activation bar shows that a participant is working` };
+      if (!kind.items) return { kind: 'unsupported-event', line, message: `@do ${shown}: "busy" cannot be used in ${kind.name}: ${kind.without?.busy ?? ''}` };
       const node = onePart(words, shown, line, 'write "busy <node> [steps] [label]"');
       if (isErr(node)) return node;
       const [count, ...label] = words.rest();

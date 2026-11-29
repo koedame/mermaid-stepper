@@ -5,6 +5,7 @@
 import { parse } from '../../../src/script/parse.js';
 import { distanceToBox, readDiagram as readAs, type Part, type Point } from '../../../src/diagram/read.js';
 import type { DiagramKind } from '../../../src/script/types.js';
+import { elementSource } from '../../../src/intercept/source.js';
 
 export { parse };
 
@@ -22,14 +23,28 @@ export function kindOf(svg: SVGSVGElement): DiagramKind {
   return KIND_BY_ROLE[svg.getAttribute('aria-roledescription') ?? ''] ?? 'flowchart';
 }
 
-/** Reads a drawing as the kind Mermaid says it is. */
+/** The source of each diagram on the page, by the id of its element, kept before Mermaid draws it. */
+const SOURCES = new Map<string, string>();
+for (const el of Array.from(document.querySelectorAll<HTMLElement>('pre.mermaid[id]'))) SOURCES.set(el.id, elementSource(el));
+
+/** The source a drawing was drawn from: that of the element it is in, or '' for a drawing made by hand. */
+function sourceOf(svg: SVGSVGElement): string {
+  for (let e: Element | null = svg; e; e = e.parentElement) {
+    const source = e.id === '' ? undefined : SOURCES.get(e.id);
+    if (source !== undefined) return source;
+  }
+  return '';
+}
+
+/** Reads a drawing as the kind Mermaid says it is, with the source it was drawn from. */
 export function readDiagram(svg: SVGSVGElement) {
-  return readAs(svg, kindOf(svg));
+  return readAs(svg, kindOf(svg), sourceOf(svg));
 }
 
 /** Node IDs (sorted) and edges as "a|b" (sorted) read from a drawing as a diagram of `kind`. */
 export function idsAs(target: Element | string, kind: DiagramKind): { nodes: string[]; edges: string[] } {
-  const map = readAs(svgIn(target), kind);
+  const svg = svgIn(target);
+  const map = readAs(svg, kind, sourceOf(svg));
   if (!map) return { nodes: [], edges: [] };
   return { nodes: [...map.nodes.keys()].sort(), edges: map.edges.map((e) => [e.from, e.to].sort().join('|')).sort() };
 }
@@ -45,7 +60,8 @@ function svgIn(target: Element | string): SVGSVGElement {
 
 /** True when a drawing can be read as a diagram of `kind`. */
 export function readableAs(target: Element | string, kind: DiagramKind): boolean {
-  return readAs(svgIn(target), kind) !== null;
+  const svg = svgIn(target);
+  return readAs(svg, kind, sourceOf(svg)) !== null;
 }
 
 /** Node boxes (in the coordinates of the outer svg) by node ID. */

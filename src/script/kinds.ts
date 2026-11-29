@@ -27,6 +27,8 @@ export interface KindSyntax {
   ids: boolean;
   /** Whether items can be used: in a sequence diagram they cannot yet. */
   items: boolean;
+  /** Where items cannot be used: whether a later version lets them, and why `busy` cannot be used. */
+  without?: { later: boolean; busy: string };
 }
 
 const graph = (kind: DiagramKind, words: string[], direction: KindSyntax['direction'], fallback: Direction, name: string): KindSyntax => ({
@@ -43,7 +45,7 @@ export const KINDS: readonly KindSyntax[] = [
   graph('swimlane', ['swimlane-beta'], 'header', 'TB', 'a swimlane'),
   graph('usecase', ['usecase-beta'], 'lines', 'LR', 'a use case diagram'),
   graph('agentflow', ['agentflow-beta', 'agentflow'], 'header', 'TB', 'an agentflow'),
-  { kind: 'sequenceDiagram', words: ['sequenceDiagram'], direction: 'none', fallback: 'LR', name: 'a sequence diagram', numbered: { one: 'message', many: 'messages' }, ids: true, items: false },
+  { kind: 'sequenceDiagram', words: ['sequenceDiagram'], direction: 'none', fallback: 'LR', name: 'a sequence diagram', numbered: { one: 'message', many: 'messages' }, ids: true, items: false, without: { later: true, busy: 'an activation bar shows that a participant is working' } },
   { kind: 'gantt', words: ['gantt'], direction: 'none', fallback: 'TB', name: 'a Gantt chart', numbered: { one: 'task', many: 'tasks' }, ids: true, items: true },
   { kind: 'journey', words: ['journey'], direction: 'none', fallback: 'LR', name: 'a user journey', numbered: { one: 'task', many: 'tasks' }, ids: false, items: true },
   { kind: 'timeline', words: ['timeline'], direction: 'none', fallback: 'LR', name: 'a timeline', numbered: { one: 'time point', many: 'time points' }, ids: false, items: true },

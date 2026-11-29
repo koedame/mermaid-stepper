@@ -20,7 +20,7 @@ export { distanceToBox, ownElements } from './kinds/common.js';
 export { DIAGRAM_POINTS, EDGE_POINTS, nodeIdOf } from './kinds/graph.js';
 
 /** The readers of the kinds that are not drawn as nodes and edges. */
-const READERS: Record<Exclude<DiagramKind, GraphKind>, (svg: SVGSVGElement) => DiagramMap | null> = {
+const READERS: Record<Exclude<DiagramKind, GraphKind>, (svg: SVGSVGElement, source: string) => DiagramMap | null> = {
   sequenceDiagram: readSequence,
   gantt: readGantt,
   journey: readJourney,
@@ -57,11 +57,11 @@ const ROLES: Record<DiagramKind, readonly string[]> = {
  * for example with a Mermaid version whose SVG has another shape, or when the drawing says it is
  * of another kind than the source.
  */
-export function readDiagram(svg: SVGSVGElement, kind: DiagramKind = 'flowchart'): DiagramMap | null {
+export function readDiagram(svg: SVGSVGElement, kind: DiagramKind = 'flowchart', source = ''): DiagramMap | null {
   const role = svg.getAttribute('aria-roledescription');
   if (role !== null && !ROLES[kind].includes(role)) return null;
   if (isGraphKind(kind)) return readGraph(svg, kind);
-  return READERS[kind](svg);
+  return READERS[kind](svg, source);
 }
 
 /** True when the diagram has been laid out on screen (a node has a size). */
