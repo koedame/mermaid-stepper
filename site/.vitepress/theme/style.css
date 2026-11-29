@@ -1,0 +1,425 @@
+/* Colours and the parts the site adds to the default theme. */
+
+:root {
+  --vp-font-family-base: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif,
+    'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+  --vp-font-family-mono: ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New', monospace;
+
+  /* Blue, as in the badges of the README. Text in brand-1 on the page and white on brand-3 both
+     stay above a contrast of 4.5:1. */
+  --vp-c-brand-1: #245a94;
+  --vp-c-brand-2: #2c6cb0;
+  --vp-c-brand-3: #2c6cb0;
+  --vp-c-brand-soft: rgba(44, 108, 176, 0.14);
+  --vp-home-hero-name-color: var(--vp-c-brand-1);
+}
+
+.dark {
+  --vp-c-brand-1: #8dbdf0;
+  --vp-c-brand-2: #6ea8e6;
+  --vp-c-brand-3: #2c6cb0;
+  --vp-c-brand-soft: rgba(110, 168, 230, 0.16);
+}
+
+/* Keyboard focus is always visible. */
+:where(a, button, select, textarea, input, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--vp-c-brand-2);
+  outline-offset: 2px;
+}
+
+.ms-button {
+  display: inline-block;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  padding: 0 16px;
+  line-height: 36px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--vp-button-brand-text) !important;
+  background-color: var(--vp-button-brand-bg);
+  text-decoration: none !important;
+  cursor: pointer;
+  transition: background-color 0.12s;
+}
+.ms-button:hover {
+  background-color: var(--vp-button-brand-hover-bg);
+}
+
+/* A live diagram with its source. */
+.ms-figure {
+  margin: 20px 0;
+}
+.ms-figure-diagram {
+  overflow-x: auto;
+}
+.ms-figure.is-drawing .ms-figure-diagram {
+  min-height: 160px;
+}
+.ms-figure-problem,
+.ms-playground-alert {
+  border: 1px solid var(--vp-c-danger-2);
+  border-radius: 8px;
+  padding: 8px 12px;
+  color: var(--vp-c-danger-1);
+  background-color: var(--vp-c-danger-soft);
+}
+.ms-figure-source > summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--vp-c-text-2);
+  margin: 8px 0;
+}
+.ms-figure-source > summary:hover {
+  color: var(--vp-c-text-1);
+}
+.vp-doc .ms-figure-source div[class*='language-'] {
+  margin-top: 8px;
+}
+
+/* An example of a line that must not be written, with what the library says about it. */
+.ms-reported {
+  border: 1px solid var(--vp-c-warning-2);
+  border-radius: 8px;
+  padding: 4px 16px;
+  margin-top: -8px;
+  background-color: var(--vp-c-warning-soft);
+  font-size: 14px;
+}
+.vp-doc .ms-reported p {
+  margin: 8px 0 4px;
+  font-weight: 600;
+}
+.vp-doc .ms-reported ul {
+  margin: 0 0 8px;
+}
+
+/* The footer of the pages with a sidebar. */
+.ms-footer {
+  margin-top: 48px;
+  border-top: 1px solid var(--vp-c-divider);
+  padding-top: 16px;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--vp-c-text-2);
+}
+.ms-footer p {
+  margin: 0 0 6px;
+}
+.ms-footer a {
+  color: var(--vp-c-brand-1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+/* The gallery and the pages of the examples. */
+.vp-doc .ms-gallery-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 16px;
+  padding: 0 !important;
+  list-style: none;
+}
+.vp-doc .ms-gallery-card {
+  margin: 0;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  padding: 16px;
+  background-color: var(--vp-c-bg-soft);
+}
+.vp-doc .ms-gallery-title {
+  font-size: 16px;
+  font-weight: 600;
+}
+.vp-doc .ms-gallery-claim {
+  margin: 8px 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+.vp-doc .ms-gallery-meta,
+.vp-doc .ms-example-meta {
+  margin: 0;
+  font-size: 13px;
+  color: var(--vp-c-text-2);
+}
+.ms-example-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ms-example-meta span {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  padding: 0 10px;
+  line-height: 24px;
+}
+.vp-doc .ms-example-claim {
+  font-size: 17px;
+}
+/* The page of an example has the title and the claim above the diagram already. */
+.ms-example ~ .ms-figure [data-ms-part='title'],
+.ms-example ~ .ms-figure [data-ms-part='claim'] {
+  display: none;
+}
+.ms-example-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+}
+
+/* The playground. */
+.ms-playground {
+  padding: 24px;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+.ms-playground-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  margin-bottom: 16px;
+}
+.ms-playground-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ms-playground select {
+  max-width: 100%;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 14px;
+  font-weight: 400;
+  color: var(--vp-c-text-1);
+  background-color: var(--vp-c-bg-soft);
+}
+.ms-playground-view {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+  font-size: 14px;
+}
+.ms-playground-view legend {
+  float: left;
+  margin-right: 4px;
+  padding: 0;
+  font-weight: 600;
+}
+.ms-playground-copied {
+  font-size: 14px;
+  color: var(--vp-c-text-2);
+}
+.ms-playground-panes {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 24px;
+  align-items: start;
+}
+.ms-playground-label {
+  display: block;
+  margin-bottom: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.ms-playground-code {
+  display: flex;
+  height: min(70vh, 720px);
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  overflow: hidden;
+  background-color: var(--vp-code-block-bg);
+  font-family: var(--vp-font-family-mono);
+  font-size: 13px;
+  line-height: 20px;
+}
+.ms-playground-gutter {
+  margin: 0;
+  padding: 12px 8px;
+  min-width: 3.2em;
+  overflow: hidden;
+  text-align: right;
+  color: var(--vp-c-text-2);
+  border-right: 1px solid var(--vp-c-divider);
+  user-select: none;
+  font: inherit;
+}
+.ms-playground-gutter span {
+  display: block;
+}
+.ms-playground-code textarea {
+  flex: 1;
+  margin: 0;
+  border: 0;
+  padding: 12px;
+  resize: none;
+  white-space: pre;
+  overflow: auto;
+  color: var(--vp-c-text-1);
+  background: transparent;
+  font: inherit;
+  tab-size: 2;
+}
+.ms-playground-code:focus-within {
+  outline: 2px solid var(--vp-c-brand-2);
+  outline-offset: 2px;
+}
+.ms-playground-code textarea:focus-visible {
+  outline: none;
+}
+.ms-playground-hint,
+.ms-playground-status {
+  margin: 8px 0;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--vp-c-text-2);
+}
+.ms-playground-status {
+  margin-top: 0;
+  min-height: 20px;
+}
+.ms-playground-status code {
+  font-size: 12px;
+}
+.ms-playground-diagram {
+  overflow-x: auto;
+  min-height: 200px;
+}
+.ms-playground-mistakes {
+  margin-top: 16px;
+  border-top: 1px solid var(--vp-c-divider);
+  padding-top: 8px;
+  font-size: 14px;
+}
+.ms-playground-mistakes h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.ms-playground-mistakes p,
+.ms-playground-mistakes ol {
+  margin: 0;
+}
+.ms-playground-mistakes ol {
+  padding-left: 20px;
+}
+.ms-playground-mistakes li {
+  margin: 4px 0;
+}
+.ms-playground-line {
+  margin-right: 6px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 13px;
+  color: var(--vp-c-brand-1);
+  cursor: pointer;
+}
+.ms-playground-line:hover {
+  border-color: var(--vp-c-brand-2);
+}
+
+@media (max-width: 959px) {
+  .ms-playground {
+    padding: 16px;
+  }
+  .ms-playground-panes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ms-playground-code {
+    height: 45vh;
+  }
+}
+
+/* The default theme styles the lists of a page; the lists of the player keep the library's own layout. */
+/* #region player-lists */
+.vp-doc .ms-player [data-ms-part='steps'] {
+  list-style: none;
+  margin: 0.75em 0 0;
+  padding: 0;
+}
+.vp-doc .ms-player [data-ms-part='legend'] ul {
+  list-style: none;
+  margin: 0.5em 0 0;
+  padding: 0;
+}
+.vp-doc .ms-player li + li {
+  margin-top: 0;
+}
+.vp-doc .ms-errors ul {
+  margin: 0;
+  padding-inline-start: 1.1em;
+}
+.vp-doc .ms-errors li + li {
+  margin-top: 0;
+}
+/* #endregion player-lists */
+
+/* A diagram that stays static has no player to give its list of mistakes the colours of a dark
+   diagram, so on a dark page the list takes the red the player uses there. */
+.dark .ms-errors {
+  border-color: #f08a80;
+  color: #f08a80;
+}
+
+/* The home page. */
+.ms-highlights ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+  padding: 0 !important;
+  list-style: none !important;
+}
+.vp-doc .ms-highlights li {
+  margin: 0;
+  border-radius: 12px;
+  padding: 16px;
+  background-color: var(--vp-c-bg-soft);
+  font-size: 14px;
+  line-height: 22px;
+}
+.ms-highlights strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 15px;
+}
+
+.ms-visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.ms-not-found {
+  max-width: 688px;
+  margin: 0 auto;
+  padding: 64px 24px 96px;
+  line-height: 28px;
+}
+.ms-not-found h1 {
+  margin-bottom: 16px;
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 600;
+}
+.ms-not-found ul {
+  margin-top: 16px;
+  padding-left: 20px;
+  list-style: disc;
+}
+.ms-not-found a {
+  color: var(--vp-c-brand-1);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
