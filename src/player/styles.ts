@@ -61,6 +61,7 @@ const CSS = `
   color: var(--ms-bad, #b3261e); font-size: 0.9em; white-space: normal;
 }
 :where(.ms-errors ul) { margin: 0; padding-inline-start: 1.1em; }
+:where(.ms-errors .ms-more) { margin: 0.25em 0 0; }
 :where(.ms-player .ms-live) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .ms-view-mermaid .ms-overlay { display: none; }
 /* What is drawn over the diagram never takes a click or a hover meant for Mermaid's nodes. */

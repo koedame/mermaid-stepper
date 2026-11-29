@@ -251,7 +251,7 @@ These are reported, and a diagram that has one is left as Mermaid drew it:
 
 ### Mistakes
 
-Mistakes are listed under the diagram with their line numbers (for a diagram that stays static, inside its element, right after the drawing), and are available from `player.errors`. Each has a `kind`, a `line` (or `null`) and a `message`.
+Mistakes are listed under the diagram with their line numbers (for a diagram that stays static, inside its element, right after the drawing): the first 200, then how many more there are. All of them are available from `player.errors`. Each has a `kind`, a `line` (or `null`) and a `message`.
 
 <!-- list: error-kinds -->
 | Kind | When | Effect |

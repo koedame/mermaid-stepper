@@ -308,3 +308,23 @@ test('when a script names more parts than the limit in its hide, show and @hide 
   });
   expect(pushed).toEqual({ added: 0, errors: ['over-limit'] });
 });
+
+test('when a script has more mistakes than the list shows, the first 200 are listed with their lines, then how many more there are, and the player keeps them all', async ({ page, site }) => {
+  // 250 lines of a directive the parser does not know, in a diagram that plays, and in one that stays static.
+  const wrong = Array.from({ length: 250 }, () => '  %% @nothing');
+  const plays = ['flowchart LR', '  a --> b', ...wrong, '  %% @step s', '  %% @do focus a'].join('\n');
+  const stays = [plays, `  %% @title ${'x'.repeat(2001)}`].join('\n');
+  await site.open(scriptPage({ diagrams: [plays, stays], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  const shown = await page.evaluate(() => ['d1', 'd2'].map((id) => {
+    const listed = window.__T.shownErrors(id);
+    const host = document.getElementById(id)!;
+    const box = host.querySelector('[data-ms-part="errors"]') ?? host.nextElementSibling;
+    return { listed: listed.length, first: listed[0]?.line, last: listed[listed.length - 1]?.line, more: box?.querySelector('.ms-more')?.textContent ?? null };
+  }));
+  expect(shown).toEqual([
+    { listed: 200, first: 3, last: 202, more: 'And 50 more mistakes.' },
+    { listed: 200, first: 3, last: 202, more: 'And 51 more mistakes.' },
+  ]);
+  expect(await page.evaluate(() => window.mermaidStepper.players.map((p) => p.errors.length))).toEqual([250]);
+});

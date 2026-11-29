@@ -330,7 +330,7 @@ data ItemData {
 
 ## Mistakes
 
-Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a `message`. They are listed under the diagram, returned by `parse(source).errors`, and kept in `player.errors`. `parse()` reads the source alone, so the kinds that need the drawn diagram are found only when the diagram is drawn.
+Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a `message`. They are listed under the diagram (the first 200, then how many more there are), returned by `parse(source).errors`, and kept in `player.errors`. `parse()` reads the source alone, so the kinds that need the drawn diagram are found only when the diagram is drawn.
 
 <!-- list: error-kinds -->
 | Kind | When | Effect on the diagram | Found by `parse()` |

@@ -19,7 +19,7 @@ import { planSteps, usedEffects } from './plan.js';
 import { edgeBetween } from './geometry.js';
 import { htmlEl, toneVar } from './svg.js';
 import { ensureStyles } from './styles.js';
-import { internalError, showStaticErrors, unreadableDiagram, type Phase } from '../report.js';
+import { internalError, listMistakes, showStaticErrors, unreadableDiagram, type Phase } from '../report.js';
 
 export type View = 'anim' | 'mermaid' | 'overview';
 
@@ -666,12 +666,7 @@ export class Player {
     box.hidden = this.errorList.length === 0;
     box.replaceChildren();
     if (this.errorList.length === 0) return;
-    const ul = htmlEl('ul', {}, undefined, box);
-    for (const e of this.errorList) {
-      const attrs: Record<string, string | number> = { 'data-ms-kind': e.kind };
-      if (e.line !== null) attrs['data-ms-line'] = e.line;
-      htmlEl('li', attrs, e.line === null ? e.message : `Line ${e.line}: ${e.message}`, ul);
-    }
+    listMistakes(this.errorList, box);
   }
 
   /** Reads a step given to `push`. Returns `null` (and records why) when it cannot be added. */
