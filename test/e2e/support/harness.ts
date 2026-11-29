@@ -361,6 +361,45 @@ export function drawnTexts(target: Element | string): Record<string, TextShown> 
   return out;
 }
 
+/**
+ * What attaching the library to the drawing in `target` with `source` costs, Mermaid's drawing
+ * left out: the best time of three attempts (with the style of the page worked out, as the browser
+ * must before it shows the picture), the work, as the number of times the library asks the browser
+ * where an element is and how large (`getScreenCTM`, `getBBox`, `getBoundingClientRect`), the parts
+ * read, and the mistakes of the player (`null` when none attached).
+ */
+export function attachCost(target: Element | string, source: string): { ms: number; work: number; parts: number; errors: string[] | null } {
+  const el = (typeof target === 'string' ? document.querySelector(target) : target) as HTMLElement;
+  const parts = readDiagram(svgIn(el), source)?.parts.length ?? 0;
+  const graphics = SVGGraphicsElement.prototype;
+  const elements = Element.prototype;
+  const kept = { ctm: graphics.getScreenCTM, bbox: graphics.getBBox, rect: elements.getBoundingClientRect };
+  let asks = 0;
+  graphics.getScreenCTM = function (this: SVGGraphicsElement) { asks++; return kept.ctm.call(this); };
+  graphics.getBBox = function (this: SVGGraphicsElement, o?: SVGBoundingBoxOptions) { asks++; return kept.bbox.call(this, o); };
+  elements.getBoundingClientRect = function (this: Element) { asks++; return kept.rect.call(this); };
+  let ms = Infinity;
+  let work = 0;
+  let errors: string[] | null = null;
+  try {
+    for (let k = 0; k < 3; k++) {
+      window.mermaidStepper.get(el)?.destroy();
+      asks = 0;
+      const t0 = performance.now();
+      const player = window.mermaidStepper.attach(el, source);
+      void document.documentElement.offsetHeight;
+      ms = Math.min(ms, performance.now() - t0);
+      work = asks;
+      errors = player ? player.errors.map((e) => e.kind) : null;
+    }
+  } finally {
+    graphics.getScreenCTM = kept.ctm;
+    graphics.getBBox = kept.bbox;
+    elements.getBoundingClientRect = kept.rect;
+  }
+  return { ms, work, parts, errors };
+}
+
 /** The shapes Mermaid draws parts with (not the overlay's, not those inside a label). */
 const SHAPES = 'rect, path, circle, ellipse, polygon, polyline, line';
 

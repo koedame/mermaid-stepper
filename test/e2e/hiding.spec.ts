@@ -69,20 +69,6 @@ const frame = (page: Page, host: string, from: [number, number], to: [number, nu
   return { ms, writes, rules };
 }, { host, from, to });
 
-/** The library's own part of opening the diagram d1 (Mermaid's drawing is left out), with the style of the page worked out, as the browser must before it shows the picture; the best of three. */
-const opening = (page: Page, src: string) => page.evaluate((text) => {
-  const el = document.getElementById('d1') as HTMLElement;
-  let best = Infinity;
-  for (let k = 0; k < 3; k++) {
-    window.mermaidStepper.get(el)?.destroy();
-    const t0 = performance.now();
-    window.mermaidStepper.attach(el, text);
-    void document.documentElement.offsetHeight;
-    best = Math.min(best, performance.now() - t0);
-  }
-  return best;
-}, src);
-
 /** How much more a time is with more parts: a few milliseconds are added to each, so that times too short to measure make no ratio. */
 const grows = (many: number, few: number, floor: number) => (many + floor) / (few + floor);
 
@@ -99,14 +85,19 @@ for (const { name, source, step, shows } of LARGE) {
     const measure = async (n: number) => {
       await open(page, site, [source(n)]);
       expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
-      const took = await opening(page, source(n));
+      // The library's own part of opening (Mermaid's drawing is left out): its time, and its work, as
+      // the number of times it asks the browser where an element is and how large.
+      const opened = await page.evaluate((src) => window.__T.attachCost('#d1', src), source(n));
+      expect(opened.errors).toEqual([]);
       const costs: Frame[] = [];
       for (const [, from, to] of frames(n)) costs.push(await frame(page, 'd1', from, to));
-      return { took, costs };
+      return { took: opened.ms, work: opened.work, parts: opened.parts, costs };
     };
     const few = await measure(small);
     const many = await measure(large);
-    test.info().annotations.push({ type: 'opening', description: `${Math.round(many.took)} ms (with ${small} parts: ${Math.round(few.took)} ms)` });
+    test.info().annotations.push({ type: 'opening', description: `${Math.round(many.took)} ms and ${many.work} asks for ${many.parts} parts (${Math.round(few.took)} ms and ${few.work} asks for ${few.parts})` });
+    // The work for each part is about the same however many parts there are.
+    expect(many.work, 'asks of the browser to open').toBeLessThanOrEqual((many.parts / few.parts) * few.work * 1.5 + 50);
     // Ten times the parts may cost at most twenty times as much; rules that name each element cost
     // a hundred times as much. Under a heavy load both sizes are slower alike.
     expect(grows(many.took, few.took, 20), 'how the time to open grows').toBeLessThanOrEqual(2 * (large / small));

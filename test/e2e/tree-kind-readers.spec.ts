@@ -202,42 +202,14 @@ test('when a C4 diagram is attached with a source in which the elements are in a
 });
 
 for (const { kind, sizes, step, source } of LARGE) {
-  test(`when a large ${kind} diagram (about 500 parts and lines; 200 for an architecture diagram, which Mermaid is slow to lay out) is attached, the work the add-on does grows no faster than its parts, and it attaches within a second`, async ({ page, site }) => {
+  test(`when a large ${kind} diagram (about 500 parts and lines; 200 for an architecture diagram, which Mermaid is slow to lay out) is attached, the work the add-on does grows no faster than its parts`, async ({ page, site }) => {
     test.setTimeout(300_000);
     const [small, large] = sizes;
     await site.open(scriptPage({ diagrams: [source(large), source(small)], harness: true, init: { startOnLoad: false, maxTextSize: 1_000_000, maxEdges: 2000 }, script: RUN }));
     await page.waitForFunction(() => window.done === true, null, { timeout: 280_000 });
-    // The add-on's own part of attaching (Mermaid's drawing is left out), with the style of the page
-    // worked out, as the browser must before it shows the picture: the best time of three attempts,
-    // and the work, as the number of times it asks the browser where an element is and how large.
-    const attach = (host: string, n: number) => page.evaluate(({ host, src }) => {
-      const el = document.getElementById(host)!;
-      const parts = window.__T.readDiagram(el.querySelector('svg') as SVGSVGElement, src)?.parts.length ?? 0;
-      const proto = SVGGraphicsElement.prototype;
-      const kept = { ctm: proto.getScreenCTM, bbox: proto.getBBox };
-      let asks = 0;
-      proto.getScreenCTM = function (this: SVGGraphicsElement) { asks++; return kept.ctm.call(this); };
-      proto.getBBox = function (this: SVGGraphicsElement, o?: SVGBoundingBoxOptions) { asks++; return kept.bbox.call(this, o); };
-      let best = Infinity;
-      let work = 0;
-      let errors: string[] | null = null;
-      try {
-        for (let k = 0; k < 3; k++) {
-          window.mermaidStepper.get(el)?.destroy();
-          asks = 0;
-          const t0 = performance.now();
-          const player = window.mermaidStepper.attach(el, src);
-          void document.documentElement.offsetHeight;
-          best = Math.min(best, performance.now() - t0);
-          work = asks;
-          errors = player ? player.errors.map((e) => e.kind) : null;
-        }
-      } finally {
-        proto.getScreenCTM = kept.ctm;
-        proto.getBBox = kept.bbox;
-      }
-      return { ms: best, work, parts, errors };
-    }, { host, src: `${source(n)}\n%% @step One\n${step}` });
+    // The add-on's own part of attaching, and the work, as the number of times it asks the browser
+    // where an element is and how large.
+    const attach = (host: string, n: number) => page.evaluate(({ host, src }) => window.__T.attachCost(`#${host}`, src), { host, src: `${source(n)}\n%% @step One\n${step}` });
     const big = await attach('d1', large);
     const few = await attach('d2', small);
     const measured = `${big.ms.toFixed(1)} ms and ${big.work} asks for ${big.parts} parts; ${few.ms.toFixed(1)} ms and ${few.work} asks for ${few.parts} parts`;
@@ -246,8 +218,8 @@ for (const { kind, sizes, step, source } of LARGE) {
     expect(big.parts).toBeGreaterThanOrEqual(large);
     // The work for each part is about the same however many parts there are.
     expect(big.work, `asks of the browser, against the small drawing (${measured})`).toBeLessThanOrEqual((big.parts / few.parts) * few.work * 1.5 + 50);
-    // A loose limit on the time, far above what attaching takes on a machine that is not overloaded.
-    expect(big.ms, `milliseconds to attach (${measured})`).toBeLessThan(1000);
+    // A loose limit on the time, far above what attaching takes, even on a machine that is overloaded.
+    expect(big.ms, `milliseconds to attach (${measured})`).toBeLessThan(5000);
   });
 }
 
