@@ -52,6 +52,15 @@
 .ms-figure-diagram {
   overflow-x: auto;
 }
+/* Mermaid measures a label outside the page and sizes its box from that, with the line height it sets
+   itself. The page's style for paragraphs (taller lines) must not reach the label, or its lines are
+   taller than the box and stick out of it; in a label that wraps, the second line leaves the box. */
+.vp-doc .ms-figure-diagram foreignObject p,
+.vp-doc .ms-playground-diagram foreignObject p,
+.ms-playground-diagram foreignObject p {
+  margin: 0;
+  line-height: inherit;
+}
 .ms-figure.is-drawing .ms-figure-diagram {
   min-height: 160px;
 }

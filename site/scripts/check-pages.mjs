@@ -41,6 +41,22 @@ async function open(context, address, { missing = false } = {}) {
   return { page, response };
 }
 
+/**
+ * For each element matching `selector`, the labels of its drawing that are larger where they are drawn
+ * than the box Mermaid made for them. Mermaid sizes a box from its label measured outside the page, so a
+ * style of the page that changes the label (the line height of a paragraph, say) makes it stick out of
+ * the box. Runs in the page.
+ */
+const spillOf = (selector) => [...document.querySelectorAll(selector)].map((root) => [...root.querySelectorAll('svg foreignObject')].flatMap((fo) => {
+  const label = fo.firstElementChild;
+  if (!label) return [];
+  const height = Number(fo.getAttribute('height'));
+  const width = Number(fo.getAttribute('width'));
+  return label.offsetHeight > height + 0.5 || label.offsetWidth > width + 0.5
+    ? [`"${(label.textContent ?? '').trim()}" is ${label.offsetWidth}x${label.offsetHeight} in a ${width}x${height} box`]
+    : [];
+}));
+
 /** Waits until every diagram of the page is drawn or has failed, and checks what it shows. */
 async function checkDiagrams(page, where) {
   await page.waitForFunction(() => document.querySelectorAll('.ms-figure.is-drawing').length === 0, null, { timeout: 30_000 }).catch(() => {
@@ -54,11 +70,13 @@ async function checkDiagrams(page, where) {
     mistakes: [...f.querySelectorAll('[data-ms-part="errors"] li')].map((li) => li.textContent),
     player: f.querySelector('[data-ms-part="stage"]') !== null,
   })));
+  const spills = await page.evaluate(spillOf, '.ms-figure');
   found.forEach((f, i) => {
     const which = `${where}: diagram ${i + 1}`;
     if (f.failed !== null) problems.push(`${which} was not drawn: ${f.failed}`);
     else if (f.expected && f.mistakes.length === 0) problems.push(`${which} is an example of a mistake, but none is listed`);
     else if (!f.expected && f.mistakes.length > 0) problems.push(`${which} lists mistakes: ${f.mistakes.join(' / ')}`);
+    if (spills[i].length > 0) problems.push(`${which} has a label that does not fit its box: ${spills[i].join('; ')}`);
   });
   return found;
 }
@@ -119,6 +137,7 @@ for (const address of pages) {
   await page.locator('.ms-playground-diagram [data-ms-part="title"]', { hasText: 'How a cache works' }).waitFor({ timeout: 10_000 }).catch(() => {
     problems.push(`${where}: choosing an example does not draw it`);
   });
+  for (const label of (await page.evaluate(spillOf, '.ms-playground-diagram')).flat()) problems.push(`${where}: a label does not fit its box: ${label}`);
   await page.close();
 }
 
