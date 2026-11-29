@@ -164,6 +164,35 @@ test('when a 2,000-character script line repeats one path not taken a thousand t
   expect(r.crosses).toBe(1);
 });
 
+for (const [name] of PAIR) {
+  test(`when a script line of exactly 2,000 characters is full of characters that look like line breaks but are not (U+2028, U+2029) (${name}), the library opens it within a second as one line, with controls`, async ({ page, site }) => {
+    const base = BASES[name] as string;
+    // The title is made of two kinds of look-alike line break, one after another.
+    const title = Array.from({ length: 1_000 }, (_, i) => `a${i % 2 === 0 ? '\u2028' : '\u2029'}`).join('').slice(0, 2_000 - '  %% @title '.length);
+    const source = withLines(base, `  %% @title ${title}`, '  %% @step s1');
+    expect(Math.max(...source.split('\n').map((l) => l.length))).toBe(2_000);
+    await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+    await waitForDone(page);
+    const took = await page.evaluate((src) => {
+      const host = document.getElementById('d1') as HTMLElement;
+      let best = Infinity;
+      for (let k = 0; k < 3; k++) {
+        window.mermaidStepper.get(host)?.destroy();
+        const t0 = performance.now();
+        window.mermaidStepper.attach(host, src);
+        best = Math.min(best, performance.now() - t0);
+      }
+      return best;
+    }, source);
+    test.info().annotations.push({ type: 'opening', description: `${Math.round(took)} ms` });
+    expect(took, 'milliseconds to open').toBeLessThan(1000);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+    expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(1);
+    // The whole line was read as the title: the page shows it.
+    expect(await page.evaluate(() => document.querySelector('#d1 .ms-title, #d1 [data-ms-part="title"]')?.textContent ?? null)).toContain(title.trim().slice(0, 50));
+  });
+}
+
 /** A short source whose edges Mermaid draws millions of units long: edges across a long label in a huge font. */
 const longEdges = (letters: number, across: number) =>
   `flowchart LR\n  A --> B["${'x'.repeat(letters)}"] --> C\n${'  A --> C\n'.repeat(across)}  style B font-size:10000px\n  %% @step s\n  %% @do X A -> C\n`;

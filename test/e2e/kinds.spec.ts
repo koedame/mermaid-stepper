@@ -31,13 +31,20 @@ for (const [name, source] of PAIR) {
   });
 }
 
-test('when a sequence diagram has a script, it is drawn as Mermaid draws it and one unsupported-diagram error is listed', async ({ page, site }) => {
+test('when a sequence diagram has a script, it is drawn exactly as Mermaid draws it and one unsupported-diagram error is listed', async ({ page, site }) => {
   const sequence = 'sequenceDiagram\n  Client->>Server: request\n  Server-->>Client: reply\n  %% @step Ask\n  %% @do X Client -> Server';
-  await site.open(scriptPage({ diagrams: [sequence], harness: true }));
-  await waitForDiagrams(page);
-  await expect.poll(() => page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['unsupported-diagram']);
+  const drawn = async (addOn: AddOn) => {
+    await site.open(scriptPage({ diagrams: [sequence], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+    await waitForDone(page);
+    return page.evaluate(() => document.querySelector('#d1 > svg')?.outerHTML ?? null);
+  };
+  const without = await drawn('none');
+  expect(without).not.toBeNull();
+  expect(await drawn('sync')).toBe(without);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['unsupported-diagram']);
   expect(await page.locator('#d1 > svg').count()).toBe(1);
   expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
+  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
 });
 
 const HAND_DRAWN: [string, string][] = [
