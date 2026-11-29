@@ -1,6 +1,6 @@
 import { test, expect, waitForDone } from './support/fixtures';
 import { scriptPage } from './support/pages';
-import { kindExample } from './support/examples';
+import { kindExample, withoutScript } from './support/examples';
 import { LARGE, TREE_CASES, type TreeCase, type TreeKind } from './support/tree-samples';
 
 /*
@@ -167,14 +167,18 @@ const UNMATCHED: { kind: TreeKind; why: string; source: string; notIn?: string[]
   // Mermaid 11.16 does not draw the aliases.
   { kind: 'c4', why: 'another alias', source: kindExample('c4').replace(/\bdb\b/g, 'store'), notIn: ['mermaid-11-min'] },
   { kind: 'c4', why: 'one relation more', source: `${kindExample('c4')}\n  Rel(web, db, "Reads")` },
-  { kind: 'wardley', why: 'the components in another order', source: kindExample('wardley').replace('component Tea [0.63, 0.81]\ncomponent Hot water [0.52, 0.80]', 'component Hot water [0.52, 0.80]\ncomponent Tea [0.63, 0.81]') },
-  { kind: 'wardley', why: 'a component missing', source: kindExample('wardley').replace('component Power [0.10, 0.70]\n', '') },
   { kind: 'c4', why: 'no source at all', source: '' },
   { kind: 'mindmap', why: 'no source at all', source: '' },
-  { kind: 'wardley', why: 'no source at all', source: '' },
 ];
 
-test('when the source does not give the parts drawn (a node more or under another parent, elements in another order or with other aliases, a relation more, a component missing), the drawing is not read', async ({ page, site, mermaid }) => {
+/** Sources of a Wardley map that do not give the components drawn: only their numbers cannot be trusted. */
+const WARDLEY_UNMATCHED: { why: string; source: string }[] = [
+  { why: 'the components in another order', source: kindExample('wardley').replace('component Tea [0.63, 0.81]\ncomponent Hot water [0.52, 0.80]', 'component Hot water [0.52, 0.80]\ncomponent Tea [0.63, 0.81]') },
+  { why: 'a component missing', source: kindExample('wardley').replace('component Power [0.10, 0.70]\n', '') },
+  { why: 'no source at all', source: '' },
+];
+
+test('when the source of a mindmap or a C4 diagram does not give the parts drawn (a node more or under another parent, elements in another order or with other aliases, a relation more), the drawing is not read', async ({ page, site, mermaid }) => {
   const kinds = [...new Set(UNMATCHED.map((u) => u.kind))];
   const cases = UNMATCHED.filter((u) => !u.notIn?.includes(mermaid));
   await open(page, site, kinds.map((k) => kindExample(EXAMPLE[k])));
@@ -232,6 +236,34 @@ for (const { kind, sizes, step, source } of LARGE) {
 }
 
 /** For each kind, what a line of the source starts with, so that the reader of that kind reads the rest of it. */
+test('when the source of a Wardley map does not give the components drawn (in another order, one missing, none), its parts are read from the drawing, its pipeline\'s components are those in its box, and only its numbers cannot be used', async ({ page, site }) => {
+  const pipeline = TREE_CASES.find((c) => c.kind === 'wardley' && c.source.includes('pipeline'))!.source;
+  await open(page, site, [kindExample('wardley'), pipeline]);
+  const read = await page.evaluate((cases) => cases.map((c) => {
+    const r = window.__T.reading('#d1', c.source);
+    return [c.why, r.readable, r.doubt !== null, r.byRole.component?.map(([, t]) => t).sort()];
+  }), WARDLEY_UNMATCHED);
+  const own = await page.evaluate(() => window.__T.reading('#d1'));
+  expect(own.doubt).toBeNull();
+  const names = own.byRole.component!.map(([, t]) => t).sort();
+  expect(read).toEqual(WARDLEY_UNMATCHED.map((u) => [u.why, true, true, names]));
+  // Without its source, a pipeline's components are still in the component that holds the pipeline.
+  const pipelined = await page.evaluate(() => {
+    const r = window.__T.reading('#d2', '');
+    return Object.entries(r.within).filter(([, of]) => of !== null).map(([k, of]) => `${k}<${of}`).length;
+  });
+  expect(pipelined).toBe(2);
+});
+
+test('when a Wardley map whose source does not give its components names one by number, it is number-unavailable, and naming by text works', async ({ page, site }) => {
+  const source = [...withoutScript(kindExample('wardley')).trimEnd().split('\n'), '%% @step s', '%% @do focus #1', '%% @do focus "Kettle"'].join('\n');
+  await site.open(scriptPage({ diagrams: [withoutScript(kindExample('wardley'))], harness: true, init: { startOnLoad: false, deterministicIds: true }, script: RUN }));
+  await waitForDone(page);
+  const swapped = source.replace('component Tea [0.63, 0.81]\ncomponent Hot water [0.52, 0.80]', 'component Hot water [0.52, 0.80]\ncomponent Tea [0.63, 0.81]');
+  const errors = await page.evaluate((s) => window.mermaidStepper.attach(document.getElementById('d1')!, s)?.errors.map((e) => [e.kind, e.line]) ?? null, swapped);
+  expect(errors).toEqual([['number-unavailable', 16]]);
+});
+
 const LINE_HEADS: Record<TreeKind, string[]> = {
   mindmap: ['    ', '    a[', '    a(('],
   treeView: ['    '],

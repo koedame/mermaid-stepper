@@ -14,19 +14,27 @@
  * Mermaid keeps the nodes in a map: the anchors first, then the components, then the components
  * of pipelines, each name once (written again, it stays where it was first). It draws a link only
  * between two nodes it has, and not from a pipeline's component to its own components. The source
- * is read to number the components in the order it writes them, and to know the ends of each link;
- * when it does not give the nodes drawn in that order, the drawing is not read. Where the links
- * drawn are not those the source gives, each end of a link is the node nearest it.
+ * is read (`wardleyWritten`) to number the components in the order it writes them, and to know the
+ * ends of each link and the pipeline of each component. When it does not give the nodes drawn in
+ * that order, the parts are read from the drawing alone (a pipeline's components are those in its
+ * box), and only their numbers cannot be used. Where the links drawn are not those the source
+ * gives, each end of a link is the node nearest it.
  *
  * `#n` counts the components (those of pipelines too) in the order written; anchors are named by
  * their text. A pipeline's component is drawn only while the component holding the pipeline is;
  * a link, while both its ends are. Items follow the links.
  */
 
-import { boxer, centre, drawnText, endsOf, keyOf, ownElements, partsMap, pointsAlong, type Box, type DiagramEdge, type DiagramMap, type Link, type Part, type Point } from './common.js';
+import { boxer, centre, drawnText, endsOf, inside, keyOf, ownElements, partsMap, pointsAlong, type Box, type DiagramEdge, type DiagramMap, type Link, type Part, type Point } from './common.js';
 import { nearest, sourceLines } from './drawn.js';
 
 type Kind = 'anchor' | 'component' | 'pipeline-component';
+
+/** The nodes of a Wardley map in the order Mermaid draws them, and its links as Mermaid draws them. */
+export interface WardleyWritten {
+  nodes: WrittenNode[];
+  links: { from: string; to: string; labelled: boolean }[];
+}
 
 interface WrittenNode {
   /** How Mermaid knows it: its name, or "<pipeline>_<name>" in a pipeline. */
@@ -125,7 +133,7 @@ function linkOf(t: string): { from: string; to: string; labelled: boolean } | nu
 }
 
 /** The nodes of a Wardley map in the order Mermaid draws them, and its links as Mermaid draws them, or `null`. */
-export function written(source: string): { nodes: WrittenNode[]; links: { from: string; to: string; labelled: boolean }[] } | null {
+export function wardleyWritten(source: string): WardleyWritten | null {
   const lines = sourceLines(source, /^wardley-beta$/);
   if (!lines) return null;
   const anchors = new Map<string, WrittenNode>();
@@ -177,7 +185,7 @@ export function written(source: string): { nodes: WrittenNode[]; links: { from: 
 
 const KIND_CLASS = /\bwardley-node--(anchor|component|pipeline-component)\b/;
 
-export function readWardley(svg: SVGSVGElement, source: string): DiagramMap | null {
+export function readWardley(svg: SVGSVGElement, read: WardleyWritten | null): DiagramMap | null {
   const box = boxer(svg);
   const groups = ownElements<SVGGElement>(svg, 'g.wardley-nodes > g.wardley-node');
   if (groups.length === 0) return null;
@@ -187,12 +195,14 @@ export function readWardley(svg: SVGSVGElement, source: string): DiagramMap | nu
     const core = g.querySelector<SVGGraphicsElement>(':scope > circle:not([class]), :scope > rect');
     return { g, kind, text: drawnText(g.querySelector(':scope > text.wardley-node-label')), core, coreBox: core ? box(core) : box(g) };
   });
-  const read = written(source);
-  if (!read || read.nodes.length !== drawn.length) return null;
-  if (!read.nodes.every((n, i) => n.name === drawn[i]?.text && (n.kind === drawn[i]?.kind || n.kind === 'anchor'))) return null;
+  // The source must give the nodes drawn, in the order drawn; when it does not, the parts are read
+  // from the drawing alone, and only their numbers cannot be used.
+  const matched = read !== null && read.nodes.length === drawn.length && read.nodes.every((n, i) => n.name === drawn[i]?.text && (n.kind === drawn[i]?.kind || n.kind === 'anchor'));
+  const written = matched ? read : null;
 
-  // Components are numbered in the order the source writes them.
-  const byLine = drawn.map((_, i) => i).filter((i) => drawn[i]?.kind !== 'anchor').sort((a, b) => (read.nodes[a] as WrittenNode).line - (read.nodes[b] as WrittenNode).line);
+  // Components are numbered in the order the source writes them (in the order drawn without it).
+  const byLine = drawn.map((_, i) => i).filter((i) => drawn[i]?.kind !== 'anchor');
+  if (written) byLine.sort((a, b) => (written.nodes[a] as WrittenNode).line - (written.nodes[b] as WrittenNode).line);
   const number = new Map(byLine.map((i, k) => [i, k + 1]));
   let anchors = 0;
   const parts: Part[] = drawn.map((d, i) => {
@@ -204,9 +214,9 @@ export function readWardley(svg: SVGSVGElement, source: string): DiagramMap | nu
     };
   });
   // A pipeline's components are in the component holding it.
-  read.nodes.forEach((n, i) => {
+  written?.nodes.forEach((n, i) => {
     if (n.kind !== 'pipeline-component') return;
-    const holder = read.nodes.findIndex((h) => h.kind === 'component' && h.id === n.pipeline);
+    const holder = written.nodes.findIndex((h) => h.kind === 'component' && h.id === n.pipeline);
     if (holder >= 0) (parts[i] as Part).within = [(parts[holder] as Part).key];
   });
   // An `evolve` goes with its component, and a pipeline's box with the component holding it.
@@ -220,13 +230,17 @@ export function readWardley(svg: SVGSVGElement, source: string): DiagramMap | nu
     const b = box(r);
     const squares = parts.map((p, i) => (drawn[i]?.core?.localName === 'rect' ? p.box : null));
     const owner = nearest(squares, centre(b));
-    if (owner.index >= 0 && owner.distance < 40) (parts[owner.index] as Part).with.push(r);
+    if (owner.index < 0 || owner.distance >= 40) continue;
+    const holder = parts[owner.index] as Part;
+    holder.with.push(r);
+    // Without the source, a pipeline's components are those drawn in its box.
+    if (!written) drawn.forEach((d, i) => { if (d.kind === 'pipeline-component' && inside(b, centre(d.coreBox))) (parts[i] as Part).within = [holder.key]; });
   }
 
   // Links: the n-th line is the n-th link the source writes that Mermaid draws.
   const lines = ownElements<SVGLineElement>(svg, 'g.wardley-links > line.wardley-link');
   const labels = ownElements<SVGTextElement>(svg, 'g.wardley-links > text.wardley-link-label');
-  const byOrder = read.links.length === lines.length;
+  const byOrder = written !== null && written.links.length === lines.length;
   const cores: (Box | null)[] = drawn.map((d) => d.coreBox);
   const edges: DiagramEdge[] = [];
   const links: Link[] = [];
@@ -242,9 +256,9 @@ export function readWardley(svg: SVGSVGElement, source: string): DiagramMap | nu
     let from: number;
     let to: number;
     if (byOrder) {
-      const l = read.links[k] as { from: string; to: string };
-      from = read.nodes.findIndex((n) => n.id === l.from);
-      to = read.nodes.findIndex((n) => n.id === l.to);
+      const l = (written as WardleyWritten).links[k] as { from: string; to: string };
+      from = (written as WardleyWritten).nodes.findIndex((n) => n.id === l.from);
+      to = (written as WardleyWritten).nodes.findIndex((n) => n.id === l.to);
     } else {
       const a = nearest(cores, start);
       const b = nearest(cores, end);
@@ -267,7 +281,7 @@ export function readWardley(svg: SVGSVGElement, source: string): DiagramMap | nu
   });
   // Labels come in the order of the links drawn that have one; without that order, a label goes
   // with the line whose middle it is next to (Mermaid puts it 8 units to the left of the middle).
-  const labelled = byOrder ? read.links.map((l, k) => (l.labelled ? k : -1)).filter((k) => k >= 0) : null;
+  const labelled = byOrder ? (written as WardleyWritten).links.map((l, k) => (l.labelled ? k : -1)).filter((k) => k >= 0) : null;
   if (labelled && labelled.length === labels.length) {
     labels.forEach((label, i) => linkOf.get(labelled[i] as number)?.with.push(label));
   } else {
@@ -292,7 +306,7 @@ export function readWardley(svg: SVGSVGElement, source: string): DiagramMap | nu
   }
   // The anchors as drawn, then the components by number.
   const ordered = [...parts.filter((p) => p.number === null), ...parts.filter((p) => p.number !== null).sort((a, b) => (a.number as number) - (b.number as number))];
-  const map = partsMap(ordered, { edges, links });
+  const map = partsMap(ordered, { edges, links, doubt: written ? null : 'the source does not give the components drawn, in the order Mermaid draws them, so their numbers would not be those of the order they are written in' });
   map.unmatched = unmatched;
   return map;
 }

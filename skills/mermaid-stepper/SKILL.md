@@ -297,7 +297,7 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `unknown-text` | Copy the text as the diagram shows it, in quotes; case counts |
 | `ambiguous-text` | Two parts show that text: name the one you mean by its number or ID, or change one text |
 | `unknown-number` | Count the parts the type numbers (messages, tasks, time points, commits, cards) in the order written |
-| `number-unavailable` | Name the part by its ID or its text in quotes: `#n` cannot be used in a Gantt chart with `displayMode: compact` or with a section that has no task, nor in a timeline with time points before its first section |
+| `number-unavailable` | Name the part by its ID or its text in quotes: `#n` cannot be used in a Gantt chart with `displayMode: compact` or with a section that has no task, nor in a timeline with time points before its first section, nor in a Wardley map whose source does not give the components drawn |
 | `unsupported-name` | Name parts of a user journey, a timeline, a tree view, an Ishikawa diagram or an event model in quotes or by number, and the parts of a Wardley map in quotes |
 | `unsupported-event` | Items, `@item`, `@cap` and `busy` cannot be used in a sequence diagram yet, nor in an Ishikawa diagram; use `focus`, `show` and `hide` |
 | `hidden-part` | `show` the part first (in that step or before), and move items off a part before hiding it |

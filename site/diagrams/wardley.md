@@ -17,7 +17,7 @@ description: Animating Mermaid Wardley maps with mermaid-stepper - anchors and c
 - `#n` counts the components in the order written, those in pipelines too. Anchors are not counted. Mermaid draws the anchors first and the components of pipelines last; the numbers follow the source.
 - The components of a pipeline are drawn only while the component that holds the pipeline is, and a link only while both its ends are. An `evolve` arrow and a pipeline's box are hidden with their component, and a link's label with the link.
 - Items follow the links. A link from a component to itself has no line to follow.
-- Mermaid draws the components in another order than the source writes them, so mermaid-stepper reads them from the source. If the source and the drawing do not match, the diagram stays static and the mistake `unreadable-diagram` is listed.
+- Mermaid draws the components in another order than the source writes them, so mermaid-stepper reads them from the source. If the source and the drawing do not match, only `#n` cannot be used (the mistake `number-unavailable` says why); name the components by their text.
 - `spacing wide` does not change a Wardley map.
 - Mermaid may change how it writes or draws a Wardley map (it is a beta); if a later Mermaid draws it in a way that cannot be read, it stays static, with the mistake `unreadable-diagram`.
 
