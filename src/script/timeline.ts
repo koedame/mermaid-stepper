@@ -16,8 +16,8 @@ export interface World {
   queues: Map<string, string[]>;
   /**
    * The parts hidden by `@hide` or `hide`, until `show`. A part in a hidden one is not drawn either.
-   * Never changed once made: a step that shows or hides parts makes a new set, and the steps that do
-   * not share the one before them.
+   * Never changed once its step is played out: a step that shows or hides parts makes a new set
+   * the first time it does, and the steps that do not share the one before them.
    */
   hidden: ReadonlySet<string>;
 }
@@ -43,8 +43,13 @@ export const WRITTEN: Parts = {
   byName: true,
 };
 
+/** Which parts are hidden: a set, or what one would be with a change. */
+interface Hidden {
+  has(part: string): boolean;
+}
+
 /** True when a part is drawn in a world: neither it nor anything it is within is hidden. */
-export function isDrawn(world: World, parts: Parts, part: string, hidden: ReadonlySet<string> = world.hidden, seen = new Set<string>()): boolean {
+export function isDrawn(world: World, parts: Parts, part: string, hidden: Hidden = world.hidden, seen = new Set<string>()): boolean {
   if (hidden.has(part)) return false;
   if (seen.has(part)) return true;
   seen.add(part);
@@ -241,23 +246,26 @@ function touchesHidden(w: World, e: ScriptEvent, parts: Parts): ScriptError | nu
   return null;
 }
 
+/** The set of hidden parts each world being played out has made of its own, which its events may change. */
+const ownHidden = new WeakMap<World, Set<string>>();
+
 /** Shows or hides parts (`show`, `hide`). Returns the mistake that keeps it from applying, or `null`. */
 function showOrHide(w: World, e: PartsEvent, parts: Parts): ScriptError | null {
-  const after = new Set(w.hidden);
+  const hidden = w.hidden;
+  // The parts the event changes, and what is hidden with them changed: worked out without copying the set.
+  const changed = new Set<string>();
   for (const p of e.parts) {
     if (e.type === 'show') {
-      if (!w.hidden.has(p)) {
+      if (!hidden.has(p)) {
         // Known only by how they are written, a part may be one hidden under another way of writing it.
-        if (parts.byName && w.hidden.size > 0) continue;
+        if (parts.byName && hidden.size > 0) continue;
         if (isDrawn(w, parts, p)) return { kind: 'bad-do', line: e.line, message: `${parts.name(p)} is already shown at this step` };
         return { kind: 'hidden-part', line: e.line, message: `${parts.name(p)} is in a part that is hidden at this step: show that part` };
       }
-      after.delete(p);
-    } else {
-      if (w.hidden.has(p)) return { kind: 'bad-do', line: e.line, message: `${parts.name(p)} is already hidden at this step` };
-      after.add(p);
-    }
+    } else if (hidden.has(p)) return { kind: 'bad-do', line: e.line, message: `${parts.name(p)} is already hidden at this step` };
+    changed.add(p);
   }
+  const after: Hidden = e.type === 'show' ? { has: (x) => hidden.has(x) && !changed.has(x) } : { has: (x) => hidden.has(x) || changed.has(x) };
   if (e.type === 'show') {
     for (const p of e.parts) {
       if (!isDrawn(w, parts, p, after)) return { kind: 'hidden-part', line: e.line, message: `${parts.name(p)} is in a part that is hidden at this step: show that part too` };
@@ -265,11 +273,21 @@ function showOrHide(w: World, e: PartsEvent, parts: Parts): ScriptError | null {
   } else {
     for (const [node, q] of w.queues) {
       if (q.length === 0 || isDrawn(w, parts, node, after)) continue;
-      const p = e.parts.find((x) => x === node) ?? e.parts.find((x) => !isDrawn(w, parts, node, new Set([...w.hidden, x]))) ?? node;
+      const p = e.parts.find((x) => x === node) ?? e.parts.find((x) => !isDrawn(w, parts, node, { has: (y) => y === x || hidden.has(y) })) ?? node;
       return { kind: 'hidden-part', line: e.line, message: `${parts.name(p)} cannot be hidden while items are on ${p === node ? 'it' : parts.name(node)}: move them away or end them first` };
     }
   }
-  w.hidden = after;
+  // The first change in a step copies the set it shares with the step before; later ones change the copy.
+  let own = ownHidden.get(w);
+  if (own !== hidden) {
+    own = new Set(hidden);
+    ownHidden.set(w, own);
+  }
+  for (const p of changed) {
+    if (e.type === 'show') own.delete(p);
+    else own.add(p);
+  }
+  w.hidden = own;
   return null;
 }
 
