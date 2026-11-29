@@ -1,0 +1,182 @@
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, test } from 'vitest';
+import { parse } from '../../src/script/parse.js';
+import type { Script } from '../../src/script/types.js';
+import { LEGEND_TEXT } from '../../src/player/legend.js';
+import { DIRECTIVES, EFFECTS, ERROR_KINDS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES } from '../../src/script/vocabulary.js';
+import { LIMITS } from '../../src/script/types.js';
+import { DIAGRAM_POINTS, EDGE_POINTS } from '../../src/diagram/read.js';
+import { codeBlocks, markedLists, markedTableRows, relativeLinks } from '../support/markdown.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const SKILL = 'skills/mermaid-stepper/SKILL.md';
+const SYNTAX = 'docs/syntax.md';
+const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+
+const read = (file: string) => readFileSync(path.join(ROOT, file), 'utf8');
+
+/** The Markdown files under skills/, the syntax page and the README. */
+function documents(): string[] {
+  const skills = existsSync(path.join(ROOT, 'skills'))
+    ? readdirSync(path.join(ROOT, 'skills'), { recursive: true, encoding: 'utf8' })
+      .filter((f) => f.endsWith('.md'))
+      .map((f) => path.posix.join('skills', f.split(path.sep).join('/')))
+    : [];
+  return [...skills.sort(), SYNTAX, 'README.md'];
+}
+
+/** The lists the parser accepts, by the name the documents mark them with. */
+const ACCEPTED: Record<string, readonly string[]> = {
+  directives: DIRECTIVES,
+  options: OPTION_NAMES,
+  'node-event-words': NODE_EVENT_WORDS,
+  'item-event-words': ITEM_EVENT_WORDS,
+  'error-kinds': ERROR_KINDS,
+  effects: EFFECTS,
+};
+
+/** The lists each document must have. */
+const REQUIRED: Record<string, string[]> = {
+  [SKILL]: Object.keys(ACCEPTED),
+  [SYNTAX]: Object.keys(ACCEPTED),
+  'README.md': ['directives', 'options', 'node-event-words', 'error-kinds', 'effects'],
+};
+
+/** Every node ID a script names. */
+function scriptNodes(script: Script): string[] {
+  const nodes = [...script.caps.map((c) => c.node), ...script.notes.map((n) => n.node), ...script.items.flatMap((d) => (d.at === null ? [] : [d.at]))];
+  for (const e of script.steps.flatMap((s) => s.events)) {
+    if (e.type === 'move') nodes.push(...(e.from === null ? [] : [e.from]), e.to, ...e.not);
+    else if (e.type === 'bounce') nodes.push(...(e.from === null ? [] : [e.from]), e.via, ...(e.to === null ? [] : [e.to]));
+    else if (e.type === 'at') nodes.push(e.node);
+    else if (e.type === 'copy') nodes.push(e.to);
+    else if (e.type === 'busy' || e.type === 'flag' || e.type === 'note') nodes.push(e.node);
+  }
+  return nodes;
+}
+
+/** True when `id` is written as a whole word in the lines of the diagram that are not comments. */
+function inDiagram(source: string, id: string): boolean {
+  const code = source.split('\n').filter((l) => !/^\s*%%/.test(l)).join('\n');
+  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(?<![\\w])${escaped}(?![\\w])`).test(code);
+}
+
+/** Files that llms.txt must point to; a directory counts when a link points into it. */
+const LLMS_TARGETS = ['README.md', SYNTAX, SKILL, 'examples/'];
+
+describe('ST-0027: documents for AI agents', () => {
+  test('ST-0027: when the mermaid blocks of the skill, the syntax page and the README are read by the library, none has a mistake, and every node their scripts name is in their diagram code', () => {
+    expect(existsSync(path.join(ROOT, SKILL)), SKILL).toBe(true);
+    expect(existsSync(path.join(ROOT, SYNTAX)), SYNTAX).toBe(true);
+    let checked = 0;
+    for (const file of documents()) {
+      for (const block of codeBlocks(read(file))) {
+        if (block.lang !== 'mermaid' || block.invalid) continue;
+        const { script, errors } = parse(block.source);
+        expect(errors, `${file}:${block.line}`).toEqual([]);
+        // parse() cannot check node IDs (that needs the drawing), so look for each one in the diagram code.
+        for (const id of script ? scriptNodes(script) : []) expect(inDiagram(block.source, id), `${file}:${block.line}: node "${id}"`).toBe(true);
+        checked++;
+      }
+    }
+    for (const file of [SKILL, SYNTAX]) {
+      expect(codeBlocks(read(file)).some((b) => b.lang === 'mermaid' && !b.invalid), `${file} has a mermaid example`).toBe(true);
+    }
+    expect(checked).toBeGreaterThan(2);
+  });
+
+  test('ST-0027: when a mermaid block is marked as an invalid example, the library finds a mistake in it', () => {
+    const invalid = documents().flatMap((file) => codeBlocks(read(file)).filter((b) => b.lang === 'mermaid' && b.invalid).map((b) => ({ file, ...b })));
+    expect(invalid.length).toBeGreaterThan(0);
+    for (const block of invalid) expect(parse(block.source).errors.length, `${block.file}:${block.line}`).toBeGreaterThan(0);
+  });
+
+  test('ST-0027: when the lists of directives, @do words, @option names, mistake kinds and legend effects in the documents are read, each has exactly what the parser accepts', () => {
+    for (const [file, required] of Object.entries(REQUIRED)) {
+      const lists = markedLists(read(file));
+      for (const name of required) expect(lists.has(name), `${file} lists ${name}`).toBe(true);
+      for (const [name, words] of lists) {
+        // The table of limits is checked by its numbers, below.
+        if (name === 'limits') continue;
+        const accepted = ACCEPTED[name];
+        expect(accepted, `${file}: unknown list "${name}"`).toBeDefined();
+        expect([...words].sort(), `${file}: ${name}`).toEqual([...(accepted ?? [])].sort());
+      }
+    }
+  });
+
+  test('ST-0027: when the tables of limits in the syntax page and the README are read, they give every limit the library has, with its value, in its order', () => {
+    const values = Object.values(LIMITS).map((n) => n.toLocaleString('en-US'));
+    for (const file of [SYNTAX, 'README.md']) {
+      const rows = markedTableRows(read(file), 'limits');
+      expect(rows.map((cells) => cells[cells.length - 1]), file).toEqual(values);
+    }
+  });
+
+  test('ST-0027: when the syntax page and the README say how many points along an edge items follow, they give the numbers the library uses', () => {
+    for (const file of [SYNTAX, 'README.md']) {
+      const line = read(file).split('\n').find((l) => l.includes('points along one edge')) ?? '';
+      expect(line, file).toContain(`at most ${EDGE_POINTS.toLocaleString('en-US')} points along one edge`);
+      expect(line, file).toContain(`${DIAGRAM_POINTS.toLocaleString('en-US')} along all the edges of a diagram`);
+    }
+  });
+
+  test('ST-0027: when the skill, the syntax page and the README say how long a played step lasts, they divide its movement and its pause by the speed, as the player does', () => {
+    const skill = read(SKILL).split('\n').find((l) => l.includes('`@option mode play`')) ?? '';
+    expect(skill).toContain('`stepMs × @dur ÷ speed`');
+    expect(skill).toContain('`holdMs ÷ speed`');
+    for (const file of [SKILL, SYNTAX, 'README.md']) {
+      const rows = markedTableRows(read(file), 'options');
+      for (const name of ['stepMs', 'holdMs']) {
+        const row = rows.find((cells) => cells[0] === `\`${name}\``) ?? [];
+        expect(row.join(' | '), `${file}: ${name}`).toContain('divided by the speed');
+      }
+    }
+  });
+
+  test('ST-0027: when the skill describes over-limit, it names every limit with its value', () => {
+    const row = read(SKILL).split('\n').find((l) => l.startsWith('| `over-limit`')) ?? '';
+    for (const n of Object.values(LIMITS)) expect(row, String(n)).toContain(n.toLocaleString('en-US'));
+  });
+
+  test('ST-0027: when the legend effects table of the syntax page is read, each default wording is the one the legend shows', () => {
+    const rows = markedTableRows(read(SYNTAX), 'effects');
+    expect(rows.length).toBe(EFFECTS.length);
+    for (const cells of rows) {
+      const effect = /`([^`]+)`/.exec(cells[0] ?? '')?.[1] as keyof typeof LEGEND_TEXT;
+      expect(cells[cells.length - 1], effect).toBe(LEGEND_TEXT[effect]);
+    }
+  });
+
+  test('ST-0027: when llms.txt is read, it points to the README, the syntax page, the skill and the examples, and every file it points to exists', () => {
+    const links = relativeLinks(read('llms.txt'));
+    for (const target of LLMS_TARGETS) expect(links.some((l) => l.startsWith(target)), `llms.txt points to ${target}`).toBe(true);
+    for (const link of links) expect(existsSync(path.join(ROOT, link)), link).toBe(true);
+  });
+
+  test('ST-0027: when the skill and the syntax page are read, every link to a file points to one that exists', () => {
+    for (const file of [SKILL, SYNTAX]) {
+      for (const link of relativeLinks(read(file))) {
+        expect(existsSync(path.join(ROOT, path.dirname(file), link)), `${file}: ${link}`).toBe(true);
+      }
+    }
+  });
+
+  test('ST-0027: when the package is packed, it has the skill, the syntax page, llms.txt and every file they link to', { timeout: 60_000 }, () => {
+    const out = execFileSync(npm, ['pack', '--dry-run', '--json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    const [info] = JSON.parse(out) as { files: { path: string }[] }[];
+    const packed = new Set((info?.files ?? []).map((f) => f.path));
+    for (const file of [SKILL, SYNTAX, 'llms.txt']) expect(packed.has(file), file).toBe(true);
+    for (const file of ['llms.txt', SKILL, SYNTAX]) {
+      for (const link of relativeLinks(read(file))) {
+        const target = path.posix.normalize(path.posix.join(path.posix.dirname(file), link));
+        const found = packed.has(target) || [...packed].some((p) => p.startsWith(target.endsWith('/') ? target : `${target}/`));
+        expect(found, `${file}: ${link} is in the package`).toBe(true);
+      }
+    }
+  });
+});

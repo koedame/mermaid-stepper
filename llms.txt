@@ -1,0 +1,20 @@
+# mermaid-stepper
+
+> Step-by-step animation for Mermaid flowcharts and state diagrams, written as `%% @` comment lines.
+
+mermaid-stepper is a JavaScript library that turns an ordinary Mermaid `flowchart` or `stateDiagram-v2` into a diagram you can step through and play. The animation is a script in Mermaid comment lines that start with `%% @`: items move along the arrows, queue up, get turned away, or take one path and not the other. Because the script is only comments, the same source still renders as a static diagram in any Mermaid tool. It loads with one `<script>` line after Mermaid, or from npm next to Mermaid or in place of it, and `parse(source)` checks a script without a browser.
+
+## Docs
+
+- [README](README.md): what it does, how to load it, the script in tables, the controls and the JavaScript API
+- [Script syntax](docs/syntax.md): every directive, event, option, value range, reserved word and mistake, on one page
+- [Skill for AI agents](skills/mermaid-stepper/SKILL.md): how to design a diagram, write its script, put it on a page and check it
+
+A page that shows diagrams written by others can call `install(mermaid, { enforce: { mode: 'step' } })`, so that no diagram plays by itself; a diagram that plays by itself can always be paused, and each of its steps lasts at least 0.2 seconds.
+
+## Examples
+
+- [Queue](examples/queue.mmd): a queue in front of a worker fills up and turns requests away (flowchart)
+- [Approval](examples/approval.mmd): a claim is sent back and approved on the second submission (state diagram)
+- [CPU](examples/cpu.mmd): instructions go round the fetch, decode, execute and advance loop (flowchart)
+- [Cache](examples/cache.mmd): the second request is answered from the cache without the database (flowchart)

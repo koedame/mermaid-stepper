@@ -1,0 +1,49 @@
+/*
+ * The words of the script language, and the kinds of mistakes. The parser reads the word lists, so
+ * they are what it accepts, and the error kind type comes from ERROR_KINDS. The documentation tests
+ * compare the lists written in the documents with these.
+ */
+export { OPTION_NAMES } from './options.js';
+
+/** The words that may follow `%% @`. */
+export const DIRECTIVES = ['title', 'claim', 'item', 'cap', 'note', 'legend', 'option', 'beat', 'step', 'dur', 'do'] as const;
+export type Directive = (typeof DIRECTIVES)[number];
+
+/** First words of an `@do` line that start a node event. They cannot be used as item IDs. */
+export const NODE_EVENT_WORDS = ['busy', 'flag', 'note'] as const;
+export type NodeEventWord = (typeof NODE_EVENT_WORDS)[number];
+
+/**
+ * Second words of an `@do` line that say what happens to the item named first. Any other
+ * second word is the node the item appears at.
+ */
+export const ITEM_EVENT_WORDS = ['=', 'ok', 'ng', 'wait', 'clear', 'tone', 'at', 'end', 'lost', 'copy', '->', '~>'] as const;
+export type ItemEventWord = (typeof ITEM_EVENT_WORDS)[number];
+
+/** The effects the legend can list, in the order it lists them. `@legend` names them. */
+export const EFFECTS = ['item', 'move', 'active', 'slot', 'work', 'alt', 'bounce', 'flag', 'note', 'copy', 'gone', 'drop'] as const;
+export type Effect = (typeof EFFECTS)[number];
+
+/** The kinds of mistakes the library reports. */
+export const ERROR_KINDS = [
+  'unknown-directive',
+  'do-before-step',
+  'bad-do',
+  'bad-value',
+  'unknown-node',
+  'unknown-item',
+  'trailing-script',
+  'directive-in-script',
+  'bare-comment',
+  'unsupported-diagram',
+  'over-limit',
+  'unreadable-diagram',
+  'sandboxed',
+  'internal',
+] as const;
+export type ErrorKind = (typeof ERROR_KINDS)[number];
+
+/** True when `word` is one of `list`. */
+export function isOneOf<T extends string>(list: readonly T[], word: string | undefined): word is T {
+  return word !== undefined && (list as readonly string[]).includes(word);
+}

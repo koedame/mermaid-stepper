@@ -1,0 +1,954 @@
+import type { Box, DiagramEdge, DiagramMap, Point } from '../diagram/read.js';
+import { ownElements } from '../diagram/read.js';
+import type { Direction, Mark, Script } from '../script/types.js';
+import type { ItemState, Notes, World } from '../script/timeline.js';
+import type { Busy, Move, StepPlan } from './plan.js';
+import { ARRIVE, DEPART, declaredLook } from './plan.js';
+import { centre, clamp01, ease, edgeBetween, lengthOf, pathBetween, pointAt, shift } from './geometry.js';
+import { show, svgEl, toneVar } from './svg.js';
+import { litPaint, type NodeColors } from './colors.js';
+
+const ITEM_HEIGHT = 24;
+const MARK_TEXT: Record<Mark, string> = { ok: '✓', ng: '×', wait: '…' };
+
+/** A side of a node where its items wait, and how large they are drawn there. */
+type Side = 'top' | 'bottom' | 'left' | 'right';
+interface Place {
+  side: Side;
+  scale: number;
+}
+
+/**
+ * The sides tried for the items of a node, in order: the first one where they cover no node and
+ * no other node's items is used. Above the node in a left-right diagram, to its right in a
+ * top-down one; the side the edges come in from is tried last.
+ */
+const SIDES: Record<Direction, Side[]> = {
+  LR: ['top', 'bottom', 'right', 'left'],
+  RL: ['top', 'bottom', 'left', 'right'],
+  TB: ['right', 'left', 'bottom', 'top'],
+  BT: ['right', 'left', 'top', 'bottom'],
+};
+/** Sizes tried, each on every side, when no side has room at full size. */
+const SCALES = [1, 0.75, 0.5];
+/** Space between a node and the items above or below it, beside it, and between two items. */
+const GAP_ROW = 6;
+const GAP_COLUMN = 8;
+const SPACE = 4;
+/** Room kept under a node for its note or the label of its bar, above items waiting below it. */
+const NOTE_ROOM = 22;
+/** How far the outline of the text under a node reaches out of its letters. */
+const NOTE_OUTLINE = 2;
+/** Points along a path not taken (as fractions of the way) where its × may go, in the order they are tried. */
+const CROSS_AT = [0.18, 0.12, 0.25, 0.08, 0.32, 0.05, 0.4, 0.6, 0.75, 0.9];
+/** Half the width and half the height of the ×, with its outline. */
+const CROSS_HALF: Point = [9, 11];
+/** How far an item's mark reaches out of its tag (up and to the right), and room kept around each tag. */
+const MARK_OUT = 7;
+const MARGIN = 2;
+
+/** What the overlay draws from: the script played out, and where Mermaid put things. */
+export interface Scene {
+  script: Script;
+  worlds: World[];
+  notes: Notes;
+  plans: StepPlan[];
+  busy: Busy[];
+  map: DiagramMap;
+  itemWidth: number;
+  /** The colours of each node as Mermaid drew it, and whether the diagram is a dark one. */
+  colors: { nodes: Map<string, NodeColors>; dark: boolean };
+}
+
+interface NodeParts {
+  track: SVGRectElement;
+  fill: SVGRectElement;
+  note: SVGTextElement;
+  flag: SVGGElement;
+  flagText: SVGTextElement;
+}
+
+interface CellParts {
+  rects: SVGRectElement[];
+  /** Where the free places were last drawn: between which two places, and how far along. */
+  drawn: string;
+}
+
+interface ItemParts {
+  g: SVGGElement;
+  rect: SVGRectElement;
+  label: SVGTextElement;
+  mark: SVGGElement;
+  markText: SVGTextElement;
+}
+
+type PoolKind = 'line' | 'arrow' | 'alt' | 'x';
+
+/**
+ * The layer drawn over Mermaid's SVG: items, marks, bars, notes, and the lit-up nodes and
+ * edges. It is one `<g>` added at the end of the `svg`; Mermaid's own elements are only
+ * styled through a `<style>` inside it, so removing the `<g>` puts everything back.
+ */
+export class Overlay {
+  readonly group: SVGGElement;
+  private readonly style: SVGStyleElement;
+  private readonly defs: SVGDefsElement;
+  private readonly layers: Record<'links' | 'cells' | 'dyn' | 'items' | 'flags' | 'badges', SVGGElement>;
+  private readonly nodeParts = new Map<string, NodeParts>();
+  private readonly itemParts = new Map<string, ItemParts>();
+  private readonly pools: Record<PoolKind, SVGElement[]> = { line: [], arrow: [], alt: [], x: [] };
+  private readonly used: Record<PoolKind, number> = { line: 0, arrow: 0, alt: 0, x: 0 };
+  /** Toned copies of arrowheads by key, or `null` for an arrowhead that is not in the drawing. */
+  private readonly tonedMarkers = new Map<string, string | null>();
+  private styleText = '';
+  /** The bars of `busy`, by node. */
+  private readonly bars = new Map<string, Busy[]>();
+  /** How each node is painted while lit, by node and tone. */
+  private readonly paints = new Map<string, { stroke: string; fill: string | null }>();
+  private scene: Scene;
+  private readonly boxes: Map<string, Box>;
+  private readonly edges: DiagramEdge[];
+  private readonly caps = new Map<string, number>();
+  private readonly direction: Direction;
+  /**
+   * Where the items of each node wait (only nodes that items ever wait at, or that have places):
+   * a place for each number of places the node shows at some step (its items, or its free places
+   * when it has more of those).
+   */
+  private readonly places = new Map<string, Map<number, Place>>();
+  /** The free places of each node with `@cap`. */
+  private readonly cells = new Map<string, CellParts>();
+  /** The box each node's items can take, places included. */
+  private readonly regions = new Map<string, Box>();
+  /** Text that items must not cover besides nodes: on edges, and the titles of subgraphs and composite states. */
+  private readonly texts: Box[];
+  /** The box of the text that may show under each node: its notes and the labels of its bars. */
+  private readonly notes = new Map<string, Box>();
+  /** Mermaid's edges, each with the box around it, which items should rather not cover. */
+  private readonly lines: { box: Box; points: Point[] }[];
+  /** For each node, the distance from the centre of one item to the next at full size: the width of the widest item it has. */
+  private readonly pitches = new Map<string, number>();
+
+  /**
+   * `scope` is a selector for the player's own wrapper around the SVG. The highlight rules are
+   * limited to it rather than to the SVG's id, which two drawings on one page can share.
+   */
+  constructor(private readonly svg: SVGSVGElement, scene: Scene, private readonly scope: string) {
+    this.scene = scene;
+    this.boxes = new Map([...scene.map.nodes].map(([id, n]) => [id, n as Box]));
+    this.edges = scene.map.edges;
+    this.direction = scene.script.direction;
+    this.texts = [...scene.map.labels, ...scene.map.titles];
+    this.lines = scene.map.edges.map((e) => ({ box: bounds(e.points), points: e.points }));
+    for (const c of scene.script.caps) this.caps.set(c.node, c.value);
+    this.group = svgEl('g', { class: 'ms-overlay' });
+    this.style = svgEl('style', {}, this.group);
+    this.defs = svgEl('defs', {}, this.group);
+    this.layers = {
+      links: svgEl('g', {}, this.group),
+      cells: svgEl('g', {}, this.group),
+      dyn: svgEl('g', {}, this.group),
+      items: svgEl('g', {}, this.group),
+      flags: svgEl('g', {}, this.group),
+      badges: svgEl('g', {}, this.group),
+    };
+    // In the drawing from the start: the text under the nodes is measured where it is shown.
+    svg.appendChild(this.group);
+    for (const [id, box] of this.boxes) {
+      const width = Math.max(0, box.x1 - box.x0 - 20);
+      const track = svgEl('rect', { class: 'ms-track', x: box.x0 + 10, y: box.y1 - 8, width, height: 4, rx: 2, display: 'none' }, this.layers.dyn);
+      const fill = svgEl('rect', { class: 'ms-fill', x: box.x0 + 10, y: box.y1 - 8, width: 0, height: 4, rx: 2, display: 'none' }, this.layers.dyn);
+      const note = svgEl('text', { class: 'ms-note', 'data-ms-note': id, x: (box.x0 + box.x1) / 2, y: box.y1 + 16, 'text-anchor': 'middle' }, this.layers.dyn);
+      const flag = svgEl('g', { class: 'ms-flag', 'data-ms-flag': id, transform: `translate(${box.x1 - 2},${box.y0 + 2})`, display: 'none' }, this.layers.flags);
+      svgEl('circle', { r: 11 }, flag);
+      const flagText = svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central' }, flag);
+      this.nodeParts.set(id, { track, fill, note, flag, flagText });
+    }
+    this.placeItems();
+    this.indexBars();
+    this.createItems();
+  }
+
+  /** Replaces the played-out script (after steps are pushed). Where items wait is worked out again. */
+  setScene(scene: Scene): void {
+    this.scene = scene;
+    this.placeItems();
+    this.indexBars();
+    this.createItems();
+  }
+
+  private indexBars(): void {
+    this.bars.clear();
+    for (const b of this.scene.busy) {
+      const list = this.bars.get(b.node);
+      if (list) list.push(b);
+      else this.bars.set(b.node, [b]);
+    }
+  }
+
+  /**
+   * Chooses where the items of each node wait, from the drawing and the script alone, so that the
+   * same step always gives the same picture. For each node in turn, and for each number of places
+   * it shows at some step, the first side (then the first smaller size) where they cover no other
+   * node, no text on an edge and no title, nor, at the steps that show that many, the items and
+   * free places of the nodes chosen before; at that size, the first such side that no edge passes
+   * through, or else the first. When there is none, the one that covers least, at the smallest
+   * size. A step that crowds a node so changes nothing at the steps that show fewer. Then makes
+   * the free places of `@cap`.
+   */
+  private placeItems(): void {
+    const { worlds, plans, itemWidth } = this.scene;
+    this.measureNotes();
+    // How many items wait at each node once each step has finished, and the widest of them.
+    const waiting = new Map<string, number[]>();
+    this.pitches.clear();
+    const widen = (node: string, item: ItemState | undefined) => {
+      this.pitches.set(node, Math.max(this.pitches.get(node) ?? itemWidth, item?.width ?? itemWidth));
+    };
+    worlds.forEach((w, k) => {
+      for (const [node, q] of w.queues) {
+        if (q.length === 0) continue;
+        let counts = waiting.get(node);
+        if (!counts) waiting.set(node, (counts = new Array<number>(worlds.length).fill(0)));
+        counts[k] = q.length;
+        for (const item of q) widen(node, w.items.get(item));
+      }
+    });
+    // Where an item appears before moving on, or leaves from, it is shown for a moment, alone.
+    const passing = new Set<string>();
+    plans.forEach((plan, k) => {
+      const before = worlds[k] as World;
+      const after = worlds[k + 1] as World;
+      for (const [item, t] of plan.touches) {
+        if (t.spawnAt === null) continue;
+        passing.add(t.spawnAt);
+        widen(t.spawnAt, after.items.get(item) ?? before.items.get(item));
+      }
+      for (const m of plan.moves) {
+        passing.add(m.from);
+        widen(m.from, before.items.get(m.item) ?? after.items.get(m.item));
+      }
+    });
+    const chosen: { region: Box; shown: (Box | null)[] }[] = [];
+    this.places.clear();
+    this.regions.clear();
+    for (const id of this.boxes.keys()) {
+      const queue = waiting.get(id);
+      // The number of places the node shows after each step, and every number it shows at some point.
+      const showing = worlds.map((_, k) => this.shows(id, queue?.[k] ?? 0));
+      const counts = new Set(showing.filter((c) => c > 0));
+      if (passing.has(id)) counts.add(this.shows(id, 1));
+      if (counts.size === 0) continue;
+      const byCount = new Map<number, Place>();
+      let region: Box | null = null;
+      for (const c of counts) {
+        const steps = showing.flatMap((n, k) => (n === c ? [k] : []));
+        const best = this.choosePlace(id, c, steps, chosen);
+        byCount.set(c, best.place);
+        region = region ? union(region, best.region) : best.region;
+      }
+      this.places.set(id, byCount);
+      this.regions.set(id, region as Box);
+      chosen.push({ region: region as Box, shown: showing.map((c) => (c > 0 ? this.region(id, byCount.get(c) as Place, c) : null)) });
+    }
+    this.layers.cells.replaceChildren();
+    this.cells.clear();
+    for (const [id, cap] of this.caps) {
+      if (!this.boxes.has(id)) continue;
+      const rects = Array.from({ length: cap }, () => svgEl('rect', { class: 'ms-cell' }, this.layers.cells));
+      this.cells.set(id, { rects, drawn: '' });
+    }
+  }
+
+  /** How many places a node shows with `count` items: its items, or its free places when it has more. */
+  private shows(node: string, count: number): number {
+    return Math.max(count, this.caps.get(node) ?? 0);
+  }
+
+  /**
+   * The place for `count` places of a node. At each size in turn (full size first), the first side
+   * where they cover nothing (no other node, no text on an edge or title, and, at `steps`, nothing
+   * of what the nodes chosen before show) and no edge passes through; else the first side where
+   * they cover nothing. Only when no side at a size has room is the next, smaller size tried: an
+   * edge alone never makes items smaller. When no size has room, the place that covers least, at
+   * the smallest size.
+   */
+  private choosePlace(id: string, count: number, steps: number[], chosen: { region: Box; shown: (Box | null)[] }[]): { place: Place; region: Box } {
+    type Candidate = { place: Place; region: Box; cover: number };
+    let least: Candidate | null = null;
+    for (const scale of SCALES) {
+      let free: Candidate | null = null;
+      for (const side of SIDES[this.direction]) {
+        const place = { side, scale };
+        const region = this.region(id, place, count);
+        let cover = this.covered(id, region);
+        for (const other of chosen) {
+          // Only nodes whose items could reach each other are compared step by step.
+          if (overlap(region, other.region) === 0) continue;
+          for (const k of steps) {
+            const b = other.shown[k];
+            if (b) cover += overlap(region, b);
+          }
+        }
+        if (cover === 0) {
+          if (this.crossings(region) === 0) return { place, region };
+          free ??= { place, region, cover };
+        } else if (!least || cover < least.cover || (cover === least.cover && scale < least.place.scale)) {
+          least = { place, region, cover };
+        }
+      }
+      if (free) return free;
+    }
+    return least as Candidate;
+  }
+
+  /** Draws the free places of each node where its items are, between two steps. */
+  private drawCells(before: World, after: World, e: number): void {
+    for (const [id, cells] of this.cells) {
+      const from = this.placeIn(before, id);
+      const to = this.placeIn(after, id);
+      const along = from.side === to.side && from.scale === to.scale ? 1 : e;
+      const drawn = `${from.side} ${from.scale} ${to.side} ${to.scale} ${along}`;
+      if (drawn === cells.drawn) continue;
+      cells.drawn = drawn;
+      const cap = cells.rects.length;
+      const s = from.scale + (to.scale - from.scale) * along;
+      const w = this.scene.itemWidth * s;
+      const h = ITEM_HEIGHT * s;
+      cells.rects.forEach((rect, k) => {
+        const off = (cap - 1) / 2 - k;
+        const [x, y] = pointAt([this.slotAt(id, from, off), this.slotAt(id, to, off)], along);
+        rect.setAttribute('x', String(x - w / 2));
+        rect.setAttribute('y', String(y - h / 2));
+        rect.setAttribute('width', String(w));
+        rect.setAttribute('height', String(h));
+        rect.setAttribute('rx', String(6 * s));
+      });
+    }
+  }
+
+  /**
+   * How much of a box the items of a node would cover of other nodes, of the text on edges, of
+   * titles and of the text under other nodes.
+   */
+  private covered(node: string, region: Box): number {
+    let cover = 0;
+    // The node's own box and text do not count: its items are beside or below them by construction.
+    for (const [other, b] of this.boxes) if (other !== node) cover += overlap(region, b);
+    for (const b of this.texts) cover += overlap(region, b);
+    for (const [other, b] of this.notes) if (other !== node) cover += overlap(region, b);
+    return cover;
+  }
+
+  /**
+   * Measures, for each node, the box of every text that may show under it, with the outline the
+   * text is drawn with. Measured with the overlay shown, whatever the view, so that the same script
+   * always gives the same places; where the drawing cannot be measured (it is hidden), the box is
+   * estimated from the number of characters.
+   */
+  private measureNotes(): void {
+    this.notes.clear();
+    const display = this.group.style.getPropertyValue('display');
+    const priority = this.group.style.getPropertyPriority('display');
+    this.group.style.setProperty('display', 'inline', 'important');
+    try {
+      for (const [id, values] of this.noteTexts()) {
+        const parts = this.nodeParts.get(id);
+        const node = this.boxes.get(id);
+        if (!parts || !node) continue;
+        const shown = parts.note.textContent;
+        let box: Box | null = null;
+        for (const value of values) {
+          if (value === '') continue;
+          parts.note.textContent = value;
+          const bb = parts.note.getBBox();
+          const cx = (node.x0 + node.x1) / 2;
+          const measured = bb.width > 0 ? { x0: bb.x, y0: bb.y, x1: bb.x + bb.width, y1: bb.y + bb.height } : { x0: cx - value.length * 4, y0: node.y1 + 4, x1: cx + value.length * 4, y1: node.y1 + 20 };
+          const outlined = { x0: measured.x0 - NOTE_OUTLINE, y0: measured.y0 - NOTE_OUTLINE, x1: measured.x1 + NOTE_OUTLINE, y1: measured.y1 + NOTE_OUTLINE };
+          box = box ? union(box, outlined) : outlined;
+        }
+        parts.note.textContent = shown;
+        if (box) this.notes.set(id, box);
+      }
+    } finally {
+      this.group.style.setProperty('display', display, priority);
+    }
+  }
+
+  /** How many of Mermaid's edges pass through a box. */
+  private crossings(region: Box): number {
+    let count = 0;
+    for (const { box, points } of this.lines) {
+      if (!meets(region, box)) continue;
+      for (let k = 1; k < points.length; k++) {
+        if (crosses(region, points[k - 1] as Point, points[k] as Point)) {
+          count++;
+          break;
+        }
+      }
+    }
+    return count;
+  }
+
+  /** The box the items of a node can take at a place, `n` of them at most, with their marks. */
+  private region(node: string, place: Place, n: number): Box {
+    const m = this.caps.get(node) || n;
+    const a = this.slotAt(node, place, (m - 1) / 2);
+    const b = this.slotAt(node, place, (m - 1) / 2 - (n - 1));
+    const halfW = (this.pitchOf(node) * place.scale) / 2;
+    const halfH = (ITEM_HEIGHT * place.scale) / 2;
+    const out = MARK_OUT * place.scale;
+    return {
+      x0: Math.min(a[0], b[0]) - halfW - MARGIN,
+      y0: Math.min(a[1], b[1]) - halfH - out - MARGIN,
+      x1: Math.max(a[0], b[0]) + halfW + out + MARGIN,
+      y1: Math.max(a[1], b[1]) + halfH + MARGIN,
+    };
+  }
+
+  /**
+   * Creates the element of every item in the order the script names them, so items that
+   * overlap are stacked the same way however the picture was reached.
+   */
+  private createItems(): void {
+    const { script } = this.scene;
+    for (const d of script.items) this.itemEl(d.id);
+    for (const step of script.steps) {
+      for (const e of step.events) {
+        if ('item' in e) this.itemEl(e.item);
+        if (e.type === 'copy') this.itemEl(e.as);
+      }
+    }
+  }
+
+  /** The box that holds everything the overlay may draw, in SVG coordinates. */
+  extent(): Box {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const grow = (x: number, y: number) => {
+      x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+    };
+    for (const [id, box] of this.boxes) {
+      grow(box.x0, box.y0);
+      grow(box.x1, box.y1 + 22);
+      // The text under a node is centred under it and can be wider than it.
+      const note = this.notes.get(id);
+      if (note) {
+        grow(note.x0 - NOTE_OUTLINE, note.y0);
+        grow(note.x1 + NOTE_OUTLINE, note.y1);
+      }
+      const region = this.regions.get(id);
+      if (region) {
+        grow(region.x0, region.y0);
+        grow(region.x1, region.y1);
+      }
+    }
+    return { x0, y0, x1, y1 };
+  }
+
+  /** Every text that may show under each node: notes and the labels of bars. */
+  private noteTexts(): Map<string, Set<string>> {
+    const texts = this.scene.notes.texts();
+    for (const b of this.scene.busy) {
+      if (b.label === '') continue;
+      const set = texts.get(b.node) ?? new Set<string>();
+      set.add(b.label);
+      texts.set(b.node, set);
+    }
+    return texts;
+  }
+
+  setVisible(visible: boolean): void {
+    this.group.style.display = visible ? '' : 'none';
+    if (!visible) this.setHighlight('');
+  }
+
+  remove(): void {
+    this.group.remove();
+  }
+
+  /** Where the items of a node wait when it has `count` of them. */
+  private placeFor(node: string, count: number): Place {
+    const byCount = this.places.get(node);
+    const place = byCount?.get(this.shows(node, count));
+    if (place) return place;
+    // A number the node never shows: the place of the most it shows.
+    let most = 0;
+    for (const c of byCount?.keys() ?? []) most = Math.max(most, c);
+    return byCount?.get(most) ?? { side: SIDES[this.direction][0] as Side, scale: 1 };
+  }
+
+  /** Where the items of a node wait in a world. */
+  private placeIn(world: World, node: string): Place {
+    return this.placeFor(node, world.queues.get(node)?.length ?? 0);
+  }
+
+  private pitchOf(node: string): number {
+    return this.pitches.get(node) ?? this.scene.itemWidth;
+  }
+
+  /**
+   * Where the item at `index` of `count` waits on a node, at the node's place. Index 0 is the front
+   * of the queue: in a row, the end the diagram flows to (the left in a right-to-left diagram); in
+   * a column, the bottom in a top-down diagram and the top in a bottom-up one. With `@cap`, the
+   * places are those of the cap, and items past it line up behind the last.
+   */
+  private slot(node: string, index: number, count: number): Point {
+    const m = this.caps.get(node) || count;
+    return this.slotAt(node, this.placeFor(node, count), (m - 1) / 2 - index);
+  }
+
+  /** The centre of the item `off` places ahead of the middle of a node's row or column. */
+  private slotAt(node: string, place: Place, off: number): Point {
+    const box = this.boxes.get(node) as Box;
+    const [cx, cy] = centre(box);
+    const w = this.pitchOf(node) * place.scale;
+    const h = ITEM_HEIGHT * place.scale;
+    const along = this.direction === 'RL' ? -1 : 1;
+    const down = this.direction === 'BT' ? -1 : 1;
+    const row = (y: number): Point => [cx + along * off * (w + SPACE * place.scale), y];
+    const column = (x: number): Point => [x, cy + down * off * (h + SPACE * place.scale)];
+    switch (place.side) {
+      case 'top': return row(box.y0 - h / 2 - GAP_ROW);
+      case 'bottom': return row(box.y1 + NOTE_ROOM + h / 2);
+      case 'right': return column(box.x1 + w / 2 + GAP_COLUMN);
+      // A tag's mark sticks out on its right, so on the left the column keeps the gap from the mark.
+      case 'left': return column(box.x0 - w / 2 - GAP_COLUMN - MARK_OUT * place.scale);
+    }
+  }
+
+  private itemPos(world: World, id: string): Point {
+    const s = world.items.get(id) as ItemState;
+    const q = world.queues.get(s.node) ?? [];
+    return this.slot(s.node, q.indexOf(id), q.length);
+  }
+
+  private path(a: string, b: string): Point[] {
+    return pathBetween(this.edges, this.boxes, a, b);
+  }
+
+  /**
+   * The way an item travels from `p0` on node `a` (on `side` of it) to `p1` on node `b`, keeping
+   * its height. With `via` it goes to that node and turns back; `touchAt` is when it reaches it.
+   */
+  private route(a: string, b: string, via: string | null, p0: Point, p1: Point, side: Side): { points: Point[]; touchAt: number } {
+    const sub = (p: Point, q: Point): Point => [p[0] - q[0], p[1] - q[1]];
+    if (via) {
+      const go = this.path(a, via);
+      const o0 = sub(p0, go[0] as Point);
+      // Beside a node, an item keeps its distance across; above or below it, its height.
+      const turn: Point = side === 'left' || side === 'right' ? [o0[0], 0] : [0, o0[1]];
+      const out = shift(go, o0, turn);
+      const back = b === a ? shift(go.slice().reverse(), turn, sub(p1, go[0] as Point)).slice(1) : [p1];
+      const points = out.concat(back);
+      return { points, touchAt: lengthOf(out) / (lengthOf(points) || 1) };
+    }
+    if (a === b) return { points: [p0, p1], touchAt: 1 };
+    const path = this.path(a, b);
+    return { points: shift(path, sub(p0, path[0] as Point), sub(p1, path[path.length - 1] as Point)), touchAt: 1 };
+  }
+
+  private take(kind: PoolKind): SVGElement {
+    const pool = this.pools[kind];
+    if (this.used[kind] >= pool.length) {
+      if (kind === 'line') pool.push(svgEl('path', { class: 'ms-line-on' }, this.layers.links));
+      else if (kind === 'arrow') pool.push(svgEl('polygon', { class: 'ms-arrow', points: '0,0 -11,-5.5 -11,5.5' }, this.layers.links));
+      else if (kind === 'alt') pool.push(svgEl('path', { class: 'ms-line-alt' }, this.layers.links));
+      else {
+        const x = svgEl('text', { class: 'ms-x', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, this.layers.flags);
+        x.textContent = '×';
+        pool.push(x);
+      }
+    }
+    const el = pool[this.used[kind]++] as SVGElement;
+    show(el, true);
+    return el;
+  }
+
+  private putX(p: Point, bad: boolean): void {
+    const x = this.take('x');
+    x.setAttribute('x', String(p[0]));
+    x.setAttribute('y', String(p[1]));
+    x.classList.toggle('ms-bad', bad);
+  }
+
+  private itemEl(id: string): ItemParts {
+    const found = this.itemParts.get(id);
+    if (found) return found;
+    const g = svgEl('g', { class: 'ms-item', 'data-ms-item': id, display: 'none' }, this.layers.items);
+    const rect = svgEl('rect', { y: -ITEM_HEIGHT / 2, height: ITEM_HEIGHT, rx: 6 }, g);
+    const label = svgEl('text', { class: 'ms-label', 'text-anchor': 'middle', 'dominant-baseline': 'central' }, g);
+    const mark = svgEl('g', { class: 'ms-mark', display: 'none' }, g);
+    svgEl('circle', { r: 8 }, mark);
+    const markText = svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central' }, mark);
+    const parts = { g, rect, label, mark, markText };
+    this.itemParts.set(id, parts);
+    return parts;
+  }
+
+  /**
+   * A copy of an arrowhead in an item's tone. `flip` points it the other way, for travel against
+   * the edge. `null` when the arrowhead is not in the drawing (the edge then keeps its own).
+   */
+  private toneMarker(id: string | null, tone: number, flip = false): string | null {
+    if (!id) return 'none';
+    const key = `${id}-ms${tone}${flip ? 'r' : ''}`;
+    const known = this.tonedMarkers.get(key);
+    if (known !== undefined) return known;
+    // Only an arrowhead Mermaid defined itself, never one inside a label.
+    const source = ownElements<SVGMarkerElement>(this.svg, 'marker').find((m) => m.id === id);
+    if (!source) {
+      // The drawing does not change, so it is not looked for again on the next picture.
+      this.tonedMarkers.set(key, null);
+      return null;
+    }
+    const copy = source.cloneNode(true) as SVGMarkerElement;
+    copy.id = key;
+    if (flip) copy.setAttribute('orient', 'auto-start-reverse');
+    const vb = (copy.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
+    const K = 1.4;
+    if (vb.length === 4 && vb.every(Number.isFinite)) {
+      const refX = Number(copy.getAttribute('refX')) || 0;
+      const tip = /End/.test(id) ? (vb[0] as number) + (vb[2] as number) : (vb[0] as number);
+      copy.setAttribute('refX', String(tip - (tip - refX) / K));
+      copy.setAttribute('markerWidth', String((Number(copy.getAttribute('markerWidth')) || 8) * K));
+      copy.setAttribute('markerHeight', String((Number(copy.getAttribute('markerHeight')) || 8) * K));
+    }
+    for (const child of Array.from(copy.querySelectorAll<SVGElement>('*'))) {
+      child.style.setProperty('fill', toneVar(tone), 'important');
+      child.style.setProperty('stroke', toneVar(tone), 'important');
+    }
+    this.defs.appendChild(copy);
+    const url = `url(#${CSS.escape(key)})`;
+    this.tonedMarkers.set(key, url);
+    return url;
+  }
+
+  /** How a node is painted while lit in a tone: from its own colours, so its label stays readable. */
+  private paintOf(node: string, tone: number): { stroke: string; fill: string | null } {
+    const key = `${tone} ${node}`;
+    let paint = this.paints.get(key);
+    if (!paint) {
+      paint = litPaint(this.scene.colors.nodes.get(node), tone, this.scene.colors.dark);
+      this.paints.set(key, paint);
+    }
+    return paint;
+  }
+
+  private setHighlight(css: string): void {
+    if (css === this.styleText) return;
+    this.styleText = css;
+    this.style.textContent = css;
+  }
+
+  /** Draws the picture for step `step` (0 is before the first step) at progress `t`. */
+  draw(step: number, t: number, overview: number | null = null): void {
+    const { worlds, plans, script } = this.scene;
+    const plan = step > 0 ? plans[step - 1] ?? null : null;
+    const before = worlds[Math.max(0, step - 1)] as World;
+    const after = worlds[step] as World;
+    const arrived = t >= ARRIVE;
+    const depart = plan ? plan.depart : DEPART;
+    const e = ease(clamp01((t - depart) / (ARRIVE - depart)));
+    const decided = t >= depart;
+    for (const k of Object.keys(this.used) as PoolKind[]) {
+      for (const el of this.pools[k]) show(el, false);
+      this.used[k] = 0;
+    }
+
+    // The moment an item reaches the node it turns back at: marks and changes show from then.
+    const touched = new Map<string, boolean>();
+    if (plan) {
+      for (const m of plan.moves) {
+        if (!m.via) continue;
+        const was = before.items.has(m.item);
+        const p0 = was ? this.itemPos(before, m.item) : this.slot(m.from, 0, 1);
+        const side = (was ? this.placeIn(before, m.from) : this.placeFor(m.from, 1)).side;
+        const touchAt = this.route(m.from, m.to, m.via, p0, this.itemPos(after, m.item), side).touchAt;
+        touched.set(m.via, e >= touchAt - 0.02);
+      }
+    }
+
+    const rules: string[] = [];
+    const tone = plan ? plan.tone : 1;
+    for (const [id, parts] of this.nodeParts) {
+      const node = this.scene.map.nodes.get(id);
+      if (node?.element.id && plan?.active.includes(id)) {
+        const n = `${this.scope} #${CSS.escape(node.element.id)}`;
+        const shapes = ['> rect', '> polygon', '> circle', '> ellipse', '> path', '.label-container', '.label-container > path'].map((s) => `${n} ${s}`).join(', ');
+        const paint = this.paintOf(id, tone);
+        rules.push(`${shapes} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important;${paint.fill === null ? '' : ` fill: ${paint.fill} !important;`} }`);
+      }
+      const bar = step > 0 ? this.bars.get(id)?.find((b) => step >= b.start && step < b.start + b.count) : undefined;
+      const working = !!bar && !(step === bar.start + bar.count - 1 && t >= 1);
+      show(parts.track, working);
+      show(parts.fill, working);
+      parts.fill.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
+      if (bar && working) {
+        const full = Number(parts.track.getAttribute('width'));
+        parts.fill.setAttribute('width', String(full * clamp01((step - bar.start + Math.min(1, t / ARRIVE)) / bar.count)));
+      }
+      const label = working && bar?.label ? bar.label : this.scene.notes.at(id, arrived ? step : Math.max(0, step - 1)) ?? '';
+      parts.note.textContent = label;
+      parts.note.setAttribute('class', working && bar?.label ? 'ms-note ms-working' : 'ms-note');
+      parts.note.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
+      const flag = plan?.flags.get(id);
+      show(parts.flag, !!flag && (touched.has(id) ? touched.get(id) === true : arrived));
+      if (flag) {
+        parts.flag.setAttribute('class', `ms-flag ms-${flag}`);
+        parts.flagText.textContent = MARK_TEXT[flag];
+      }
+    }
+
+    if (plan) {
+      for (const m of plan.moves) {
+        if (m.copy) continue;
+        const itemTone = (after.items.get(m.item) ?? before.items.get(m.item))?.tone ?? 1;
+        const target = m.via ?? m.to;
+        const consider = m.not.length > 0 && !decided;
+        const lit = this.lightEdge(rules, m.from, target, itemTone, consider ? 'consider' : 'on', !m.via);
+        if (!lit) {
+          const way = this.path(m.from, target);
+          if (consider) {
+            const el = this.take('alt');
+            el.setAttribute('d', pathData(way));
+            el.setAttribute('style', `--ms-tone: ${toneVar(itemTone)}`);
+            el.classList.add('ms-consider');
+          } else {
+            const el = this.take('line');
+            el.setAttribute('d', pathData(way));
+            el.setAttribute('style', `--ms-tone: ${toneVar(itemTone)}`);
+            if (!m.via) {
+              const head = this.take('arrow');
+              head.setAttribute('style', `--ms-tone: ${toneVar(itemTone)}`);
+              head.setAttribute('transform', arrowTransform(way));
+            }
+          }
+        }
+        this.drawUntaken(rules, m, itemTone, decided);
+      }
+    }
+    this.setHighlight(rules.join('\n'));
+
+    this.drawCells(before, after, e);
+    for (const parts of this.itemParts.values()) show(parts.g, false);
+    const ids = new Set([...before.items.keys(), ...after.items.keys()]);
+    for (const id of ids) {
+      const was = before.items.get(id);
+      const now = after.items.get(id);
+      const touch = plan?.touches.get(id);
+      let pos: Point;
+      let opacity = 1;
+      let look: ItemState;
+      // On its way, an item grows or shrinks from its size before the step to its size after it.
+      let scale = now ? this.placeIn(after, now.node).scale : this.placeIn(before, (was as ItemState).node).scale;
+      if (now) {
+        const p1 = this.itemPos(after, id);
+        const via = touch?.via ?? null;
+        if (was) {
+          const p0 = this.itemPos(before, id);
+          const from = this.placeIn(before, was.node);
+          scale = from.scale + (scale - from.scale) * e;
+          pos = was.node !== now.node || via
+            ? pointAt(this.route(was.node, now.node, via, p0, p1, from.side).points, e)
+            : [p0[0] + (p1[0] - p0[0]) * e, p0[1] + (p1[1] - p0[1]) * e];
+          look = (via ? touched.get(via) === true : arrived) ? now : was;
+        } else {
+          look = via && touched.get(via) !== true ? declaredLook(script, id) : now;
+          const copyOf = touch?.copyOf ? before.items.get(touch.copyOf) : undefined;
+          if (touch?.copyOf && copyOf) {
+            pos = pointAt([this.itemPos(before, touch.copyOf), p1], e);
+            opacity = clamp01(t / 0.08);
+          } else if (touch?.spawnAt && (touch.spawnAt !== now.node || via)) {
+            pos = pointAt(this.route(touch.spawnAt, now.node, via, this.slot(touch.spawnAt, 0, 1), p1, this.placeFor(touch.spawnAt, 1).side).points, e);
+            opacity = clamp01(t / 0.08);
+          } else {
+            pos = p1;
+            opacity = clamp01((t - DEPART) / 0.2);
+          }
+        }
+      } else {
+        const gone = was as ItemState;
+        pos = this.itemPos(before, id);
+        look = gone;
+        opacity = 1 - clamp01((t - 0.5) / 0.25);
+        if (touch?.drop && t >= 0.5) this.putX(pos, true);
+      }
+      const parts = this.itemEl(id);
+      const w = look.width ?? this.scene.itemWidth;
+      show(parts.g, opacity > 0);
+      parts.g.setAttribute('style', `--ms-tone: ${toneVar(look.tone)}`);
+      parts.g.setAttribute('opacity', String(opacity));
+      parts.g.setAttribute('transform', `translate(${pos[0].toFixed(1)},${pos[1].toFixed(1)})${scale === 1 ? '' : ` scale(${scale.toFixed(3)})`}`);
+      parts.rect.setAttribute('x', String(-w / 2));
+      parts.rect.setAttribute('width', String(w));
+      parts.label.textContent = look.label;
+      show(parts.mark, look.mark !== null && opacity > 0);
+      if (look.mark !== null) {
+        parts.mark.setAttribute('class', `ms-mark ms-${look.mark}`);
+        parts.mark.setAttribute('transform', `translate(${w / 2 - 1},${-ITEM_HEIGHT / 2 + 1})`);
+        parts.markText.textContent = MARK_TEXT[look.mark];
+      }
+    }
+
+    this.layers.badges.replaceChildren();
+    if (overview !== null) this.drawBadges(overview);
+  }
+
+  /**
+   * Lights up Mermaid's own edge between two nodes. Returns `false` when there is no such edge,
+   * or it has no id to style it by; the caller then draws its own line.
+   */
+  private lightEdge(rules: string[], a: string, b: string, tone: number, kind: 'on' | 'consider' | 'alt', oneWay: boolean): boolean {
+    const found = edgeBetween(this.edges, a, b);
+    if (!found || !found.edge.element.id) return false;
+    const { edge, forward } = found;
+    const sel = `${this.scope} #${CSS.escape(edge.element.id)}`;
+    if (kind === 'alt') {
+      rules.push(`${sel} { stroke: var(--ms-muted) !important; stroke-width: 1.5px !important; stroke-dasharray: 5 5 !important; }`);
+    } else if (kind === 'consider') {
+      rules.push(`${sel} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important; stroke-dasharray: 5 5 !important; }`);
+    } else {
+      const anyEnd = this.edges.find((x) => x.markerEnd)?.markerEnd ?? null;
+      // One-way travel shows a head only at the end it goes to; a round trip keeps the edge's own heads.
+      const start = oneWay ? (forward ? 'none' : this.toneMarker(edge.markerEnd ?? anyEnd, tone, true)) : this.toneMarker(edge.markerStart, tone);
+      const end = oneWay ? (forward ? this.toneMarker(edge.markerEnd ?? anyEnd, tone) : 'none') : this.toneMarker(edge.markerEnd, tone);
+      // Without a toned copy of an arrowhead, the edge keeps the arrowheads it was drawn with.
+      const heads = start !== null && end !== null ? ` marker-start: ${start} !important; marker-end: ${end} !important;` : '';
+      rules.push(`${sel} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important;${heads} }`);
+    }
+    return true;
+  }
+
+  /** The paths an item did not take: dashed candidates before the choice, then dashed with an ×. */
+  private drawUntaken(rules: string[], m: Move, tone: number, decided: boolean): void {
+    for (const x of m.not) {
+      if (!this.boxes.has(x)) continue;
+      const way = this.path(m.from, x);
+      if (!this.lightEdge(rules, m.from, x, tone, decided ? 'alt' : 'consider', false)) {
+        const el = this.take('alt');
+        el.setAttribute('d', pathData(way));
+        el.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
+        el.classList.toggle('ms-consider', !decided);
+      }
+      if (decided) this.putX(this.crossOn(way), false);
+    }
+  }
+
+  /**
+   * Where the × of a path not taken goes: near the fork, at the first of a few points along the
+   * way where it covers no text written on an edge (Mermaid puts that text at different points
+   * along an edge in different versions).
+   */
+  private crossOn(way: Point[]): Point {
+    const labels = this.scene.map.labels;
+    for (const at of CROSS_AT) {
+      const [x, y] = pointAt(way, at);
+      const box = { x0: x - CROSS_HALF[0], y0: y - CROSS_HALF[1], x1: x + CROSS_HALF[0], y1: y + CROSS_HALF[1] };
+      if (labels.every((l) => overlap(box, l) === 0)) return [x, y];
+    }
+    return pointAt(way, CROSS_AT[0] as number);
+  }
+
+  /** The overview: step numbers of one group placed on the edges they use. */
+  private drawBadges(group: number): void {
+    const layer = this.layers.badges;
+    const circle = (p: Point, text: string) => {
+      const g = svgEl('g', { class: 'ms-badge', transform: `translate(${p[0]},${p[1]})` }, layer);
+      svgEl('circle', { r: 11 }, g);
+      svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central' }, g).textContent = text;
+    };
+    const byPath = new Map<string, { points: Point[]; numbers: number[] }>();
+    const corner = new Map<string, number>();
+    this.scene.plans.forEach((plan, index) => {
+      if (plan.step.group !== group) return;
+      const number = index + 1;
+      const moves = plan.moves.filter((m) => !m.copy);
+      if (moves.length === 0) {
+        const id = plan.active[0];
+        const box = id === undefined ? undefined : this.boxes.get(id);
+        if (!id || !box) return;
+        const c = (corner.get(id) ?? 0) + 1;
+        corner.set(id, c);
+        circle([box.x0 + 2 + (c - 1) * 24, box.y1 - 2], String(number));
+        return;
+      }
+      for (const m of moves) {
+        const ends = [m.from, m.via ?? m.to].sort() as [string, string];
+        const key = ends.join('\u0000');
+        let entry = byPath.get(key);
+        if (!entry) {
+          entry = { points: this.path(ends[0], ends[1]), numbers: [] };
+          byPath.set(key, entry);
+        }
+        entry.numbers.push(number);
+      }
+    });
+    for (const { points, numbers } of byPath.values()) {
+      if (numbers.length * 26 > lengthOf(points)) {
+        const p = pointAt(points, 0.5);
+        const g = svgEl('g', { class: 'ms-badge', transform: `translate(${p[0]},${p[1]})` }, layer);
+        const rect = svgEl('rect', { y: -11, height: 22, rx: 11 }, g);
+        const text = svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central' }, g);
+        text.textContent = numbers.join('·');
+        const w = text.getComputedTextLength() + 16;
+        rect.setAttribute('width', String(w));
+        rect.setAttribute('x', String(-w / 2));
+      } else {
+        numbers.forEach((n, j) => circle(pointAt(points, (j + 1) / (numbers.length + 1)), String(n)));
+      }
+    }
+  }
+}
+
+function pathData(points: Point[]): string {
+  return 'M' + points.map((p) => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' L');
+}
+
+function arrowTransform(points: Point[]): string {
+  const a = points[points.length - 2] as Point;
+  const b = points[points.length - 1] as Point;
+  return `translate(${b[0]},${b[1]}) rotate(${(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI})`;
+}
+
+/** The area two boxes share. */
+function overlap(a: Box, b: Box): number {
+  return Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+}
+
+/** The smallest box that holds both. */
+function union(a: Box, b: Box): Box {
+  return { x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) };
+}
+
+/** True when two boxes touch or overlap; a box may have no width or no height (that of a straight edge). */
+function meets(a: Box, b: Box): boolean {
+  return a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
+}
+
+/** The smallest box that holds every point. */
+function bounds(points: Point[]): Box {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const [x, y] of points) {
+    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
+  }
+  return { x0, y0, x1, y1 };
+}
+
+/** True when the straight line from `p` to `q` passes through the box (Liang–Barsky clipping). */
+function crosses(box: Box, p: Point, q: Point): boolean {
+  const dx = q[0] - p[0];
+  const dy = q[1] - p[1];
+  let t0 = 0;
+  let t1 = 1;
+  for (const [d, room] of [[-dx, p[0] - box.x0], [dx, box.x1 - p[0]], [-dy, p[1] - box.y0], [dy, box.y1 - p[1]]] as const) {
+    if (d === 0) {
+      if (room < 0) return false;
+      continue;
+    }
+    const t = room / d;
+    if (d < 0) t0 = Math.max(t0, t);
+    else t1 = Math.min(t1, t);
+    if (t0 > t1) return false;
+  }
+  return true;
+}

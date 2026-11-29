@@ -1,0 +1,174 @@
+/*
+ * Helpers loaded into test pages as `window.__T`. They read what is on the page; they are not
+ * part of the library.
+ */
+import { parse } from '../../../src/script/parse.js';
+import { distanceToBox, readDiagram, type Point } from '../../../src/diagram/read.js';
+
+export { parse, readDiagram };
+
+export interface Box { x0: number; y0: number; x1: number; y1: number }
+
+function svgIn(target: Element | string): SVGSVGElement {
+  const el = typeof target === 'string' ? document.querySelector(target) : target;
+  const svg = el instanceof SVGSVGElement ? el : el?.querySelector('svg');
+  if (!svg) throw new Error(`no svg in ${String(target)}`);
+  return svg as SVGSVGElement;
+}
+
+/** Node boxes (in the coordinates of the outer svg) by node ID. */
+export function nodes(target: Element | string): Record<string, Box> {
+  const map = readDiagram(svgIn(target));
+  const out: Record<string, Box> = {};
+  if (!map) return out;
+  for (const [id, n] of map.nodes) out[id] = { x0: n.x0, y0: n.y0, x1: n.x1, y1: n.y1 };
+  return out;
+}
+
+/** Edges as "from>to" with their points. */
+export function edges(target: Element | string): { from: string; to: string; points: Point[] }[] {
+  const map = readDiagram(svgIn(target));
+  return map ? map.edges.map((e) => ({ from: e.from, to: e.to, points: e.points })) : [];
+}
+
+export interface ItemSeen { x: number; y: number; visible: boolean; opacity: number; label: string }
+
+/** The items the overlay shows, by item ID. */
+export function items(target: Element | string): Record<string, ItemSeen> {
+  const svg = svgIn(target);
+  const out: Record<string, ItemSeen> = {};
+  for (const g of Array.from(svg.querySelectorAll<SVGGElement>('[data-ms-item]'))) {
+    const m = /translate\(([-\d.]+),([-\d.]+)\)/.exec(g.getAttribute('transform') ?? '');
+    out[g.getAttribute('data-ms-item') as string] = {
+      x: m ? Number(m[1]) : NaN,
+      y: m ? Number(m[2]) : NaN,
+      visible: g.getAttribute('display') !== 'none' && Number(g.getAttribute('opacity') ?? '1') > 0,
+      opacity: Number(g.getAttribute('opacity') ?? '1'),
+      label: g.querySelector('text')?.textContent ?? '',
+    };
+  }
+  return out;
+}
+
+/** The node nearest to each visible item: where the item sits. */
+export function itemNodes(target: Element | string): Record<string, string> {
+  const boxes = nodes(target);
+  const out: Record<string, string> = {};
+  for (const [id, it] of Object.entries(items(target))) {
+    if (!it.visible) continue;
+    let best = '';
+    let bestDistance = Infinity;
+    for (const [node, box] of Object.entries(boxes)) {
+      const d = distanceToBox(box, [it.x, it.y]);
+      if (d < bestDistance) {
+        bestDistance = d;
+        best = node;
+      }
+    }
+    out[id] = best;
+  }
+  return out;
+}
+
+/**
+ * How far an item is from the way between two nodes along an edge: the edge's points with each
+ * node's centre added at its end. `rise` (how far above its node the item rests) is taken away
+ * first, since items keep that height while they travel.
+ */
+export function routeDistance(item: Point, rise: number, from: Box, to: Box, edge: Point[]): number {
+  const c = (b: Box): Point => [(b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2];
+  return distanceToPolyline([item[0], item[1] - rise], [c(from), ...edge, c(to)]);
+}
+
+export function distanceToPolyline(p: Point, points: Point[]): number {
+  let best = Infinity;
+  for (let i = 1; i < points.length; i++) {
+    const a = points[i - 1] as Point;
+    const b = points[i] as Point;
+    const dx = b[0] - a[0];
+    const dy = b[1] - a[1];
+    const l2 = dx * dx + dy * dy;
+    const u = l2 === 0 ? 0 : Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+    best = Math.min(best, Math.hypot(p[0] - (a[0] + u * dx), p[1] - (a[1] + u * dy)));
+  }
+  return best;
+}
+
+/** Errors shown on the page for a diagram, from its own list or the list after it. */
+export function shownErrors(id: string): { kind: string; line: number | null; text: string }[] {
+  const host = document.getElementById(id);
+  if (!host) return [];
+  const inside = host.querySelector('[data-ms-part="errors"]');
+  const after = host.nextElementSibling?.matches('[data-ms-part="errors"]') ? host.nextElementSibling : null;
+  const box = inside ?? after;
+  if (!box || (box as HTMLElement).hidden) return [];
+  return Array.from(box.querySelectorAll('li')).map((li) => ({
+    kind: li.getAttribute('data-ms-kind') ?? '',
+    line: li.hasAttribute('data-ms-line') ? Number(li.getAttribute('data-ms-line')) : null,
+    text: li.textContent ?? '',
+  }));
+}
+
+/** Node IDs (sorted) and edges as "from>to" (sorted) read from a diagram. `unordered` writes edges as "a|b". */
+export function ids(target: Element | string, unordered = false): { nodes: string[]; edges: string[] } {
+  const map = readDiagram(svgIn(target));
+  if (!map) return { nodes: [], edges: [] };
+  return {
+    nodes: [...map.nodes.keys()].sort(),
+    edges: map.edges.map((e) => (unordered ? [e.from, e.to].sort().join('|') : `${e.from}>${e.to}`)).sort(),
+  };
+}
+
+export interface Rect { x0: number; y0: number; x1: number; y1: number }
+
+const rectOf = (el: Element): Rect => {
+  const r = el.getBoundingClientRect();
+  return { x0: r.left, y0: r.top, x1: r.right, y1: r.bottom };
+};
+
+/**
+ * True when an element can be seen: its box on screen is not empty (a line's may be flat) and lies at least partly inside
+ * the SVG's viewport, and neither it nor any element around it is hidden by `display`, by
+ * `visibility` or by an opacity of 0, whether set by an attribute or by CSS.
+ */
+export function isSeen(el: Element): boolean {
+  const svg = el.closest('svg');
+  const r = el.getBoundingClientRect();
+  // A straight line has a box of no height (or width); anything else needs both.
+  const line = el instanceof SVGPathElement || el instanceof SVGLineElement || el instanceof SVGPolylineElement;
+  if (line ? !(r.width > 0 || r.height > 0) : !(r.width > 0 && r.height > 0)) return false;
+  if (svg) {
+    const v = svg.getBoundingClientRect();
+    if (r.right <= v.left || r.left >= v.right || r.bottom <= v.top || r.top >= v.bottom) return false;
+  }
+  if (getComputedStyle(el).visibility !== 'visible') return false;
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    const style = getComputedStyle(e);
+    if (style.display === 'none' || Number(style.opacity) <= 0) return false;
+    if (e.getAttribute('display') === 'none' || Number(e.getAttribute('opacity') ?? '1') <= 0) return false;
+  }
+  return true;
+}
+
+/** How many units of the SVG's own coordinates one pixel on screen is. */
+export function unitsPerPixel(target: Element | string): number {
+  const ctm = svgIn(target).getScreenCTM();
+  return ctm ? 1 / Math.hypot(ctm.a, ctm.b) : 1;
+}
+
+/**
+ * Where things are on screen, read with getBoundingClientRect and not through the library's own
+ * coordinates: the SVG, each node (by node ID), and each item that can be seen (its tag).
+ */
+export function onScreen(target: Element | string): { svg: Rect; nodes: Record<string, Rect>; items: Record<string, Rect> } {
+  const svg = svgIn(target);
+  const map = readDiagram(svg);
+  const nodes: Record<string, Rect> = {};
+  if (map) for (const [id, n] of map.nodes) nodes[id] = rectOf(n.element);
+  const items: Record<string, Rect> = {};
+  for (const g of Array.from(svg.querySelectorAll<SVGGElement>('[data-ms-item]'))) {
+    const rect = g.querySelector('rect') as SVGRectElement;
+    if (isSeen(rect)) items[g.getAttribute('data-ms-item') as string] = rectOf(rect);
+  }
+  return { svg: rectOf(svg), nodes, items };
+}
