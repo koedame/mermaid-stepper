@@ -56,25 +56,36 @@ const NUM = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)';
 const WORD = '(\\S+)';
 const TEXT = '(.*\\S)';
 const oneOf = (words: readonly string[]) => words.map((w) => w.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|');
-/** An item ID: any first word but the three that start a node event. */
+/**
+ * A part where a script names one: a text in quotes (with \\" and \\\\ inside, and a space or the end
+ * after it), or a word that does not start with a quote (an ID, or a number such as #3).
+ */
+const PART = '(?:"(?:[^"\\\\]|\\\\.)+"(?=\\s|$)|[^\\s"]\\S*)';
+const NAME = `(${PART})`;
+/** A part in the list after focus, show, hide and @hide; an arrow there makes the line a mistake. */
+const LISTED = `(?!(?:->|~>)(?:\\s|$))${PART}`;
+/** An item ID: any first word but those that start an event about parts. */
 const ITEM = `(?!(?:${oneOf(NODE_EVENT_WORDS)})(?:\\s|$))(\\S+)`;
 /** The node an item appears at: a second word that is not an event word. */
-const FROM = `(?:\\s+(?!(?:${oneOf(ITEM_EVENT_WORDS)})(?:\\s|$))(\\S+))?`;
+const FROM = `(?:\\s+(?!(?:${oneOf(ITEM_EVENT_WORDS)})(?:\\s|$))(${PART}))?`;
+/** The first words of the events that light, show and hide parts. */
+export const PART_EVENT_WORDS = ['focus', 'show', 'hide'] as const;
 
 const ITEM_WORDS: Part[] = [
-  { match: '(at)(=)(\\S*)', captures: { 1: 'word', 2: 'word', 3: 'node' } },
+  { match: '(at)(=)("(?:[^"\\\\]|\\\\.)+"(?=\\s|$)|\\S*)', captures: { 1: 'word', 2: 'word', 3: 'node' } },
   { match: '(tone|w)(=)(\\S*)', captures: { 1: 'word', 2: 'word', 3: 'value' } },
   { match: '\\S+', captures: { 0: 'text' } },
 ];
-const NODES: Part[] = [{ match: '\\S+', captures: { 0: 'node' } }];
+const NODES: Part[] = [{ match: PART, captures: { 0: 'node' } }];
 
 /** What may follow each directive, and what each group of it is. A directive with several forms (`@do`) lists each. */
 export const FORMS: Record<Directive, [body: string, kinds: Capture[]][]> = {
   title: [[`(?:\\s+${TEXT})?`, ['text']]],
   claim: [[`(?:\\s+${TEXT})?`, ['text']]],
   item: [[`\\s+${WORD}(?:\\s+(.*\\S))?`, ['item', ITEM_WORDS]]],
-  cap: [[`\\s+${WORD}(?:\\s+${WORD})?`, ['node', 'value']]],
-  note: [[`\\s+${WORD}(?:\\s+${TEXT})?`, ['node', 'text']]],
+  cap: [[`\\s+${NAME}(?:\\s+${WORD})?`, ['node', 'value']]],
+  note: [[`\\s+${NAME}(?:\\s+${TEXT})?`, ['node', 'text']]],
+  hide: [[`((?:\\s+${LISTED})+)`, [NODES]]],
   legend: [[`\\s+(${oneOf(EFFECTS)})\\s+(?:(off)(?=\\s*$)|${TEXT})`, ['word', 'value', 'text']]],
   option: [[`\\s+(${oneOf(OPTION_NAMES)})\\s+${WORD}`, ['word', 'value']]],
   beat: [[`(?:\\s+${TEXT})?`, ['text']]],
@@ -82,17 +93,18 @@ export const FORMS: Record<Directive, [body: string, kinds: Capture[]][]> = {
   step: [[`(?:\\s+([^:：]*[^:：\\s])?\\s*(?:([:：])\\s*${TEXT}?)?)?`, ['name', 'word', 'text']]],
   dur: [[`\\s+${WORD}`, ['value']]],
   do: [
-    [`\\s+(busy)\\s+${WORD}(?:\\s+(${NUM})(?=\\s|$))?(?:\\s+${TEXT})?`, ['word', 'node', 'value', 'text']],
-    [`\\s+(flag)\\s+${WORD}(?:\\s+(${oneOf(FLAG_MARKS)}))?`, ['word', 'node', 'word']],
-    [`\\s+(note)\\s+${WORD}\\s+(?:(-)(?=\\s*$)|${TEXT})`, ['word', 'node', 'word', 'text']],
+    [`\\s+(busy)\\s+${NAME}(?:\\s+(${NUM})(?=\\s|$))?(?:\\s+${TEXT})?`, ['word', 'node', 'value', 'text']],
+    [`\\s+(flag)\\s+${NAME}(?:\\s+(${oneOf(FLAG_MARKS)}))?`, ['word', 'node', 'word']],
+    [`\\s+(note)\\s+${NAME}\\s+(?:(-)(?=\\s*$)|${TEXT})`, ['word', 'node', 'word', 'text']],
+    [`\\s+(${oneOf(PART_EVENT_WORDS)})((?:\\s+${LISTED})+)`, ['word', NODES]],
     [`\\s+${ITEM}\\s+(${oneOf(ITEM_EVENT_FORMS.label)})\\s+${TEXT}`, ['item', 'word', 'text']],
     [`\\s+${ITEM}\\s+(${oneOf(ITEM_EVENT_FORMS.mark)})`, ['item', 'word']],
     [`\\s+${ITEM}\\s+(${oneOf(ITEM_EVENT_FORMS.tone)})\\s+${WORD}`, ['item', 'word', 'value']],
-    [`\\s+${ITEM}\\s+(${oneOf(ITEM_EVENT_FORMS.at)})\\s+${WORD}`, ['item', 'word', 'node']],
+    [`\\s+${ITEM}\\s+(${oneOf(ITEM_EVENT_FORMS.at)})\\s+${NAME}`, ['item', 'word', 'node']],
     [`\\s+${ITEM}\\s+(${oneOf(ITEM_EVENT_FORMS.leave)})`, ['item', 'word']],
-    [`\\s+${ITEM}\\s+(${oneOf(ITEM_EVENT_FORMS.copy)})\\s+${WORD}\\s+(->)\\s+${WORD}`, ['item', 'word', 'item', 'word', 'node']],
-    [`\\s+${ITEM}${FROM}\\s+(${oneOf(ITEM_EVENT_FORMS.move)})\\s+${WORD}(?:\\s+(not)((?:\\s+\\S+)+))?`, ['item', 'node', 'word', 'node', 'word', NODES]],
-    [`\\s+${ITEM}${FROM}\\s+(${oneOf(ITEM_EVENT_FORMS.bounce)})\\s+${WORD}(?:\\s+(->)\\s+${WORD})?`, ['item', 'node', 'word', 'node', 'word', 'node']],
+    [`\\s+${ITEM}\\s+(${oneOf(ITEM_EVENT_FORMS.copy)})\\s+${WORD}\\s+(->)\\s+${NAME}`, ['item', 'word', 'item', 'word', 'node']],
+    [`\\s+${ITEM}${FROM}\\s+(${oneOf(ITEM_EVENT_FORMS.move)})\\s+${NAME}(?:\\s+(not)((?:\\s+${PART})+))?`, ['item', 'node', 'word', 'node', 'word', NODES]],
+    [`\\s+${ITEM}${FROM}\\s+(${oneOf(ITEM_EVENT_FORMS.bounce)})\\s+${NAME}(?:\\s+(->)\\s+${NAME})?`, ['item', 'node', 'word', 'node', 'word', 'node']],
   ],
 };
 
@@ -237,7 +249,7 @@ export function scriptGrammar() {
 export const KEY: { samples: [Kind, string][]; meaning: string }[] = [
   { samples: [['directive', '%% @step']], meaning: 'Directive, in bold' },
   { samples: [['item', 'A']], meaning: 'Item ID' },
-  { samples: [['node', 'q']], meaning: 'Node ID' },
+  { samples: [['node', 'q'], ['node', '"Make tea"']], meaning: 'A node or another part: its ID, its text in quotes or its number' },
   { samples: [['word', '->'], ['word', 'not']], meaning: 'Arrow or event word' },
   { samples: [['value', '2'], ['value', 'play']], meaning: 'Number or other value' },
   { samples: [['name', 'Arrive'], ['text', 'joins the queue']], meaning: 'Text: the name of a step (in bold) and its caption, a title, a label' },
