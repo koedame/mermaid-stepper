@@ -2,7 +2,7 @@
 layout: home
 title: mermaid-stepper
 titleTemplate: Step-by-step animation for Mermaid diagrams
-description: Step-by-step animation for Mermaid flowcharts and state diagrams, written as plain Mermaid comments. Any other Mermaid tool still draws the same source as a static diagram.
+description: Step-by-step animation for Mermaid diagrams, written as plain Mermaid comments. Any other Mermaid tool still draws the same source as a static diagram.
 
 ---
 
@@ -11,7 +11,7 @@ description: Step-by-step animation for Mermaid flowcharts and state diagrams, w
 <section class="ms-hero" aria-labelledby="ms-hero-title">
 <div class="ms-hero-text">
 <h1 id="ms-hero-title"><span class="ms-hero-name">mermaid-stepper</span> Step-by-step animation for Mermaid diagrams</h1>
-<p class="ms-hero-tagline">Write the animation as comment lines in an ordinary flowchart or state diagram. Items move along the arrows, queue up, get turned away and take one path and not the other. Anywhere else, the same source is still a plain diagram.</p>
+<p class="ms-hero-tagline">Write the animation as comment lines in an ordinary Mermaid diagram. Items move along the arrows, queue up, get turned away and take one path and not the other, and parts light up, appear and go away. Anywhere else, the same source is still a plain diagram.</p>
 <p class="ms-hero-actions"><a class="ms-hero-button is-brand" href="/guide/getting-started">Get started</a> <a class="ms-hero-button" href="/playground">Open the playground</a> <a class="ms-hero-button" href="/examples/">See the examples</a></p>
 </div>
 <div class="ms-hero-picture">

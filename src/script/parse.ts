@@ -2,6 +2,7 @@ import { LIMITS } from './types.js';
 import type {
   DiagramKind,
   Direction,
+  HiddenParts,
   ItemDecl,
   LegendText,
   NodeValue,
@@ -9,14 +10,16 @@ import type {
   ParseResult,
   Script,
   ScriptError,
+  ScriptEvent,
   Step,
 } from './types.js';
 import { isOptionName, optionRange, readOption, toNumber } from './options.js';
-import { isError, parseEvent, RESERVED_ITEM_IDS } from './event.js';
+import { isError, noItems, parseEvent, partList, RESERVED_ITEM_IDS } from './event.js';
 import { buildTimeline } from './timeline.js';
 import { Budget, eventItems } from './budget.js';
 import { DIRECTIVES, EFFECTS, isOneOf } from './vocabulary.js';
-import { KIND_WORDS, KINDS, kindOfWord } from './kinds.js';
+import { COLON_WORDS, KIND_WORDS, KINDS, kindOfWord, syntaxOf, type KindSyntax } from './kinds.js';
+import { isMistake, Words, type NameMistake } from './parts.js';
 
 /**
  * A line that is a script directive: `%% @word rest`, indented or not. The `s` flag lets the rest
@@ -97,12 +100,14 @@ export function parse(source: string): ParseResult {
     });
     return { script: null, errors: sortErrors(errors) };
   }
-  const reader = new Reader(header.kind, header.direction, errors);
+  const reader = new Reader(syntaxOf(header.kind), header.direction, errors);
   const frontMatter = frontMatterEnd(lines);
   lines.forEach((text, i) => {
     if (i > frontMatter) reader.read(text, i + 1);
   });
-  const read = reader.finish();
+  const finished = reader.finish();
+  const doubt = numberDoubt(header.kind, lines, header.line + 1);
+  const read = doubt === null ? finished : dropNumbers(finished, doubt, errors);
   const timeline = buildTimeline(read);
   errors.push(...timeline.errors);
   return { script: timeline.script, errors: sortErrors(errors) };
@@ -139,7 +144,21 @@ export function frontMatterEnd(lines: string[]): number {
 function lint(lines: string[]): ScriptError[] {
   const errors: ScriptError[] = [];
   const frontMatter = frontMatterEnd(lines);
+  // An event modeling diagram: Mermaid 12 draws the lines inside a `data … { … }` block, comments too.
+  const dataBlocks = readHeader(lines).word === 'eventmodeling';
+  let inData = false;
   lines.forEach((text, i) => {
+    if (dataBlocks && i > frontMatter) {
+      if (!inData && !COMMENT_LINE.test(text) && DATA_BLOCK.test(text)) {
+        inData = true;
+        return;
+      }
+      if (inData && /^\s*\}/.test(text)) inData = false;
+      else if (inData && DIRECTIVE_LINE.test(text)) {
+        errors.push({ kind: 'script-in-data', line: i + 1, message: 'Mermaid 12 draws every line inside a "data { … }" block of an event modeling diagram, comments too, so this script line would show in the box; move it out of the block' });
+        return;
+      }
+    }
     const line = i + 1;
     if (/^[^\S\n]*%%$/.test(text)) {
       errors.push({ kind: 'bare-comment', line, message: 'Mermaid reads a line with only "%%" as diagram code in some diagrams (a node called "%%" in a flowchart, a failure in an ER diagram); write some text after it or remove it' });
@@ -159,14 +178,19 @@ function lint(lines: string[]): ScriptError[] {
   return errors;
 }
 
+/** A line that opens a `data … {` block of an event modeling diagram, its lines on the lines after it. */
+const DATA_BLOCK = /^\s*data\b[^{]*\{\s*$/;
+
 interface Header {
   kind: DiagramKind | null;
   direction: Direction;
   word: string;
+  /** The index of the line with the first word. */
+  line: number;
 }
 
 /** The first words of the kinds that can be animated, longest first, so that `stateDiagram-v2` is not read as `stateDiagram`. They are letters, digits and "-", which a pattern takes as they are. */
-const KIND = new RegExp(`^(${[...KIND_WORDS].sort((a, b) => b.length - a.length).join('|')})(?=[\\s;]|$)[^\\S\\n]*(TB|TD|BT|LR|RL)?`);
+const KIND = new RegExp(`^(${[...KIND_WORDS].sort((a, b) => b.length - a.length).map((w) => (COLON_WORDS.includes(w) ? `${w}(?=[\\s;:]|$)` : `${w}(?=[\\s;]|$)`)).join('|')})[^\\S\\n]*(TB|TD|BT|LR|RL)?`);
 const DIRECTION = /^direction\s+(TB|TD|BT|LR|RL)\b/;
 /** The kinds named in the mistake for a diagram that cannot be animated. */
 const KIND_NAMES = KINDS.map((k) => k.words.join(' / ')).join(', ');
@@ -203,10 +227,79 @@ function readHeader(lines: string[]): Header {
   const first = at(i);
   const m = KIND.exec(first);
   const syntax = m ? kindOfWord(m[1] as string) : undefined;
-  if (!m || !syntax) return { kind: null, direction: 'TB', word: first.split(/\s+/)[0] ?? '' };
+  if (!m || !syntax) return { kind: null, direction: 'TB', word: first.split(/\s+/)[0] ?? '', line: i };
   let direction = syntax.direction === 'none' ? null : toDirection(m[2]);
   if (direction === null && syntax.direction === 'lines') direction = topLevelDirection(lines, i + 1);
-  return { kind: syntax.kind, direction: direction ?? syntax.fallback, word: m[1] as string };
+  return { kind: syntax.kind, direction: direction ?? syntax.fallback, word: m[1] as string, line: i };
+}
+
+/**
+ * Why the numbers of a drawing will not be those of the order its source writes its parts in,
+ * read from the source, with what to name the parts by instead, or `null`:
+ *
+ * - a timeline with time points written before its first section, which Mermaid does not draw;
+ * - a Gantt chart drawn with `displayMode: compact`, where tasks share rows;
+ * - a Gantt chart with a section that has no task, which Mermaid does not draw.
+ */
+function numberDoubt(kind: DiagramKind, lines: string[], from: number): string | null {
+  const body = lines.slice(from).map((l) => l.trim()).filter((t) => t !== '' && !t.startsWith('%%'));
+  if (kind === 'timeline') {
+    let points = 0;
+    for (const t of body) {
+      if (t.startsWith(':') || /^(title|accTitle|accDescr)\b/.test(t)) continue;
+      if (/^section\b/.test(t)) return points > 0 ? 'Mermaid does not draw the time points written before the first section, so the numbers would not match the order they are written in; name it by its text in quotes' : null;
+      points++;
+    }
+    return null;
+  }
+  if (kind !== 'gantt') return null;
+  const settings = lines.slice(0, from).concat(lines.filter((l) => /^\s*%%\{/.test(l)));
+  if (settings.some((l) => /displayMode["']?\s*:\s*["']?compact/.test(l))) {
+    return 'tasks share rows in a Gantt chart drawn with displayMode compact, so the drawing does not keep the order they are written in; name it by its ID or its text in quotes';
+  }
+  let section: boolean | null = null;
+  for (const t of body) {
+    if (/^section\b/.test(t)) {
+      if (section === false) break;
+      section = false;
+    } else if (section === false && t.includes(':') && !/^(title|dateFormat|axisFormat|tickInterval|excludes|includes|todayMarker|weekday|weekend|accTitle|accDescr|displayMode|inclusiveEndDates|topAxis)\b/.test(t)) section = true;
+  }
+  return section === false ? 'Mermaid does not draw a section of a Gantt chart that has no task, so the numbers would not match the order the parts are written in; name it by its ID or its text in quotes' : null;
+}
+
+/** Leaves out the directives and events that name a part by number, with a mistake for each, when the numbers cannot be trusted. */
+function dropNumbers(script: Script, why: string, errors: ScriptError[]): Script {
+  const numbered = (name: string) => /^#\d/.test(name);
+  const fail = (line: number | null, what: string, name: string) => {
+    errors.push({ kind: 'number-unavailable', line, message: `${what} "${name}" cannot be used: ${why}` });
+  };
+  const names = (e: ScriptEvent): string[] => {
+    switch (e.type) {
+      case 'move': return [...(e.from === null ? [] : [e.from]), e.to, ...e.not];
+      case 'bounce': return [...(e.from === null ? [] : [e.from]), e.via, ...(e.to === null ? [] : [e.to])];
+      case 'at': case 'busy': case 'flag': case 'note': return [e.node];
+      case 'copy': return [e.to];
+      case 'focus': case 'show': case 'hide': return e.parts;
+      default: return [];
+    }
+  };
+  const keep = <T>(list: T[], of: (x: T) => string[], line: (x: T) => number | null, what: string): T[] => list.filter((x) => {
+    const bad = of(x).find(numbered);
+    if (bad !== undefined) fail(line(x), what, bad);
+    return bad === undefined;
+  });
+  return {
+    ...script,
+    caps: keep(script.caps, (c) => [c.node], (c) => c.line, '@cap'),
+    notes: keep(script.notes, (n) => [n.node], (n) => n.line, '@note'),
+    hidden: keep(script.hidden, (h) => h.parts, (h) => h.line, '@hide'),
+    items: script.items.map((d) => {
+      if (d.at === null || !numbered(d.at)) return d;
+      fail(d.line, `"at" of @item ${d.id}:`, d.at);
+      return { ...d, at: null };
+    }),
+    steps: script.steps.map((s) => ({ ...s, events: keep(s.events, names, (e) => e.line, '@do') })),
+  };
 }
 
 /**
@@ -235,6 +328,7 @@ class Reader {
   private readonly items: ItemDecl[] = [];
   private readonly caps: NodeValue<number>[] = [];
   private readonly notes: NodeValue<string>[] = [];
+  private readonly hidden: HiddenParts[] = [];
   private readonly legend: LegendText[] = [];
   private readonly options: Partial<Options> = {};
   private readonly steps: Step[] = [];
@@ -247,20 +341,21 @@ class Reader {
   private places = 0;
 
   constructor(
-    private readonly kind: DiagramKind,
+    private readonly syntax: KindSyntax,
     private readonly direction: Direction,
     private readonly errors: ScriptError[],
   ) {}
 
   finish(): Script {
     return {
-      kind: this.kind,
+      kind: this.syntax.kind,
       direction: this.direction,
       title: this.title,
       claim: this.claim,
       items: this.items,
       caps: this.caps,
       notes: this.notes,
+      hidden: this.hidden,
       legend: this.legend,
       options: this.options,
       steps: this.steps,
@@ -286,6 +381,7 @@ class Reader {
       case 'item': this.readItem(body, line); break;
       case 'cap': this.readCap(body, line); break;
       case 'note': this.readNote(body, line); break;
+      case 'hide': this.readHide(body, line); break;
       case 'legend': this.readLegend(body, line); break;
       case 'option': this.readOption(body, line); break;
       case 'beat': this.beat = body; break;
@@ -315,23 +411,35 @@ class Reader {
     return false;
   }
 
+  /** A mistake in a part name of a directive. Directives give `bad-value` where events give `bad-do`. */
+  private nameError(directive: string, line: number, m: NameMistake): void {
+    this.error(m.kind === 'bad-do' ? 'bad-value' : m.kind, line, `${directive}: ${m.why}`);
+  }
+
   private readItem(body: string, line: number): void {
-    const [id, ...words] = body.split(/\s+/).filter((w) => w !== '');
+    if (!this.syntax.items) return void this.errors.push(noItems(this.syntax, line, '@item'));
+    const words = new Words(body, this.syntax);
+    const id = words.word();
     if (id === undefined) return this.error('bad-value', line, 'Write an item ID after "@item"');
     if (RESERVED_ITEM_IDS.has(id)) return this.error('bad-value', line, `"${id}" cannot be an item ID`);
     const decl: ItemDecl = { id, label: null, tone: null, at: null, width: null, line };
     const label: string[] = [];
-    for (const w of words) {
+    for (let w = words.peek(); w !== undefined; w = words.peek()) {
       const kv = /^(tone|at|w)=(.*)$/s.exec(w);
       if (!kv) {
-        label.push(w);
+        label.push(words.word() as string);
         continue;
       }
       const value = kv[2] as string;
       if (kv[1] === 'at') {
         if (value === '') return this.error('bad-value', line, 'Write a node ID after "at="');
-        decl.at = value;
-      } else if (kv[1] === 'tone') {
+        const at = words.part(false, 'at=');
+        if (isMistake(at)) return this.nameError(`@item ${id}`, line, at);
+        decl.at = at as string;
+        continue;
+      }
+      words.word();
+      if (kv[1] === 'tone') {
         const n = toNumber(value);
         if (n === null || !Number.isInteger(n) || n < 1 || n > 6) return this.error('bad-value', line, 'tone must be an integer from 1 to 6');
         decl.tone = n;
@@ -347,8 +455,12 @@ class Reader {
   }
 
   private readCap(body: string, line: number): void {
-    const [node, count, ...extra] = body.split(/\s+/).filter((w) => w !== '');
+    if (!this.syntax.items) return void this.errors.push(noItems(this.syntax, line, '@cap'));
+    const words = new Words(body, this.syntax);
+    const node = words.part(false);
     if (node === undefined) return this.error('bad-value', line, 'Write "@cap <node> <count>"');
+    if (isMistake(node)) return this.nameError('@cap', line, node);
+    const [count, ...extra] = words.rest();
     const n = count === undefined ? 1 : toNumber(count);
     if (extra.length > 0 || n === null || !Number.isInteger(n) || n < 1 || n > 50) {
       return this.error('bad-value', line, 'The count after "@cap <node>" must be an integer from 1 to 50');
@@ -365,11 +477,26 @@ class Reader {
   }
 
   private readNote(body: string, line: number): void {
-    const m = /^(\S+)\s*(.*)$/s.exec(body);
-    if (!m) return this.error('bad-value', line, 'Write "@note <node> <text>"');
-    const node = m[1] as string;
+    const words = new Words(body, this.syntax);
+    const node = words.part(false);
+    if (node === undefined) return this.error('bad-value', line, 'Write "@note <node> <text>"');
+    if (isMistake(node)) return this.nameError('@note', line, node);
     if (!this.count(this.budget.take([], [node]), line)) return;
-    this.notes.push({ node, value: m[2] as string, line });
+    this.notes.push({ node, value: words.remainder(), line });
+  }
+
+  private readHide(body: string, line: number): void {
+    const parts = partList(
+      new Words(body, this.syntax),
+      (m) => ({ kind: m.kind === 'bad-do' ? 'bad-value' : m.kind, line, message: `@hide: ${m.why}` }),
+      () => ({ kind: 'over-limit', line, message: `At most ${LIMITS.partsPerLine} parts can be named in one focus, show, hide or @hide line` }),
+    );
+    if (!Array.isArray(parts)) {
+      if (parts.kind === 'over-limit') return this.overLimit(line, `${parts.message}; the diagram is left static`);
+      return void this.errors.push(parts);
+    }
+    if (parts.length === 0) return this.error('bad-value', line, 'Write the parts to hide from the start after "@hide"');
+    this.hidden.push({ parts, line });
   }
 
   private readLegend(body: string, line: number): void {
@@ -418,7 +545,7 @@ class Reader {
 
   private readDo(body: string, line: number): void {
     if (!this.current) return this.error('do-before-step', line, '"@do" must come after a "@step"');
-    const event = parseEvent(body, line);
+    const event = parseEvent(body, line, this.syntax);
     if (isError(event)) {
       if (event.kind === 'over-limit') return this.overLimit(line, `${event.message}; the diagram is left static`);
       this.errors.push(event);

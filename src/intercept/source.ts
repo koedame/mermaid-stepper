@@ -40,7 +40,7 @@ type Gaps = { nodeSpacing: number; rankSpacing: number };
  * requirement diagrams out with the flowchart's spacing in Mermaid 11 and the state diagram's in
  * 12. A swimlane keeps its own layout of lanes, and a block diagram its grid: only their gaps grow.
  */
-const SPACING: Record<DiagramKind, (gaps: Gaps, vertical: boolean) => object> = {
+const SPACING: Record<DiagramKind, ((gaps: Gaps, vertical: boolean) => object) | null> = {
   flowchart: (g) => ({ layout: 'dagre', flowchart: g, state: g }),
   stateDiagram: (g) => ({ layout: 'dagre', flowchart: g, state: g }),
   classDiagram: (g) => ({ layout: 'dagre', flowchart: g, state: g, class: g }),
@@ -51,7 +51,19 @@ const SPACING: Record<DiagramKind, (gaps: Gaps, vertical: boolean) => object> = 
   // Mermaid 12 lays agentflows out with ELK by default, with ranks further apart than dagre's 70.
   agentflow: () => ({ layout: 'dagre', agentflow: { nodeSpacing: 100, rankSpacing: 100 } }),
   block: () => ({ block: { padding: 40 } }),
+  // These kinds place their parts on rows, columns or a time axis rather than with spacing between nodes: they keep Mermaid's.
+  sequenceDiagram: null,
+  gantt: null,
+  journey: null,
+  timeline: null,
+  gitGraph: null,
+  kanban: null,
 };
+
+/** True when `spacing wide` changes how a kind is drawn. */
+export function hasWideSpacing(kind: DiagramKind): boolean {
+  return SPACING[kind] !== null;
+}
 
 /**
  * Adds a directive that gives this one diagram wider gaps between nodes, with a layout whose
@@ -61,7 +73,9 @@ const SPACING: Record<DiagramKind, (gaps: Gaps, vertical: boolean) => object> = 
 export function withWideSpacing(source: string, kind: DiagramKind, direction: Direction): string {
   const vertical = direction === 'TB' || direction === 'BT';
   const gaps = vertical ? { nodeSpacing: 100, rankSpacing: 70 } : { nodeSpacing: 70, rankSpacing: 100 };
-  const line = `%%{init: ${JSON.stringify(SPACING[kind](gaps, vertical))}}%%`;
+  const spacing = SPACING[kind];
+  if (spacing === null) return source;
+  const line = `%%{init: ${JSON.stringify(spacing(gaps, vertical))}}%%`;
   const lines = source.split('\n');
   const end = frontMatterEnd(lines);
   lines.splice(end + 1, 0, line);

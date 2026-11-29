@@ -37,6 +37,8 @@ const FILE_PAGES: Record<string, string> = {
 /** The pages of the site that hold the sections of docs/syntax.md, for links to `#<section>` in it. */
 const SYNTAX_SECTIONS: Record<string, string> = {
   'legend-effects': '/syntax/legend',
+  'naming-parts': '/syntax/naming',
+  'diagram-types': '/diagrams/other',
 };
 
 /** Where a link written in a file of the repository goes on the site. */

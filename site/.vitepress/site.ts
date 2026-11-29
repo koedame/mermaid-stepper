@@ -17,4 +17,4 @@ export const PACKAGE = JSON.parse(readFileSync(new URL('../../package.json', imp
 };
 
 /** The one-sentence description of the library, used for the home page and the structured data. */
-export const TAGLINE = 'Step-by-step animation for Mermaid flowcharts and state diagrams, written as plain Mermaid comments.';
+export const TAGLINE = 'Step-by-step animation for Mermaid diagrams, written as plain Mermaid comments.';

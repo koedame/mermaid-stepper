@@ -3,7 +3,7 @@ import { LIMITS } from './types.js';
 
 /** The item IDs an event names. */
 export function eventItems(e: ScriptEvent): string[] {
-  if (e.type === 'busy' || e.type === 'flag' || e.type === 'note') return [];
+  if (!('item' in e)) return [];
   return e.type === 'copy' ? [e.item, e.as] : [e.item];
 }
 

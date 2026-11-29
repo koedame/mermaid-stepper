@@ -50,6 +50,19 @@ const leftOver = (page: import('@playwright/test').Page) => page.evaluate(() => 
 
 const FAST_FLOW = 'flowchart LR\n  a --> b --> c\n  %% @option stepMs 200\n  %% @option holdMs 50\n  %% @step one\n  %% @do X a -> b\n  %% @step two\n  %% @do X -> c';
 
+test('when opening a diagram fails once parts it hides are marked, the marks come off, and the diagram is left as Mermaid drew it', async ({ page, site }) => {
+  const source = ['flowchart LR', '  a[One] --> b[Two] --> c[Three]', '  %% @hide b c', '  %% @step one', '  %% @do show b'].join('\n');
+  await openFailing({ page, site }, [source], { drawnThenFail: 0 });
+  const r = await leftOver(page);
+  expect(r).toMatchObject({ drawn: true, parts: 0, player: false });
+  expect(r.shown.map(([kind]) => kind)).toEqual(['internal']);
+  expect(await page.evaluate(() => ({
+    marks: document.querySelectorAll('[data-ms-hidden], [data-ms-fade]').length,
+    hidden: Array.from(document.querySelectorAll('#d1 svg *')).filter((e) => getComputedStyle(e).visibility === 'hidden').length,
+  }))).toEqual({ marks: 0, hidden: 0 });
+  site.expectProblems([expect.stringMatching(/^error: mermaid-stepper: something went wrong while attaching to the diagram "d1"; it is left as Mermaid drew it\. Error: drawing step 0 failed once it was drawn \(test build\)/)]);
+});
+
 test('when drawing a later step fails while playing, playback stops, the diagram is left as Mermaid drew it, and one internal error says it happened while playing', async ({ page, site }) => {
   await openFailing({ page, site }, [FAST_FLOW], { draw: 2 });
   const player = await page.evaluateHandle(() => window.mermaidStepper.players[0]!);

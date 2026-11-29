@@ -3,8 +3,9 @@
  * part of the library.
  */
 import { parse } from '../../../src/script/parse.js';
-import { distanceToBox, readDiagram as readAs, type Point } from '../../../src/diagram/read.js';
+import { distanceToBox, readDiagram as readAs, type Part, type Point } from '../../../src/diagram/read.js';
 import type { DiagramKind } from '../../../src/script/types.js';
+import { elementSource } from '../../../src/intercept/source.js';
 
 export { parse };
 
@@ -15,20 +16,35 @@ const KIND_BY_ROLE: Record<string, DiagramKind> = {
   class: 'classDiagram', classDiagram: 'classDiagram',
   er: 'erDiagram', requirement: 'requirementDiagram', block: 'block',
   swimlane: 'swimlane', usecase: 'usecase', agentflow: 'agentflow',
+  sequence: 'sequenceDiagram', gantt: 'gantt', journey: 'journey', timeline: 'timeline', gitGraph: 'gitGraph', kanban: 'kanban',
 };
 
 export function kindOf(svg: SVGSVGElement): DiagramKind {
   return KIND_BY_ROLE[svg.getAttribute('aria-roledescription') ?? ''] ?? 'flowchart';
 }
 
-/** Reads a drawing as the kind Mermaid says it is. */
-export function readDiagram(svg: SVGSVGElement) {
-  return readAs(svg, kindOf(svg));
+/** The source of each diagram on the page, by the id of its element, kept before Mermaid draws it. */
+const SOURCES = new Map<string, string>();
+for (const el of Array.from(document.querySelectorAll<HTMLElement>('pre.mermaid[id]'))) SOURCES.set(el.id, elementSource(el));
+
+/** The source a drawing was drawn from: that of the element it is in, or '' for a drawing made by hand. */
+function sourceOf(svg: SVGSVGElement): string {
+  for (let e: Element | null = svg; e; e = e.parentElement) {
+    const source = e.id === '' ? undefined : SOURCES.get(e.id);
+    if (source !== undefined) return source;
+  }
+  return '';
+}
+
+/** Reads a drawing as the kind Mermaid says it is, with the source it was drawn from (or `source`). */
+export function readDiagram(svg: SVGSVGElement, source = sourceOf(svg)) {
+  return readAs(svg, kindOf(svg), source);
 }
 
 /** Node IDs (sorted) and edges as "a|b" (sorted) read from a drawing as a diagram of `kind`. */
 export function idsAs(target: Element | string, kind: DiagramKind): { nodes: string[]; edges: string[] } {
-  const map = readAs(svgIn(target), kind);
+  const svg = svgIn(target);
+  const map = readAs(svg, kind, sourceOf(svg));
   if (!map) return { nodes: [], edges: [] };
   return { nodes: [...map.nodes.keys()].sort(), edges: map.edges.map((e) => [e.from, e.to].sort().join('|')).sort() };
 }
@@ -40,6 +56,12 @@ function svgIn(target: Element | string): SVGSVGElement {
   const svg = el instanceof SVGSVGElement ? el : el?.querySelector('svg');
   if (!svg) throw new Error(`no svg in ${String(target)}`);
   return svg as SVGSVGElement;
+}
+
+/** True when a drawing can be read as a diagram of `kind`. */
+export function readableAs(target: Element | string, kind: DiagramKind): boolean {
+  const svg = svgIn(target);
+  return readAs(svg, kind, sourceOf(svg)) !== null;
 }
 
 /** Node boxes (in the coordinates of the outer svg) by node ID. */
@@ -197,4 +219,146 @@ export function onScreen(target: Element | string): { svg: Rect; nodes: Record<s
     if (isSeen(rect)) items[g.getAttribute('data-ms-item') as string] = rectOf(rect);
   }
   return { svg: rectOf(svg), nodes, items };
+}
+
+/** A part of a drawing, by its role and its place among the parts of that role ("task:2"). */
+function roleKeys(parts: Part[]): Map<string, string> {
+  const count = new Map<string, number>();
+  const keys = new Map<string, string>();
+  for (const p of parts) {
+    const n = (count.get(p.role) ?? 0) + 1;
+    count.set(p.role, n);
+    keys.set(p.key, `${p.role}:${n}`);
+  }
+  return keys;
+}
+
+export interface Reading {
+  readable: boolean;
+  /** For each role, the parts in their order as [ID, text]. */
+  byRole: Record<string, [string | null, string][]>;
+  /** What each part is drawn within, as "role#n" (null when nothing). */
+  within: Record<string, string | null>;
+  /** How many elements each part hides with it. */
+  with: Record<string, number>;
+  /** The numbers `#n` gives, in the order of the parts. */
+  numbers: (number | null)[];
+  links: string[];
+  doubt: string | null;
+  /** True when the SVG is the same before and after reading. */
+  same: boolean;
+}
+
+/** What reading a drawing as the kind it says it is gives, as plain data; with `source`, read with that source instead of the one it was drawn from. */
+export function reading(target: Element | string, source?: string): Reading {
+  const svg = svgIn(target);
+  const before = svg.outerHTML;
+  const map = readDiagram(svg, source);
+  const same = svg.outerHTML === before;
+  if (!map) return { readable: false, byRole: {}, within: {}, with: {}, numbers: [], links: [], doubt: null, same };
+  const keys = roleKeys(map.parts);
+  const byRole: Reading['byRole'] = {};
+  const within: Reading['within'] = {};
+  const withCount: Reading['with'] = {};
+  for (const p of map.parts) {
+    (byRole[p.role] ??= []).push([p.id, p.text ?? '']);
+    const k = keys.get(p.key) as string;
+    within[k] = p.within.length === 1 ? keys.get(p.within[0] as string) ?? null : p.within.length === 0 ? null : p.within.map((w) => keys.get(w)).join(',');
+    withCount[k] = p.with.length;
+  }
+  return {
+    readable: true, byRole, within, with: withCount, numbers: map.parts.map((p) => p.number), same,
+    links: map.links.map((l) => `${keys.get(l.from)}>${keys.get(l.to)}`), doubt: map.doubt,
+  };
+}
+
+export interface PartSeen {
+  key: string;
+  role: string;
+  text: string | null;
+  /** It has an outline drawn over it that can be seen. */
+  outlined: boolean;
+  /** The box of that outline, and of the part, in the coordinates of the SVG. */
+  outline: Box | null;
+  box: Box;
+  /** The outline (or the part) lies inside the SVG's viewBox. */
+  inside: boolean;
+}
+
+/**
+ * Where each part of a drawing is and whether it is outlined, by its role and number ("task:2").
+ * Whether a part can be seen is not read here, by the library's own reading of the drawing: see
+ * `drawnTexts`, which looks at what the page shows.
+ */
+export function partsSeen(target: Element | string): Record<string, PartSeen> {
+  const svg = svgIn(target);
+  const map = readDiagram(svg);
+  const out: Record<string, PartSeen> = {};
+  if (!map) return out;
+  const keys = roleKeys(map.parts);
+  const vb = svg.viewBox.baseVal;
+  for (const p of map.parts) {
+    const key = keys.get(p.key) as string;
+    const g = svg.querySelector(`[data-ms-outline="${CSS.escape(p.key)}"]`) as SVGGElement | null;
+    const outlined = !!g && isSeen(g.lastElementChild ?? g);
+    let outline: Box | null = null;
+    if (g && outlined) {
+      const bb = g.getBBox();
+      outline = { x0: bb.x, y0: bb.y, x1: bb.x + bb.width, y1: bb.y + bb.height };
+    }
+    const b = outline ?? p.box;
+    out[key] = {
+      key, role: p.role, text: p.text, outlined, outline, box: p.box,
+      inside: b.x0 >= vb.x - 0.5 && b.y0 >= vb.y - 0.5 && b.x1 <= vb.x + vb.width + 0.5 && b.y1 <= vb.y + vb.height + 0.5,
+    };
+  }
+  return out;
+}
+
+/**
+ * How a text of the drawing is shown: every element Mermaid drew it with can be seen ('shown'),
+ * can be seen but is fading in or out ('faded'; not the opacity Mermaid gives some texts, the axis
+ * of a Gantt chart say), is hidden with all it holds ('hidden'), or some can be seen and some
+ * cannot ('mixed').
+ */
+export type TextShown = 'shown' | 'faded' | 'hidden' | 'mixed';
+
+/**
+ * How each text Mermaid drew is shown now (its labels, titles and the texts on its lines; not the
+ * overlay's), read from the computed style of the elements on the page, not by the library: a
+ * part the library does not know of, or does not hide with another, shows here as it is drawn. A
+ * text broken into lines is read with a space between them.
+ */
+export function drawnTexts(target: Element | string): Record<string, TextShown> {
+  const svg = svgIn(target);
+  const states = new Map<string, Set<TextShown>>();
+  const elements = Array.from(svg.querySelectorAll('text, foreignObject')).filter((e) => !e.closest('.ms-overlay') && !e.parentElement?.closest('text, foreignObject'));
+  for (const el of elements) {
+    const lines = el.localName === 'text' && el.querySelector('tspan') ? Array.from(el.querySelectorAll('tspan')).map((t) => t.textContent ?? '') : [el.textContent ?? ''];
+    const text = lines.join(' ').replace(/\s+/g, ' ').trim();
+    if (text === '') continue;
+    const hidden = getComputedStyle(el).visibility === 'hidden' && Array.from(el.querySelectorAll('*')).every((c) => getComputedStyle(c).visibility === 'hidden');
+    let state: TextShown = hidden ? 'hidden' : 'shown';
+    if (!hidden) {
+      let opacity = 1;
+      let fading = false;
+      for (let e: Element | null = el; e && e !== svg; e = e.parentElement) {
+        opacity *= Number(getComputedStyle(e).opacity);
+        fading ||= e.hasAttribute('data-ms-fade');
+      }
+      if (getComputedStyle(el).visibility !== 'visible' || opacity <= 0) state = 'mixed';
+      else if (fading && opacity < 1) state = 'faded';
+    }
+    const seen = states.get(text) ?? new Set<TextShown>();
+    seen.add(state);
+    states.set(text, seen);
+  }
+  const out: Record<string, TextShown> = {};
+  for (const [text, seen] of states) out[text] = seen.size === 1 ? [...seen][0] as TextShown : 'mixed';
+  return out;
+}
+
+/** The texts of the drawing shown in a way (`drawnTexts`), sorted. */
+export function textsShown(target: Element | string, how: TextShown): string[] {
+  return Object.entries(drawnTexts(target)).filter(([, s]) => s === how).map(([t]) => t).sort();
 }

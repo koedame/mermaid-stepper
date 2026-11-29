@@ -125,9 +125,10 @@ describe('events of @do', () => {
 });
 
 describe('quoted names', () => {
-  test('when an event quotes a name with a space (a quoted entity or requirement name), it is bad-do, and the message says such a place cannot be named', () => {
-    const { errors } = parse(['erDiagram', '  "DELIVERY ADDRESS" ||--o{ ORDER : has', '  %% @step s', '  %% @do x ORDER -> "DELIVERY ADDRESS"'].join('\n'));
-    expect(errors).toEqual([{ kind: 'bad-do', line: 4, message: expect.stringContaining('a place whose name has a space cannot be named') }]);
+  test('when an event quotes a name with a space (a quoted entity or requirement name), the name is the text in quotes, which the drawing matches', () => {
+    const { script, errors } = parse(['erDiagram', '  "DELIVERY ADDRESS" ||--o{ ORDER : has', '  %% @step s', '  %% @do x ORDER -> "DELIVERY ADDRESS"'].join('\n'));
+    expect(errors).toEqual([]);
+    expect(script?.steps[0]?.events).toEqual([{ type: 'move', item: 'x', from: 'ORDER', to: '"DELIVERY ADDRESS"', not: [], line: 4 }]);
   });
 });
 

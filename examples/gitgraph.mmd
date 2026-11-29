@@ -1,0 +1,32 @@
+gitGraph
+  commit id: "init"
+  commit id: "api"
+  branch feature
+  checkout feature
+  commit id: "form"
+  commit id: "tests"
+  checkout main
+  commit id: "fix"
+  merge feature id: "merge"
+
+  %% @title From a branch to a merge
+  %% @claim Work on a branch stays apart from main until the merge brings it in
+  %% @item HEAD main tone=4 at=api
+  %% @hide #3.. "feature"
+  %% @step Branch: a branch called feature starts at api
+  %% @do show "feature"
+  %% @do HEAD = feature
+  %% @step Commit: the form is committed on the branch only
+  %% @do show form
+  %% @do HEAD -> form
+  %% @step Commit: so are its tests
+  %% @do show tests
+  %% @do HEAD -> tests
+  %% @step Meanwhile: main gets a fix of its own
+  %% @do show fix
+  %% @do HEAD = main
+  %% @do HEAD -> fix
+  %% @step Merge: the merge commit brings the branch into main
+  %% @do show merge
+  %% @do HEAD -> merge
+  %% @do focus form tests

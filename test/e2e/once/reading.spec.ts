@@ -4,6 +4,11 @@ import { test, expect, ROOT } from '../support/fixtures';
 import { escapeHtml } from '../support/pages';
 import { example, EXAMPLE_NODES, KIND_EXAMPLES, kindExample, ORDER } from '../support/examples';
 
+/** The keys of the first `n` parts of a role, in a kind read part by part. */
+function keys(role: string, n: number): string[] {
+  return Array.from({ length: n }, (_, k) => `@${role}:${k + 1}`);
+}
+
 /** Diagrams with what the source says their nodes and edges are, and the first Mermaid series that has their kind (11 when left out). */
 const CASES: { name: string; source: string; nodes: string[]; edges: string[]; since?: number; unordered?: boolean }[] = [
   { name: 'queue', source: example('queue'), nodes: EXAMPLE_NODES.queue, edges: ['src>q', 'q>w', 'w>done', 'q>lost'] },
@@ -27,6 +32,13 @@ const CASES: { name: string; source: string; nodes: string[]; edges: string[]; s
   { name: 'ER entity names with "-"', source: 'erDiagram\n  LINE-ITEM ||--o{ ORDER-LINE : has\n  ORDER-LINE ||--|| ITEM : names', nodes: ['LINE-ITEM', 'ORDER-LINE', 'ITEM'], edges: ['LINE-ITEM|ORDER-LINE', 'ITEM|ORDER-LINE'], unordered: true },
   { name: 'flowchart-elk with an edge to a subgraph (not followed)', source: 'flowchart-elk LR\n  b --> S\n  subgraph S\n    a1 --> a2\n  end', nodes: ['b', 'a1', 'a2'], edges: ['a1>a2'] },
   ...KIND_EXAMPLES.map((k) => ({ name: k.name, source: kindExample(k.file), nodes: k.nodes, edges: k.edges, since: k.since, unordered: true })),
+  // The kinds read part by part: the parts the overlay draws at (by role and number), and the arrows of a git graph.
+  { name: 'sequence diagram', source: kindExample('sequence'), nodes: [...keys('participant', 3), ...keys('message', 7)], edges: [] },
+  { name: 'Gantt chart', source: kindExample('gantt'), nodes: keys('task', 6), edges: [] },
+  { name: 'user journey', source: kindExample('journey'), nodes: keys('task', 6), edges: [] },
+  { name: 'timeline', source: kindExample('timeline'), nodes: [...keys('point', 4), ...keys('event', 5)], edges: [] },
+  { name: 'git graph', source: kindExample('gitgraph'), nodes: keys('commit', 6), edges: ['1>2', '2>3', '3>4', '2>5', '5>6', '4>6'].map((e) => e.replace(/(\d)>(\d)/, '@commit:$1>@commit:$2')) },
+  { name: 'kanban board', source: kindExample('kanban'), nodes: [...keys('column', 3), ...keys('card', 4)], edges: [] },
 ];
 
 const COMBINATIONS = [

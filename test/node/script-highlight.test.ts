@@ -50,6 +50,9 @@ function eventKinds(event: ScriptEvent, words: string[]): Kind[] {
     case 'busy': return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(words[2] ?? '') ? ['word', 'node', 'value', ...rest(3, 'text')] : ['word', 'node', ...rest(2, 'text')];
     case 'flag': return words.length === 3 ? ['word', 'node', 'word'] : ['word', 'node'];
     case 'note': return event.text === null ? ['word', 'node', 'word'] : ['word', 'node', ...rest(2, 'text')];
+    case 'focus':
+    case 'show':
+    case 'hide': return ['word', ...rest(1, 'node')];
   }
 }
 

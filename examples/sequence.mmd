@@ -1,0 +1,28 @@
+sequenceDiagram
+  participant B as Browser
+  participant A as App server
+  participant D as User database
+  B->>A: POST /login with email and password
+  A->>D: find the user by email
+  D-->>A: the stored password hash
+  A->>A: check the password against the hash
+  A-->>B: a session id in a cookie
+  B->>A: GET /account with the cookie
+  A-->>B: the account page
+
+  %% @title Logging in, then using the session
+  %% @claim The password crosses the network once; after that, the cookie alone says who you are
+  %% @hide #2..
+  %% @step Send: the browser sends the email and password once
+  %% @do focus #1
+  %% @step Look up: the server asks the database for that user
+  %% @do show #2
+  %% @step Hash: the database answers with the stored hash, never the password
+  %% @do show #3
+  %% @step Check: the server compares the password with the hash
+  %% @do show #4
+  %% @do flag #4 ok
+  %% @step Session: a session id goes back in a cookie
+  %% @do show #5
+  %% @step Reuse: the next request carries only the cookie, and no password is needed
+  %% @do show #6 #7

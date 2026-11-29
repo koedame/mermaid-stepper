@@ -54,6 +54,8 @@ function readCached(file: string): Buffer | null {
 const ROUTES: [string, (mermaid: string) => string][] = [
   ['/node_modules/mermaid/', (mermaid) => path.join(ROOT, 'node_modules', mermaid)],
   ...['dist', 'test-dist', 'examples', 'node_modules'].map((dir): [string, () => string] => [`/${dir}/`, () => path.join(ROOT, dir)]),
+  // The script file of the last release, as published, to compare pictures with.
+  ['/baseline/', () => path.join(ROOT, 'test/e2e/support/baseline')],
 ];
 
 /**

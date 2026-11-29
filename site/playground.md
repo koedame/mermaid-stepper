@@ -2,7 +2,7 @@
 layout: page
 sidebar: false
 title: Playground
-description: Write a Mermaid flowchart or state diagram with a mermaid-stepper script and watch it play as you type, with the mistakes listed. The source stays in the address, so it can be shared.
+description: Write a Mermaid diagram with a mermaid-stepper script and watch it play as you type, with the mistakes listed. The source stays in the address, so it can be shared.
 ---
 
 <main>
