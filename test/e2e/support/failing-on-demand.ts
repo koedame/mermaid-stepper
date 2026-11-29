@@ -6,6 +6,8 @@ export interface FailOn {
   overlay?: boolean;
   /** Drawing this step throws. */
   draw?: number;
+  /** Drawing this step throws once it is drawn (with the parts it hides marked). */
+  drawnThenFail?: number;
   /** Reading a source that contains this text throws. */
   parse?: string;
 }
@@ -21,6 +23,7 @@ export class Overlay extends RealOverlay {
   override draw(step: number, t: number, overview: number | null = null): void {
     if (failOn().draw === step) throw new Error(`drawing step ${step} failed (test build)`);
     super.draw(step, t, overview);
+    if (failOn().drawnThenFail === step) throw new Error(`drawing step ${step} failed once it was drawn (test build)`);
   }
 }
 
