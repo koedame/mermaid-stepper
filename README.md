@@ -20,10 +20,10 @@ Documentation and a playground: [mermaid-stepper.koeda.me](https://mermaid-stepp
 
 </div>
 
-You write an ordinary Mermaid diagram (a flowchart, a state, class, ER, requirement or block diagram, and [more](#diagram-types)), then add a script for the animation in comment lines that start with `%% @`. Because the script lives in comments:
+You write an ordinary Mermaid diagram (a flowchart, a state, class, ER, requirement, block or sequence diagram, a Gantt chart, a git graph, and [more](#diagram-types)), then add a script for the animation in comment lines that start with `%% @`. Because the script lives in comments:
 
 - Any tool that renders Mermaid (GitHub, GitLab, editors) still shows the diagram as a normal static diagram, with no errors.
-- With mermaid-stepper loaded, the same source becomes a diagram you can step through: items move along the arrows, queue up, get turned away, take one path and not the other.
+- With mermaid-stepper loaded, the same source becomes a diagram you can step through: items move along the arrows, queue up, get turned away, take one path and not the other, and parts of the diagram are lit, or appear only when the story reaches them.
 
 GitHub draws the source below with Mermaid alone, so on GitHub it shows as a plain static diagram; the animation at the top is [`examples/queue.mmd`](./examples/queue.mmd) with mermaid-stepper loaded.
 
@@ -50,6 +50,7 @@ More examples are in [`examples/`](./examples/).
 
 - **Still plain Mermaid.** The script is comment lines, so GitHub, GitLab and editors draw the same source as an ordinary static diagram, with no errors.
 - **One line to add.** Put one `<script>` tag after Mermaid, or change one import with npm; diagrams Mermaid draws from then on get the controls.
+- **Parts appear when they are needed.** `focus` lights parts for one step, `show` and `hide` bring them in and take them away, and `@hide` keeps them out of the first picture. Parts are named by their ID, their text in quotes (`"Make tea"`) or their number (`#3`).
 - **Mistakes listed, not hidden.** A wrong script line is listed under its diagram with its line number, and a diagram that cannot be animated is left as Mermaid drew it.
 - **Keyboard and reduced motion.** The arrow keys, Space and Home step through a focused diagram, and with reduced motion each step is shown finished, without the movement.
 - **Mermaid 11 and 12.** Tested against the lowest supported and the newest release of each series.
@@ -61,7 +62,7 @@ More examples are in [`examples/`](./examples/).
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.2.0/dist/mermaid-stepper.min.js" integrity="sha384-2iKlNrCo7UKHunKmEjrKajpbx30QnvhcXkfzPXmaDjmVCbXawvt3rbCpxhtS0cOj" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.3.0/dist/mermaid-stepper.min.js" integrity="sha384-2iKlNrCo7UKHunKmEjrKajpbx30QnvhcXkfzPXmaDjmVCbXawvt3rbCpxhtS0cOj" crossorigin="anonymous"></script>
 ```
 
 The second line may be plain, `async` or `defer`, as long as it comes after Mermaid. It attaches to `window.mermaid` when it loads, so diagrams Mermaid draws from then on (on page load, or when the page calls `mermaid.run()` or `mermaid.init()`) get the controls. If it loads after Mermaid has already drawn the page, it says so in the console and those diagrams stay static.
@@ -113,7 +114,7 @@ All three are also in the npm package.
 
 ## Diagram types
 
-A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are named by the IDs written in the source, never by labels, and items follow the lines Mermaid draws between them. A place whose name has a space (a quoted requirement, element or entity name, a class name in backquotes) is drawn, but a script cannot name it: give it a name without spaces. A generic class such as `List~T~` is named `List`. With Mermaid 11, a relation of a class, ER or requirement diagram from a node to itself cannot be followed (Mermaid draws it in pieces). "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
+A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are the parts items can be on; a script names them, and the other parts of a diagram, by their ID, their text in quotes or their number. Items follow the lines Mermaid draws between places, or go in a straight line where there is none. A place whose name has a space (a quoted requirement, element or entity name, a class name in backquotes) is named by its text in quotes (`"ORDER LINE"`). A generic class such as `List~T~` is named `List`, or `"List<T>"` in quotes. With Mermaid 11, a relation of a class, ER or requirement diagram from a node to itself cannot be followed (Mermaid draws it in pieces). "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
 
 <!-- list: diagram-types -->
 | Diagram | First words | Animated | Places (what a script names) | Lines items follow |
@@ -127,19 +128,19 @@ A diagram is animated when its first line starts with one of the words below (af
 | Swimlane | `swimlane-beta` | Yes (beta) | Node IDs, not lanes | Arrows |
 | Use case diagram | `usecase-beta` | Mermaid 12 only (beta) | Actor and use case IDs, not system boundaries | Arrows |
 | Agentflow | `agentflow-beta` `agentflow` | Mermaid 12 only (`agentflow` from 12.4.0) | Node IDs, not flows | Arrows |
-| Sequence diagram | `sequenceDiagram` | Not yet | — | — |
-| Gantt | `gantt` | Not yet | — | — |
-| User journey | `journey` | Not yet | — | — |
+| Sequence diagram | `sequenceDiagram` | Yes | None yet: items cannot be used; participants, messages and notes can be lit, shown and hidden | None yet |
+| Gantt | `gantt` | Yes | Tasks (milestones too) | None: straight lines |
+| User journey | `journey` | Yes | Tasks | None: straight lines |
 | Pie chart | `pie` | Not yet | — | — |
 | Quadrant chart | `quadrantChart` | Not yet | — | — |
-| Git graph | `gitGraph` | Not yet | — | — |
+| Git graph | `gitGraph` | Yes | Commits | Arrows from parent to child |
 | C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Not yet | — | — |
 | Mindmap | `mindmap` | Not yet | — | — |
-| Timeline | `timeline` | Not yet | — | — |
+| Timeline | `timeline` | Yes | Time points | None: straight lines |
 | Sankey | `sankey` `sankey-beta` | Not yet | — | — |
 | XY chart | `xychart` `xychart-beta` | Not yet | — | — |
 | Packet | `packet` `packet-beta` | Not yet | — | — |
-| Kanban | `kanban` | Not yet | — | — |
+| Kanban | `kanban` | Yes | Columns and cards | None: straight lines |
 | Architecture | `architecture-beta` | Not yet (beta) | — | — |
 | Radar | `radar-beta` | Not yet (beta) | — | — |
 | Treemap | `treemap` `treemap-beta` | Not yet | — | — |
@@ -155,7 +156,9 @@ A diagram is animated when its first line starts with one of the words below (af
 
 ## The script
 
-A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@word`, a space, and the rest of the line. Nodes are named by their Mermaid node ID, not by their label. Line numbers in error messages count from the first line of the source Mermaid reads.
+A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@word`, a space, and the rest of the line. Line numbers in error messages count from the first line of the source Mermaid reads.
+
+Where a script names a part of the diagram (a node, a subgraph, a task, a message…), it writes its ID (`cache`), its text in quotes as it is drawn (`"Make tea"`; `\"` for a quote mark inside), or, in the types that number their parts, its number in the order written (`#3`, and `#3..#5` or `#3..` where several parts are listed). In the types that do not number their parts (flowcharts and the other types of 0.2.0), `#3` is an ID, as before. What each type's parts are, and what `#n` counts, is in [the syntax page](./docs/syntax.md#parts-of-each-type).
 
 ### Whole-diagram directives
 
@@ -164,14 +167,15 @@ A script line is a whole line of its own: optional indentation, `%%`, optional s
 |---|---|---|
 | `@title` | `@title <text>` | Heading above the diagram |
 | `@claim` | `@claim <text>` | One sentence under the heading: what the diagram shows |
-| `@item` | `@item <id> [label…] [tone=1-6] [at=<node>] [w=24-240]` | Declares an item. Words not starting with `tone=`, `at=` or `w=` are the label. With `at`, the item is on that node from the start. Undeclared items appear with their ID as the label |
+| `@item` | `@item <id> [label…] [tone=1-6] [at=<node>] [w=24-240]` | Declares an item. Words not starting with `tone=`, `at=` or `w=` are the label. With `at`, the item is on that node from the start (`at="Make tea"` names it by its text). Undeclared items appear with their ID as the label |
 | `@cap` | `@cap <node> [1-50]` | How many items fit on a node; free places show as dashed boxes. Without a count, 1. Given again for a node, the later line replaces the earlier one |
 | `@note` | `@note <node> <text>` | Text under a node at the start |
+| `@hide` | `@hide <part> [<part>…]` | Parts hidden from the start, until `show` |
 | `@legend` | `@legend <effect> <text>` or `@legend <effect> off` | Rewords or hides a row of the legend (effects below) |
 | `@option` | `@option <name> <value>` | A display setting (below) |
 
 <!-- list: effects -->
-The legend effects are `item` `move` `active` `slot` `work` `alt` `bounce` `flag` `note` `copy` `gone` `drop`.
+The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` `bounce` `flag` `note` `copy` `gone` `drop`.
 
 <!-- list: options -->
 | Option | Values | Default | Meaning |
@@ -188,7 +192,7 @@ The legend effects are `item` `move` `active` `slot` `work` `alt` `bounce` `flag
 | `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds (at `@dur 1`), divided by the speed. While playing, a step and the pause after it last at least 200 ms together |
 | `holdMs` | 0 to 20000 | `600` | Pause between steps while playing, in milliseconds divided by the speed |
 | `item` | 24 to 240 | `60` | Width of items |
-| `spacing` | `keep` `wide` | `keep` | `wide` draws this one diagram with wider gaps, so items have room: with Mermaid's dagre layout, except swimlanes (which keep their lanes) and block diagrams (which keep their grid) |
+| `spacing` | `keep` `wide` | `keep` | `wide` draws this one diagram with wider gaps, so items have room: with Mermaid's dagre layout, except swimlanes (which keep their lanes) and block diagrams (which keep their grid). The types added in 0.3.0 keep Mermaid's spacing |
 
 ### Steps
 
@@ -202,7 +206,7 @@ The legend effects are `item` `move` `active` `slot` `work` `alt` `bounce` `flag
 
 ### Events
 
-`A` and `B` are item IDs; `x`, `y` and `z` are node IDs.
+`A` and `B` are item IDs; `x`, `y` and `z` are parts (by ID, text in quotes or number).
 
 | Event | Form | Meaning |
 |---|---|---|
@@ -221,11 +225,16 @@ The legend effects are `item` `move` `active` `slot` `work` `alt` `bounce` `flag
 | Take time | `busy x [steps] [label]` | Shows a progress bar on x, over that many steps (default 1) |
 | Result | `flag x [ok / ng / wait]` | Shows a result on x's corner for this step (default `ng`) |
 | Note | `note x <text>` / `note x -` | Changes or removes the text under x |
+| Light | `focus x [y…]` | Lights parts for this step only |
+| Show | `show x [y…]` | Shows hidden parts from this step on; they fade in and are lit during the step |
+| Hide | `hide x [y…]` | Hides parts from this step on; they fade out |
+
+Hiding takes a part out of the picture (it is not read out, and Tab does not reach a link in it), with the parts in it and the lines that end at it; the layout stays as Mermaid drew it. The Mermaid view and the overview always show every part. An event that touches a hidden part, or hiding a part an item is on, is a `hidden-part`.
 
 Items follow Mermaid's edge between two nodes, in either direction; without an edge they go in a straight line. They wait above a node in a left-to-right diagram and to its right in a top-down one, or, where that would cover another node, another node's items, the text on an edge, a title or the text under another node, on another side or smaller; at each size they keep off the edges where a side allows it, but an edge alone never makes them smaller.
 
 <!-- list: node-event-words -->
-The words `busy`, `flag` and `note` start node events, so they cannot be item IDs.
+The words `busy`, `flag`, `note`, `focus`, `show` and `hide` start events about parts, so they cannot be item IDs.
 
 When a node has the same ID as an event word (for example a node called `ok`), split "appear and move" into `A at ok` and `A -> y`. The full syntax, with every value range, is in [docs/syntax.md](./docs/syntax.md).
 
@@ -237,6 +246,7 @@ These are reported, and a diagram that has one is left as Mermaid drew it:
 2. `%%{` inside a script line (Mermaid reads it as a directive).
 3. A bare `%%` line with nothing after it.
 4. A script line at the start of a line inside the front matter (between the `---` lines at the top). Mermaid reads the front matter as YAML and cannot read a line that starts with `%%`. In the front matter, `%% @` in an indented line, a YAML comment or a quoted value is YAML text: it is neither read as script nor listed.
+5. A script line inside a `data … { … }` block of an event modeling diagram: Mermaid 12 draws it as text in the box.
 
 ### Mistakes
 
@@ -247,14 +257,21 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 |---|---|---|
 | `unknown-directive` | `@` is followed by a word that is not a directive | The line is ignored. When no `%% @` word in the source is a directive (an old `%% @todo` comment), the diagram has no script: it is left as Mermaid drew it |
 | `do-before-step` | `@do` or `@dur` before the first `@step` | The line is ignored |
-| `bad-do` | An `@do` matches none of the forms; `A at x` when A is already on the diagram; `A copy B -> y` when B already is | The line is ignored |
+| `bad-do` | An `@do` matches none of the forms; `A at x` when A is already on the diagram; `A copy B -> y` when B already is; a quote that is not closed or empty; `#` not followed by a number; `show` of a part that is shown, `hide` of one that is hidden | The line is ignored |
 | `bad-value` | A value is out of range, not a number or not one of the choices; an unknown option or legend effect; a reserved word as an item ID; `spacing wide` with a Mermaid that cannot register its diagram types first; `push()` given something other than a step object | The directive is ignored or the default is used; such a pushed step is not added |
-| `unknown-node` | A directive or event names a node the diagram does not have | The directive or event is ignored |
+| `unknown-node` | A directive or event names an ID no part of the diagram has, or a part that cannot be used there | The directive or event is ignored |
+| `unknown-text` | A text in quotes that no part shows | The directive or event is ignored |
+| `ambiguous-text` | A text in quotes that two or more parts show | The directive or event is ignored |
+| `unknown-number` | A number past the last part, or `#n` where the drawing does not keep the order written | The directive or event is ignored |
+| `unsupported-name` | A part of a user journey or a timeline named without quotes (their parts have no IDs) | The directive or event is ignored |
+| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence diagram | The directive or event is ignored |
+| `hidden-part` | An event that touches a hidden part; hiding a part an item is on | The event is ignored |
 | `unknown-item` | An event moves, changes or removes an item that is not on the diagram | The event is ignored |
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static |
 | `directive-in-script` | `%%{` in a script line | The diagram stays static |
 | `bare-comment` | A bare `%%` line | The diagram stays static |
 | `script-in-front-matter` | A script line at the start of a line inside the front matter | The diagram stays static |
+| `script-in-data` | A script line inside a `data { … }` block of an event modeling diagram | The diagram stays static |
 | `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, its front matter is not closed, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a pushed step is not added. After 100 mistakes from `push()`, later ones are not listed |
 | `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, or the Mermaid version is not supported. The message names these reasons | The diagram stays static |
@@ -277,6 +294,7 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Characters in one script line, or in one event given to `push()` | 2,000 |
 | Characters of all the text given to `push()`, added up | 50,000 |
 | Free places from `@cap`, added up over the nodes | 1,000 |
+| Parts named in one `focus`, `show`, `hide` or `@hide` line (a range counts as one) | 100 |
 
 However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick.
 
@@ -284,7 +302,7 @@ However long Mermaid draws an edge, items follow it by at most 200 points along 
 
 Each scripted diagram gets its own controls: the list of steps (press a name to go to that step), Previous, Play/Pause, Next, speed, loop, and the views *Animated*, *Mermaid* (the same drawing without the animation layer) and *Overview* (the step numbers of one group on the edges they use), and a legend that lists only the effects the diagram uses.
 
-With the diagram focused, ← and → go back and forward, Space plays and pauses, and Home goes back to the start. Keys are not taken when anything else on the page has focus. When the system asks for reduced motion, Next and Play show each step finished without the movement, and `mode play` does not start by itself. The name and caption of each step you go to with the controls are announced to screen readers; while the diagram plays by itself, only the step it stops at is, also when its only control is the single Play/Pause button of `controls off`.
+With the diagram focused, ← and → go back and forward, Space plays and pauses, and Home goes back to the start. Keys are not taken when anything else on the page has focus. When the system asks for reduced motion, Next and Play show each step finished without the movement, and `mode play` does not start by itself. The name and caption of each step you go to with the controls are announced to screen readers, with the parts the step lights, shows or hides; while the diagram plays by itself, only the step it stops at is, also when its only control is the single Play/Pause button of `controls off`.
 
 A diagram that plays by itself (`mode play`, or after `play()`) can always be paused: with `controls off` it gets a single Play/Pause button. While it plays, each step lasts at least 0.2 seconds, its movement and the pause after it together, whatever `@dur`, `speed`, `stepMs` and `holdMs` say.
 

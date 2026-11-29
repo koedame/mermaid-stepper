@@ -5,6 +5,7 @@ import { test, expect, waitForDiagrams, ROOT } from './support/fixtures';
 import { scriptPage, type AddOn } from './support/pages';
 import { codeBlocks } from '../support/markdown';
 import { parse } from '../../src/script/parse';
+import type { Script } from '../../src/script/types';
 
 /*
  * The scripts that 0.2.0 could animate draw the same pictures with this version: at every step,
@@ -17,12 +18,25 @@ const KINDS_0_2 = new Set(['flowchart', 'stateDiagram', 'classDiagram', 'erDiagr
 /** The kinds Mermaid 11 does not have. */
 const MERMAID_12 = new Set(['usecase', 'agentflow']);
 
+/** True when a script uses what 0.3.0 added: `@hide`, `focus`, `show`, `hide`, or a part named in quotes. */
+function usesNew(script: Script): boolean {
+  const names = [...script.caps.map((c) => c.node), ...script.notes.map((n) => n.node), ...script.items.flatMap((d) => (d.at === null ? [] : [d.at]))];
+  for (const e of script.steps.flatMap((s) => s.events)) {
+    if (e.type === 'focus' || e.type === 'show' || e.type === 'hide') return true;
+    if (e.type === 'move') names.push(...(e.from === null ? [] : [e.from]), e.to, ...e.not);
+    if (e.type === 'bounce') names.push(...(e.from === null ? [] : [e.from]), e.via, ...(e.to === null ? [] : [e.to]));
+    if (e.type === 'at' || e.type === 'busy' || e.type === 'flag' || e.type === 'note') names.push(e.node);
+    if (e.type === 'copy') names.push(e.to);
+  }
+  return script.hidden.length > 0 || names.some((n) => n.startsWith('"'));
+}
+
 /** Every example and every mermaid block of the documents that 0.2.0 animates, by where it is. */
 function sources(): [string, string, string][] {
   const out: [string, string, string][] = [];
   const add = (where: string, source: string) => {
     const { script, errors } = parse(source);
-    if (script && errors.length === 0 && KINDS_0_2.has(script.kind)) out.push([where, source, script.kind]);
+    if (script && errors.length === 0 && KINDS_0_2.has(script.kind) && !usesNew(script)) out.push([where, source, script.kind]);
   };
   for (const name of ['queue', 'approval', 'cpu', 'cache', 'class', 'er', 'requirement', 'block', 'swimlane', 'usecase', 'agentflow']) {
     add(`examples/${name}.mmd`, readFileSync(path.join(ROOT, 'examples', `${name}.mmd`), 'utf8').trimEnd());
