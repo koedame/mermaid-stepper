@@ -235,7 +235,7 @@ function readHeader(lines: string[]): Header {
 
 /**
  * Why the numbers of a drawing will not be those of the order its source writes its parts in,
- * read from the source, or `null`:
+ * read from the source, with what to name the parts by instead, or `null`:
  *
  * - a timeline with time points written before its first section, which Mermaid does not draw;
  * - a Gantt chart drawn with `displayMode: compact`, where tasks share rows;
@@ -247,7 +247,7 @@ function numberDoubt(kind: DiagramKind, lines: string[], from: number): string |
     let points = 0;
     for (const t of body) {
       if (t.startsWith(':') || /^(title|accTitle|accDescr)\b/.test(t)) continue;
-      if (/^section\b/.test(t)) return points > 0 ? 'Mermaid does not draw the time points written before the first section, so the numbers would not match the order they are written in' : null;
+      if (/^section\b/.test(t)) return points > 0 ? 'Mermaid does not draw the time points written before the first section, so the numbers would not match the order they are written in; name it by its text in quotes' : null;
       points++;
     }
     return null;
@@ -255,7 +255,7 @@ function numberDoubt(kind: DiagramKind, lines: string[], from: number): string |
   if (kind !== 'gantt') return null;
   const settings = lines.slice(0, from).concat(lines.filter((l) => /^\s*%%\{/.test(l)));
   if (settings.some((l) => /displayMode["']?\s*:\s*["']?compact/.test(l))) {
-    return 'tasks share rows in a Gantt chart drawn with displayMode compact, so the drawing does not keep the order they are written in';
+    return 'tasks share rows in a Gantt chart drawn with displayMode compact, so the drawing does not keep the order they are written in; name it by its ID or its text in quotes';
   }
   let section: boolean | null = null;
   for (const t of body) {
@@ -264,14 +264,14 @@ function numberDoubt(kind: DiagramKind, lines: string[], from: number): string |
       section = false;
     } else if (section === false && t.includes(':') && !/^(title|dateFormat|axisFormat|tickInterval|excludes|includes|todayMarker|weekday|weekend|accTitle|accDescr|displayMode|inclusiveEndDates|topAxis)\b/.test(t)) section = true;
   }
-  return section === false ? 'Mermaid does not draw a section of a Gantt chart that has no task, so the numbers would not match the order the parts are written in' : null;
+  return section === false ? 'Mermaid does not draw a section of a Gantt chart that has no task, so the numbers would not match the order the parts are written in; name it by its ID or its text in quotes' : null;
 }
 
 /** Leaves out the directives and events that name a part by number, with a mistake for each, when the numbers cannot be trusted. */
 function dropNumbers(script: Script, why: string, errors: ScriptError[]): Script {
   const numbered = (name: string) => /^#\d/.test(name);
   const fail = (line: number | null, what: string, name: string) => {
-    errors.push({ kind: 'number-unavailable', line, message: `${what} "${name}" cannot be used: ${why}; name it by its ID or its text in quotes` });
+    errors.push({ kind: 'number-unavailable', line, message: `${what} "${name}" cannot be used: ${why}` });
   };
   const names = (e: ScriptEvent): string[] => {
     switch (e.type) {

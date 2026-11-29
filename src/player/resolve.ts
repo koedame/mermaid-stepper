@@ -13,18 +13,35 @@ import type { Parts } from '../script/timeline.js';
 /** Where a part is named: where items are (a place), where a note, a flag or a bar goes (a mark), or in a list of parts. */
 type Use = 'place' | 'mark' | 'list';
 
-/** How a mistake shows a part's name as written: a text in quotes as it is, anything else in quotes. */
-export const shownName = (name: PartName): string => (name.startsWith('"') ? name : `"${name}"`);
+/** How long a name a mistake quotes, and how many of the parts a text names it lists. */
+const SHOWN_NAME = 60;
+const SHOWN_PARTS = 5;
+
+/** The first `n` characters of a text (whole characters, never half of one), with "…" when it is longer. */
+export function cut(text: string, n: number): string {
+  const chars = Array.from(text);
+  return chars.length > n ? `${chars.slice(0, n - 1).join('')}…` : text;
+}
+
+/** How a mistake shows a part's name as written: a text in quotes as it is, anything else in quotes; a long one cut. */
+export const shownName = (name: PartName): string => cut(name.startsWith('"') ? name : `"${name}"`, SHOWN_NAME);
+
+/** "a" or "an", as the word after it begins. */
+const article = (word: string): string => (/^[aeiou]/i.test(word) ? `an ${word}` : `a ${word}`);
 
 /** How a mistake names a part of the drawing: by its text, its ID, or its number. */
 export function partName(p: Part): string {
-  if (p.text !== null) return `"${p.text}"`;
-  if (p.id !== null) return `"${p.id}"`;
-  return p.number !== null ? `#${p.number}` : `a ${p.role}`;
+  if (p.text !== null) return `"${cut(p.text, SHOWN_NAME)}"`;
+  if (p.id !== null) return `"${cut(p.id, SHOWN_NAME)}"`;
+  return p.number !== null ? `#${p.number}` : article(p.role);
 }
 
-function and(list: string[]): string {
-  return list.length <= 1 ? list.join('') : `${list.slice(0, -1).join(', ')} and ${list[list.length - 1]}`;
+/** A list in words, its first `most` items, then how many more there are. */
+function and(list: string[], most = Infinity): string {
+  const shown = list.slice(0, most);
+  const more = list.length - shown.length;
+  if (more > 0) return `${shown.join(', ')} and ${more} more`;
+  return shown.length <= 1 ? shown.join('') : `${shown.slice(0, -1).join(', ')} and ${shown[shown.length - 1]}`;
 }
 
 /** What the timeline needs to know about the parts of a drawing. */
@@ -87,10 +104,11 @@ class Resolver {
           return this.fail('unknown-text', line, `${what} ${shownName(name)}: no part of this diagram shows that text; quote the text as it is drawn (case counts; spaces between words count as one)`);
         }
         const numbers = found.every((p) => p.number !== null) ? found.map((p) => `#${p.number}`) : null;
-        if (numbers) return this.fail('ambiguous-text', line, `${what} ${shownName(name)} is the text of ${found.length} ${many} (${and(numbers)}): name the one you mean by its number`);
-        const which = found.map((p) => (p.number !== null ? `${p.role} #${p.number}` : p.id !== null ? `the ${p.role} "${p.id}"` : `a ${p.role}`));
-        const by = [this.syntax.numbered ? `its number` : '', this.syntax.ids ? 'its ID' : ''].filter((w) => w !== '').join(' or ');
-        return this.fail('ambiguous-text', line, `${what} ${shownName(name)} is the text of ${found.length} parts (${and(which)}): name the one you mean ${by ? `by ${by}, ` : ''}or give it another text in Mermaid`);
+        if (numbers) return this.fail('ambiguous-text', line, `${what} ${shownName(name)} is the text of ${found.length} ${many} (${and(numbers, SHOWN_PARTS)}): name the one you mean by its number`);
+        const which = found.map((p) => (p.number !== null ? `${p.role} #${p.number}` : p.id !== null ? `the ${p.role} "${cut(p.id, SHOWN_NAME)}"` : article(p.role)));
+        // What the parts it names can be named by instead: a number, where one of them has one, and an ID, the same.
+        const by = [found.some((p) => p.number !== null) ? 'its number' : '', found.some((p) => p.id !== null) ? 'its ID' : ''].filter((w) => w !== '').join(' or ');
+        return this.fail('ambiguous-text', line, `${what} ${shownName(name)} is the text of ${found.length} parts (${and(which, SHOWN_PARTS)}): ${by ? `name the one you mean by ${by}, or give it` : 'give the one you mean'} another text in Mermaid`);
       }
       case 'number':
       case 'range': {
@@ -122,13 +140,14 @@ class Resolver {
 
   /** The keys of the parts a list names, each once, in the order named. */
   list(names: PartName[], line: number | null, what: string): string[] | null {
-    const keys: string[] = [];
+    // A set keeps the order the parts are named in, each once, however many ranges overlap.
+    const seen = new Set<string>();
     for (const name of names) {
       const found = this.find(name, line, what, true);
       if (!found) return null;
-      for (const p of found) if (!keys.includes(p.key)) keys.push(p.key);
+      for (const p of found) seen.add(p.key);
     }
-    return keys;
+    return [...seen];
   }
 }
 
