@@ -1,7 +1,9 @@
-import type { Box, DiagramEdge, DiagramMap, Point } from '../diagram/read.js';
+import type { Box, DiagramEdge, DiagramMap, Part, Point } from '../diagram/read.js';
 import { ownElements } from '../diagram/read.js';
 import type { Direction, Mark, Script } from '../script/types.js';
-import type { ItemState, Notes, World } from '../script/timeline.js';
+import type { ItemState, Notes, Parts, World } from '../script/timeline.js';
+import { isDrawn } from '../script/timeline.js';
+import { structureOf } from './resolve.js';
 import type { Busy, Move, StepPlan } from './plan.js';
 import { ARRIVE, DEPART, declaredLook } from './plan.js';
 import { centre, clamp01, ease, edgeBetween, lengthOf, pathBetween, pointAt, shift } from './geometry.js';
@@ -43,6 +45,23 @@ const NOTE_OUTLINE = 2;
 const CROSS_AT = [0.18, 0.12, 0.25, 0.08, 0.32, 0.05, 0.4, 0.6, 0.75, 0.9];
 /** Half the width and half the height of the ×, with its outline. */
 const CROSS_HALF: Point = [9, 11];
+/** A part that is shown fades in from the start of its step until this point of it. */
+const FADE_IN = 0.3;
+/** A part that is hidden fades out between these points of its step, as an item that ends does. */
+const FADE_OUT: [number, number] = [0.5, 0.75];
+/** The width of the outline of a lit part, and of the line in the colour of the surface around it. */
+const TRACE = 2.5;
+const HALO = 4.5;
+/** The attributes that give each kind of shape its geometry, copied to draw its outline. */
+const GEOMETRY: Record<string, string[]> = {
+  rect: ['x', 'y', 'width', 'height', 'rx', 'ry'],
+  circle: ['cx', 'cy', 'r'],
+  ellipse: ['cx', 'cy', 'rx', 'ry'],
+  line: ['x1', 'y1', 'x2', 'y2'],
+  polygon: ['points'],
+  polyline: ['points'],
+  path: ['d'],
+};
 /** How far an item's mark reaches out of its tag (up and to the right), and room kept around each tag. */
 const MARK_OUT = 7;
 const MARGIN = 2;
@@ -130,6 +149,17 @@ export class Overlay {
   private readonly pitches = new Map<string, number>();
   /** The width of each edge's line as Mermaid drew it, before any is lit; read only where edge ends are notation. */
   private readonly widths = new Map<DiagramEdge, number>();
+  /** Every part a script can name, by key, and what is drawn within what. */
+  private readonly parts: Map<string, Part>;
+  private readonly structure: Parts;
+  /** The layer that outlines lit parts, made the first time one is lit (under the items). */
+  private lights: SVGGElement | null = null;
+  /** The outline of each part that has been lit, by key. */
+  private readonly outlines = new Map<string, SVGGElement>();
+  /** The selector of each element of the drawing that is hidden or fades, by element. */
+  private readonly selectors = new Map<Element, string>();
+  /** Whether the script hides any part at any step. */
+  private hides = false;
 
   /**
    * `scope` is a selector for the player's own wrapper around the SVG. The highlight rules are
@@ -142,6 +172,8 @@ export class Overlay {
     this.direction = scene.script.direction;
     this.texts = [...scene.map.labels, ...scene.map.titles];
     this.lines = scene.map.edges;
+    this.parts = new Map(scene.map.parts.map((p) => [p.key, p]));
+    this.structure = structureOf(scene.map);
     if (scene.map.notation) for (const e of scene.map.edges) this.widths.set(e, parseFloat(getComputedStyle(e.element).strokeWidth) || 1);
     for (const c of scene.script.caps) this.caps.set(c.node, c.value);
     this.group = svgEl('g', { class: 'ms-overlay' });
@@ -171,11 +203,13 @@ export class Overlay {
     this.indexBars();
     this.createItems();
     this.readPaths();
+    this.hides = scene.worlds.some((w) => w.hidden.size > 0);
   }
 
   /** Replaces the played-out script (after steps are pushed). Where items wait is worked out again. */
   setScene(scene: Scene): void {
     this.scene = scene;
+    this.hides = scene.worlds.some((w) => w.hidden.size > 0);
     this.placeItems();
     this.indexBars();
     this.createItems();
@@ -706,6 +740,8 @@ export class Overlay {
 
     const rules: string[] = [];
     const tone = plan ? plan.tone : 1;
+    // The overview shows the whole diagram; the other views hide what the script hides at this point.
+    const shows = overview === null && this.hides ? this.showsAt(before, after, t) : () => 1;
     for (const [id, parts] of this.nodeParts) {
       const node = this.scene.map.nodes.get(id);
       if (node?.element.id && plan?.active.includes(id)) {
@@ -717,19 +753,21 @@ export class Overlay {
       }
       const bar = step > 0 ? this.bars.get(id)?.find((b) => step >= b.start && step < b.start + b.count) : undefined;
       const working = !!bar && !(step === bar.start + bar.count - 1 && t >= 1);
-      show(parts.track, working);
-      show(parts.fill, working);
+      // What is drawn on a part goes with it.
+      const drawn = shows(id) > 0;
+      show(parts.track, working && drawn);
+      show(parts.fill, working && drawn);
       parts.fill.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
       if (bar && working) {
         const full = Number(parts.track.getAttribute('width'));
         parts.fill.setAttribute('width', String(full * clamp01((step - bar.start + Math.min(1, t / ARRIVE)) / bar.count)));
       }
       const label = working && bar?.label ? bar.label : this.scene.notes.at(id, arrived ? step : Math.max(0, step - 1)) ?? '';
-      parts.note.textContent = label;
+      parts.note.textContent = drawn ? label : '';
       parts.note.setAttribute('class', working && bar?.label ? 'ms-note ms-working' : 'ms-note');
       parts.note.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
       const flag = plan?.flags.get(id);
-      show(parts.flag, !!flag && (touched.has(id) ? touched.get(id) === true : arrived));
+      show(parts.flag, drawn && !!flag && (touched.has(id) ? touched.get(id) === true : arrived));
       if (flag) {
         parts.flag.setAttribute('class', `ms-flag ms-${flag}`);
         parts.flagText.textContent = MARK_TEXT[flag];
@@ -764,9 +802,12 @@ export class Overlay {
         this.drawUntaken(rules, m, itemTone, decided);
       }
     }
+    if (this.hides && overview === null) this.hideRules(rules, shows);
     this.setHighlight(rules.join('\n'));
+    this.lightParts(plan ? plan.active : [], tone);
 
     this.drawCells(before, after, e);
+    if (this.hides) for (const [id, cells] of this.cells) for (const r of cells.rects) show(r, shows(id) > 0);
     for (const parts of this.itemParts.values()) show(parts.g, false);
     const ids = new Set([...before.items.keys(), ...after.items.keys()]);
     for (const id of ids) {
@@ -829,6 +870,116 @@ export class Overlay {
 
     this.layers.badges.replaceChildren();
     if (overview !== null) this.drawBadges(overview);
+  }
+
+  /**
+   * How much of each part is drawn at progress `t` of the step from `before` to `after`: 1 when it
+   * is drawn, 0 when it is not, and in between while it fades in (shown at this step) or out
+   * (hidden at it). Asked once for each part in a picture.
+   */
+  private showsAt(before: World, after: World, t: number): (key: string) => number {
+    const known = new Map<string, number>();
+    return (key) => {
+      let o = known.get(key);
+      if (o !== undefined) return o;
+      const was = isDrawn(before, this.structure, key);
+      const now = isDrawn(after, this.structure, key);
+      if (was === now) o = now ? 1 : 0;
+      else if (now) o = clamp01(t / FADE_IN);
+      else o = 1 - clamp01((t - FADE_OUT[0]) / (FADE_OUT[1] - FADE_OUT[0]));
+      known.set(key, o);
+      return o;
+    };
+  }
+
+  /**
+   * Hides the parts (and the lines between them) that are not drawn, and fades those that are
+   * shown or hidden at this step, with rules on Mermaid's own elements: removing the overlay puts
+   * them back. A hidden element and everything in it is `visibility: hidden`, so it is neither
+   * seen, nor read out, nor reached with Tab.
+   */
+  private hideRules(rules: string[], shows: (key: string) => number): void {
+    const style = (elements: SVGGraphicsElement[], o: number) => {
+      if (o >= 1) return;
+      for (const el of elements) {
+        const sel = this.selectorOf(el);
+        rules.push(o <= 0 ? `${sel}, ${sel} * { visibility: hidden !important; }` : `${sel} { opacity: ${o.toFixed(3)} !important; }`);
+      }
+    };
+    for (const p of this.parts.values()) style(p.with, shows(p.key));
+    for (const l of this.scene.map.links) style(l.with, Math.min(shows(l.from), shows(l.to)));
+  }
+
+  /**
+   * A selector for one element of the drawing within this player: by its id when it has one that
+   * no other element of the drawing has, otherwise by its place among its parent's children, up
+   * to the SVG (the overlay is added after Mermaid's elements, so their places do not change).
+   */
+  private selectorOf(el: Element): string {
+    const known = this.selectors.get(el);
+    if (known) return known;
+    let sel: string;
+    if (el.id !== '' && this.svg.querySelectorAll(`#${CSS.escape(el.id)}`).length === 1) sel = `${this.scope} #${CSS.escape(el.id)}`;
+    else {
+      const path: string[] = [];
+      for (let e: Element = el; e !== this.svg && e.parentElement; e = e.parentElement) {
+        path.unshift(`:nth-child(${Array.prototype.indexOf.call(e.parentElement.children, e) + 1})`);
+      }
+      sel = `${this.scope} > [data-ms-part="stage"] > svg > ${path.join(' > ')}`;
+    }
+    this.selectors.set(el, sel);
+    return sel;
+  }
+
+  /**
+   * Outlines the lit parts that are not nodes of the kinds of nodes and edges (those are lit by
+   * restyling their own shapes): a copy of each of their shapes, in the tone over a line in the
+   * colour of the surface, drawn in the overlay, so that a fill that shows a value keeps its colour.
+   */
+  private lightParts(keys: string[], tone: number): void {
+    for (const g of this.outlines.values()) show(g, false);
+    for (const key of keys) {
+      const part = this.parts.get(key);
+      if (!part || part.outline.length === 0) continue;
+      const g = this.outlineOf(part);
+      show(g, true);
+      g.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
+    }
+  }
+
+  /** The outline of a part, made the first time it is lit. */
+  private outlineOf(part: Part): SVGGElement {
+    const found = this.outlines.get(part.key);
+    if (found) return found;
+    if (!this.lights) {
+      this.lights = svgEl('g', {});
+      this.group.insertBefore(this.lights, this.layers.links);
+    }
+    const g = svgEl('g', { class: 'ms-outline' }, this.lights);
+    const root = this.svg.getScreenCTM()?.inverse() ?? null;
+    for (const shape of part.outline) {
+      const geometry = GEOMETRY[shape.localName];
+      const ctm = shape.getScreenCTM();
+      if (!geometry || !root || !ctm) {
+        // A shape that cannot be copied (a group): a rounded box around the part.
+        const b = part.box;
+        for (const [cls, w] of [['ms-halo', HALO], ['ms-trace', TRACE]] as const) {
+          svgEl('rect', { class: cls, x: b.x0 - 3, y: b.y0 - 3, width: b.x1 - b.x0 + 6, height: b.y1 - b.y0 + 6, rx: 4, style: `stroke-width: ${w}px` }, g);
+        }
+        continue;
+      }
+      const m = root.multiply(ctm);
+      const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1;
+      for (const [cls, w] of [['ms-halo', HALO], ['ms-trace', TRACE]] as const) {
+        const copy = svgEl(shape.localName as keyof SVGElementTagNameMap, { class: cls, transform: `matrix(${[m.a, m.b, m.c, m.d, m.e, m.f].join(' ')})`, style: `stroke-width: ${w / scale}px` }, g);
+        for (const name of geometry) {
+          const value = shape.getAttribute(name);
+          if (value !== null) copy.setAttribute(name, value);
+        }
+      }
+    }
+    this.outlines.set(part.key, g);
+    return g;
   }
 
   /**
@@ -905,7 +1056,7 @@ export class Overlay {
       const moves = plan.moves.filter((m) => !m.copy);
       if (moves.length === 0) {
         const id = plan.active[0];
-        const box = id === undefined ? undefined : this.boxes.get(id);
+        const box = id === undefined ? undefined : this.boxes.get(id) ?? this.parts.get(id)?.box;
         if (!id || !box) return;
         const c = (corner.get(id) ?? 0) + 1;
         corner.set(id, c);

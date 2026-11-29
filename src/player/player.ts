@@ -5,11 +5,14 @@ import { LIMITS } from '../script/types.js';
 import type { World } from '../script/timeline.js';
 import { buildTimeline, Notes } from '../script/timeline.js';
 import { isError, parseEvent } from '../script/event.js';
+import { syntaxOf } from '../script/kinds.js';
+import { isGraphKind } from '../diagram/kinds/graph.js';
+import { partName, resolveParts, structureOf } from './resolve.js';
 import { sortErrors } from '../script/parse.js';
 import { Budget } from '../script/budget.js';
 import { toNumber } from '../script/options.js';
 import { diagramColors, type NodeColors } from './colors.js';
-import { fillLegend } from './legend.js';
+import { ACTIVE_PARTS, fillLegend } from './legend.js';
 import { Overlay, type Scene } from './overlay.js';
 import type { Busy, StepPlan } from './plan.js';
 import { planSteps, usedEffects } from './plan.js';
@@ -47,6 +50,11 @@ const EVENT = {
 } as const;
 
 const SVG_ATTRS = ['viewBox', 'width', 'height', 'style', 'role', 'aria-label'] as const;
+/** Added to the label of a diagram that hides parts. */
+const HIDDEN_PARTS = 'Some parts appear in later steps; the Mermaid view shows the whole diagram.';
+/** How many parts a sentence read out names before it says how many more there are, and how long a name it reads. */
+const SAID_PARTS = 5;
+const SAID_NAME = 40;
 const PAD = 12;
 /** How many mistakes `push` adds to the list; after them, one entry says that later ones are not listed. @internal */
 export const PUSH_MISTAKES = 100;
@@ -63,40 +71,6 @@ let playerCount = 0;
 let warnedViewBox = false;
 
 const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** Removes events that name nodes the diagram does not have, and reports them. */
-function dropUnknownNodes(script: Script, map: DiagramMap, errors: ScriptError[]): Script {
-  const known = (id: string, line: number | null, what: string): boolean => {
-    if (map.nodes.has(id)) return true;
-    errors.push({ kind: 'unknown-node', line, message: `${what} "${id}" is not a node of this diagram` });
-    return false;
-  };
-  const eventOk = (e: ScriptEvent): boolean => {
-    switch (e.type) {
-      case 'move':
-        return (e.from === null || known(e.from, e.line, 'Node')) && known(e.to, e.line, 'Node') && e.not.every((x) => known(x, e.line, 'Node'));
-      case 'bounce':
-        return (e.from === null || known(e.from, e.line, 'Node')) && known(e.via, e.line, 'Node') && (e.to === null || known(e.to, e.line, 'Node'));
-      case 'at':
-        return known(e.node, e.line, 'Node');
-      case 'copy':
-        return known(e.to, e.line, 'Node');
-      case 'busy':
-      case 'flag':
-      case 'note':
-        return known(e.node, e.line, 'Node');
-      default:
-        return true;
-    }
-  };
-  return {
-    ...script,
-    caps: script.caps.filter((c) => known(c.node, c.line, '@cap node')),
-    notes: script.notes.filter((n) => known(n.node, n.line, '@note node')),
-    items: script.items.map((d) => (d.at !== null && !known(d.at, d.line, `"at" of @item ${d.id}:`) ? { ...d, at: null } : d)),
-    steps: script.steps.map((s) => ({ ...s, events: s.events.filter(eventOk) })),
-  };
-}
 
 /**
  * Plays one scripted diagram: draws the overlay for (step, progress), runs the controls, and
@@ -177,7 +151,7 @@ export class Player {
 
     this.budget.take(script.items.map((d) => d.id), script.notes.map((n) => n.node));
     for (const s of script.steps) this.budget.takeEvents(s.events);
-    const checked = dropUnknownNodes(script, map, this.errorList);
+    const checked = resolveParts(script, map, this.errorList);
     this.script = this.replay(checked);
     this.errorList = sortErrors(this.errorList);
 
@@ -199,12 +173,15 @@ export class Player {
 
     this.saved.parent.insertBefore(this.root, svg);
     this.stage.appendChild(svg);
+    // A diagram that hides parts says that the Mermaid view has them all.
+    const hiding = this.script.hidden.length > 0 || this.script.steps.some((s) => s.events.some((e) => e.type === 'show' || e.type === 'hide'));
+    const label = `${title || 'Diagram'}${hiding ? `${/[.!?]$/.test(title ?? '') ? '' : '.'} ${HIDDEN_PARTS}` : ''}`;
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', title || 'Diagram');
+    svg.setAttribute('aria-label', label);
     if (this.controlsShown) {
       this.stage.tabIndex = 0;
       this.stage.setAttribute('role', 'group');
-      this.stage.setAttribute('aria-label', title || 'Diagram');
+      this.stage.setAttribute('aria-label', label);
       this.stage.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight Space Home');
       this.stage.addEventListener('keydown', this.onKey);
     }
@@ -374,7 +351,7 @@ export class Player {
     const step = this.readPushed(input);
     if (step) {
       const lines = this.errorList.length;
-      const checked = dropUnknownNodes({ ...this.script, steps: [step] }, this.map, this.errorList);
+      const checked = resolveParts({ ...this.script, items: [], caps: [], notes: [], hidden: [], steps: [step] }, this.map, this.errorList);
       const added = checked.steps[0] as Step;
       const atEnd = this.stepNo === this.total && this.progress >= 1;
       this.script = this.replay({ ...this.script, steps: [...this.script.steps, added] });
@@ -460,7 +437,7 @@ export class Player {
 
   /** Plays the script through and keeps the result; adds any `unknown-item` it finds. */
   private replay(script: Script): Script {
-    const timeline = buildTimeline(script);
+    const timeline = buildTimeline(script, structureOf(this.map));
     this.errorList.push(...timeline.errors);
     this.worlds = timeline.worlds;
     this.notes = timeline.notes;
@@ -625,7 +602,14 @@ export class Player {
     legend.open = this.options.legend === 'open';
     this.parts.legend = legend;
     this.parts.legendList = list;
-    fillLegend(list, usedEffects(this.script), this.script.legend);
+    this.fillLegendList();
+  }
+
+  /** The legend's rows: in the kinds that are not nodes and edges, parts are outlined, and items are there only when the script has some. */
+  private fillLegendList(): void {
+    if (!this.parts.legendList) return;
+    const graph = isGraphKind(this.script.kind);
+    fillLegend(this.parts.legendList, usedEffects(this.script, graph), this.script.legend, graph ? {} : { active: ACTIVE_PARTS });
   }
 
   private fillSteps(): void {
@@ -643,7 +627,7 @@ export class Player {
 
   private refreshParts(): void {
     this.fillSteps();
-    if (this.parts.legendList) fillLegend(this.parts.legendList, usedEffects(this.script), this.script.legend);
+    this.fillLegendList();
     this.overlay?.setScene(this.scene());
     this.fitViewBox();
     this.warnStraightLines();
@@ -702,7 +686,7 @@ export class Player {
     const events: ScriptEvent[] = [];
     const mistakes: ScriptError[] = [];
     for (const text of list) {
-      const e = parseEvent(text, null);
+      const e = parseEvent(text, null, syntaxOf(this.script.kind));
       if (!isError(e)) events.push(e);
       else if (e.kind === 'over-limit') return refuse('over-limit', e.message);
       else mistakes.push(e);
@@ -888,8 +872,30 @@ export class Player {
     if (p.live && this.announced !== this.stepNo && this.currentView === 'anim' && !this.playing) {
       this.announced = this.stepNo;
       const step = this.script.steps[this.stepNo - 1];
-      if (!this.building) p.live.textContent = step ? (step.caption ? `${step.name}: ${step.caption}` : step.name) : 'Before start';
+      const said = step ? (step.caption ? `${step.name}: ${step.caption}` : step.name) : 'Before start';
+      const changes = this.changesSaid(this.plans[this.stepNo - 1]);
+      if (!this.building) p.live.textContent = changes === '' ? said : `${said}${/[.!?]$/.test(said) ? '' : '.'} ${changes}`;
     }
+  }
+
+  /** What a step lights, shows and hides, in sentences read out with its name; empty when it does none of these. */
+  private changesSaid(plan: StepPlan | undefined): string {
+    if (!plan) return '';
+    const byKey = new Map(this.map.parts.map((p) => [p.key, p]));
+    const names = (keys: string[]): string => {
+      const said = keys.slice(0, SAID_PARTS).map((k) => {
+        const p = byKey.get(k);
+        const name = p ? (p.text ?? p.id ?? partName(p)) : k;
+        return name.length > SAID_NAME ? `${name.slice(0, SAID_NAME - 1)}…` : name;
+      });
+      const more = keys.length - said.length;
+      return more > 0 ? `${said.join(', ')} and ${more} more` : said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said.join('');
+    };
+    const out: string[] = [];
+    if (plan.focused.length > 0) out.push(`Look at: ${names(plan.focused)}.`);
+    if (plan.shown.length > 0) out.push(`Now shown: ${names(plan.shown)}.`);
+    if (plan.hidden.length > 0) out.push(`No longer shown: ${names(plan.hidden)}.`);
+    return out.join(' ');
   }
 
   private readonly onKey = (ev: KeyboardEvent): void => {

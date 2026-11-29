@@ -39,8 +39,12 @@ export interface StepPlan {
   step: Step;
   touches: Map<string, Touch>;
   moves: Move[];
-  /** Nodes taking part in the step. */
+  /** Nodes (and other parts) taking part in the step: lit during it. */
   active: string[];
+  /** The parts the step lights with `focus`, shows with `show` and hides with `hide`, in the order written. */
+  focused: string[];
+  shown: string[];
+  hidden: string[];
   flags: Map<string, Mark>;
   /** The tone of the first item the step touches (1 when none). */
   tone: number;
@@ -76,6 +80,9 @@ export function planSteps(script: Script, worlds: World[]): { plans: StepPlan[];
     const touches = new Map<string, Touch>();
     const flags = new Map<string, Mark>();
     const active = new Set<string>();
+    const focused: string[] = [];
+    const shown: string[] = [];
+    const hidden: string[] = [];
     let hasAlt = false;
     for (const e of step.events) {
       switch (e.type) {
@@ -121,6 +128,14 @@ export function planSteps(script: Script, worlds: World[]): { plans: StepPlan[];
         case 'note':
           active.add(e.node);
           break;
+        case 'focus':
+        case 'show':
+          for (const p of e.parts) active.add(p);
+          (e.type === 'focus' ? focused : shown).push(...e.parts);
+          break;
+        case 'hide':
+          hidden.push(...e.parts);
+          break;
       }
     }
     const moves: Move[] = [];
@@ -139,7 +154,7 @@ export function planSteps(script: Script, worlds: World[]): { plans: StepPlan[];
         if (source) moves.push({ item: id, from: source, to, via: null, not: [], copy: true });
       }
     }
-    return { step, touches, moves, active: [...active], flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
+    return { step, touches, moves, active: [...active], focused, shown, hidden, flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
   });
   return { plans, busy };
 }
@@ -150,10 +165,15 @@ export function declaredLook(script: Script, id: string): ItemState {
   return { node: '', label: d?.label ?? id, tone: d?.tone ?? 1, mark: null, width: d?.width ?? null };
 }
 
-/** The effects a script actually uses, for the legend. `item` and `active` are always there. */
-export function usedEffects(script: Script): Set<Effect> {
+/**
+ * The effects a script actually uses, for the legend. `active` is always there, and so is `item`
+ * in the kinds of nodes and edges; in the other kinds, `item` is there when the script has items.
+ */
+export function usedEffects(script: Script, alwaysItems = true): Set<Effect> {
   const used = new Set<Effect>(['item', 'active']);
+  if (!alwaysItems && script.items.length === 0 && !script.steps.some((s) => s.events.some((e) => 'item' in e))) used.delete('item');
   if (script.caps.length > 0) used.add('slot');
+  if (script.hidden.length > 0) used.add('show');
   if (script.notes.length > 0) used.add('note');
   for (const step of script.steps) {
     for (const e of step.events) {
@@ -166,6 +186,8 @@ export function usedEffects(script: Script): Set<Effect> {
       if (e.type === 'copy') used.add('copy');
       if (e.type === 'end') used.add('gone');
       if (e.type === 'lost') used.add('drop');
+      if (e.type === 'show') used.add('show');
+      if (e.type === 'hide') used.add('hide');
     }
   }
   return used;

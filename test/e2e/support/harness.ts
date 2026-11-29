@@ -15,6 +15,7 @@ const KIND_BY_ROLE: Record<string, DiagramKind> = {
   class: 'classDiagram', classDiagram: 'classDiagram',
   er: 'erDiagram', requirement: 'requirementDiagram', block: 'block',
   swimlane: 'swimlane', usecase: 'usecase', agentflow: 'agentflow',
+  sequence: 'sequenceDiagram', gantt: 'gantt', journey: 'journey', timeline: 'timeline', gitGraph: 'gitGraph', kanban: 'kanban',
 };
 
 export function kindOf(svg: SVGSVGElement): DiagramKind {

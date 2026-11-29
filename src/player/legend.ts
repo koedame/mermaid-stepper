@@ -2,11 +2,19 @@ import type { Effect, LegendText } from '../script/types.js';
 import { EFFECTS } from '../script/vocabulary.js';
 import { htmlEl, svgEl } from './svg.js';
 
+/**
+ * The wording of `active` in the kinds whose parts are not nodes (a sequence diagram, a Gantt chart
+ * and the other kinds added in 0.3): their parts are lit by their outline.
+ */
+export const ACTIVE_PARTS = 'A part outlined in colour takes part in what happens in this step.';
+
 /** What each effect means. One effect has one meaning; scripts can reword them with @legend. */
 export const LEGEND_TEXT: Record<Effect, string> = {
   item: 'A coloured tag is a thing that flows. While it sits on a node, it is there.',
   move: 'A thick line with an arrow is the path being taken, and its direction.',
   active: 'A coloured node takes part in what is happening now.',
+  show: 'Parts appear step by step: one that fades in is new at this step and stays. The Mermaid view shows them all.',
+  hide: 'A part that fades out is no longer needed from this step on.',
   slot: 'Dashed boxes are free places: how many more fit.',
   work: 'A bar means time is spent there; its length is the progress.',
   alt: 'A dashed line with × is a path that was not taken.',
@@ -25,6 +33,8 @@ const ICONS: Record<Effect, Shape[]> = {
   item: [['rect', { x: 4, y: 2, width: 28, height: 12, rx: 3, fill: T }]],
   move: [['path', { d: 'M2 8H27', stroke: T, 'stroke-width': 2.5 }], ['path', { d: 'M34 8l-8-4v8z', fill: T }]],
   active: [['rect', { x: 3, y: 2, width: 30, height: 12, rx: 3, fill: `color-mix(in srgb, ${T} 12%, var(--ms-surface))`, stroke: T, 'stroke-width': 1.5 }]],
+  show: [['rect', { x: 2, y: 3, width: 9, height: 10, rx: 2, fill: 'var(--ms-line)', opacity: 0.25 }], ['rect', { x: 13.5, y: 3, width: 9, height: 10, rx: 2, fill: 'var(--ms-line)', opacity: 0.6 }], ['rect', { x: 25, y: 3, width: 9, height: 10, rx: 2, fill: 'var(--ms-line)' }]],
+  hide: [['rect', { x: 2, y: 3, width: 9, height: 10, rx: 2, fill: 'var(--ms-line)' }], ['rect', { x: 13.5, y: 3, width: 9, height: 10, rx: 2, fill: 'var(--ms-line)', opacity: 0.6 }], ['rect', { x: 25, y: 3, width: 9, height: 10, rx: 2, fill: 'var(--ms-line)', opacity: 0.25 }]],
   slot: [['rect', { x: 4, y: 2, width: 28, height: 12, rx: 3, fill: 'none', stroke: 'var(--ms-line)', 'stroke-width': 1.5, 'stroke-dasharray': '3 3' }]],
   work: [['rect', { x: 2, y: 6, width: 32, height: 4, rx: 2, fill: 'color-mix(in srgb, var(--ms-line) 35%, var(--ms-surface))' }], ['rect', { x: 2, y: 6, width: 18, height: 4, rx: 2, fill: T }]],
   alt: [['path', { d: 'M2 8H34', stroke: 'var(--ms-muted)', 'stroke-width': 1.5, 'stroke-dasharray': '4 4' }], ['path', { d: 'M14 4l8 8M22 4l-8 8', stroke: 'var(--ms-muted)', 'stroke-width': 2 }]],
@@ -39,8 +49,11 @@ const ICONS: Record<Effect, Shape[]> = {
   drop: [['rect', { x: 4, y: 2, width: 28, height: 12, rx: 3, fill: T, opacity: 0.3 }], ['path', { d: 'M14 4l8 8M22 4l-8 8', stroke: 'var(--ms-bad)', 'stroke-width': 2 }]],
 };
 
-/** Fills the legend list with the effects the script uses, in a fixed order. */
-export function fillLegend(list: HTMLUListElement, used: Set<Effect>, overrides: LegendText[]): void {
+/**
+ * Fills the legend list with the effects the script uses, in a fixed order. `defaults` replaces
+ * the default wording of some effects (that of `active` in the kinds whose parts are not nodes).
+ */
+export function fillLegend(list: HTMLUListElement, used: Set<Effect>, overrides: LegendText[], defaults: Partial<Record<Effect, string>> = {}): void {
   list.replaceChildren();
   const custom = new Map<Effect, string | null>();
   for (const o of overrides) custom.set(o.effect, o.text);
@@ -49,6 +62,6 @@ export function fillLegend(list: HTMLUListElement, used: Set<Effect>, overrides:
     const li = htmlEl('li', { 'data-ms-effect': effect }, undefined, list);
     const icon = svgEl('svg', { viewBox: '0 0 36 16', 'aria-hidden': 'true' }, li);
     for (const [name, attrs] of ICONS[effect]) svgEl(name, attrs, icon);
-    htmlEl('span', {}, custom.get(effect) ?? LEGEND_TEXT[effect], li);
+    htmlEl('span', {}, custom.get(effect) ?? defaults[effect] ?? LEGEND_TEXT[effect], li);
   }
 }

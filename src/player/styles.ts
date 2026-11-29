@@ -86,6 +86,8 @@ const CSS = `
 .ms-overlay .ms-mark.ms-ok circle { fill: var(--ms-ok); }
 .ms-overlay .ms-mark.ms-ng circle { fill: var(--ms-bad); }
 .ms-overlay .ms-mark text { font-size: 10px; font-weight: 700; fill: var(--ms-surface); stroke: none; }
+.ms-overlay .ms-outline .ms-trace { fill: none; stroke: var(--ms-tone); stroke-linejoin: round; }
+.ms-overlay .ms-outline .ms-halo { fill: none; stroke: var(--ms-surface); stroke-linejoin: round; }
 .ms-overlay .ms-badge circle, .ms-overlay .ms-badge rect { fill: var(--ms-ink); stroke: var(--ms-surface); stroke-width: 2; }
 .ms-overlay .ms-badge text { font-size: 12px; font-weight: 600; fill: var(--ms-surface); stroke: none; font-variant-numeric: tabular-nums; }
 `;

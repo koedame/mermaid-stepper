@@ -5,7 +5,7 @@ import { WORD_SINCE } from '../script/kinds.js';
 import { isOptionName, optionRange, readOption } from '../script/options.js';
 import { attachInserted, attachRendered, internalError, isDrawing, pageOptions, rememberSandboxed, rememberSource, renderFinished, sandboxedInserted, setDefaults, setRendering, showStaticErrors, watchPage } from '../registry.js';
 import { SANDBOXED } from '../report.js';
-import { elementSource, withWideSpacing } from './source.js';
+import { elementSource, hasWideSpacing, withWideSpacing } from './source.js';
 
 /* The parts of Mermaid's object this library uses. */
 type Callback = (id: string) => unknown;
@@ -99,7 +99,7 @@ const spaced = new WeakMap<Element, { text: string; source: string }>();
 /** Whether to give Mermaid a copy of the source with the spacing directive. */
 function wantsWideSpacing(parsed: ParseResult): boolean {
   const fatal = parsed.errors.some((e) => FATAL_KINDS.has(e.kind));
-  return !!parsed.script && !fatal && pageOptions(parsed.script.options).spacing === 'wide';
+  return !!parsed.script && !fatal && pageOptions(parsed.script.options).spacing === 'wide' && hasWideSpacing(parsed.script.kind);
 }
 
 /**
