@@ -1,0 +1,25 @@
+flowchart LR
+  lb[Load balancer] --> s1[Server 1]
+  lb --> s2[Server 2]
+  lb --> s3[Server 3]
+
+  %% @title Round-robin load balancing
+  %% @claim Each new request goes to the next server in turn, so no server gets two before the others get one
+  %% @item r1 req 1 at=lb
+  %% @item r2 req 2 at=lb tone=2
+  %% @item r3 req 3 at=lb tone=3
+  %% @item r4 req 4 at=lb tone=4
+
+  %% @step Request 1: to server 1
+  %% @do r1 -> s1 not s2 s3
+  %% @do busy s1 2 working…
+  %% @step Request 2: to server 2, the next in turn
+  %% @do r2 -> s2 not s1 s3
+  %% @do busy s2 2 working…
+  %% @step Request 3: to server 3
+  %% @do r3 -> s3 not s1 s2
+  %% @do busy s3 2 working…
+  %% @step Request 4: back to server 1, which has finished request 1
+  %% @do r1 end
+  %% @do r4 -> s1 not s2 s3
+  %% @do busy s1 working…

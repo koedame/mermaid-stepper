@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "mermaid-stepper-site",
+  "compatibility_date": "2026-11-19",
+  // Static files only, no Worker script: the folder `npm run build` writes. Its _headers file sets the
+  // response headers.
+  "assets": {
+    "directory": "./.vitepress/dist",
+    // /guide/getting-started is served from guide/getting-started.html, the address the pages link to.
+    "html_handling": "auto-trailing-slash",
+    // An address with no file gets 404.html with status 404, not the home page.
+    "not_found_handling": "404-page"
+  },
+  "routes": [{ "pattern": "mermaid-stepper.koeda.me/*", "zone_name": "koeda.me" }],
+  // Served there and nowhere else: no *.workers.dev address, no preview addresses.
+  "workers_dev": false,
+  "preview_urls": false
+}

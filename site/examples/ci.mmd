@@ -1,0 +1,39 @@
+flowchart LR
+  push[Push] --> build[Build] --> test[Test] --> deploy[Deploy]
+  test -. fails .-> fix[Fix]
+  fix --> push
+
+  %% @title A CI pipeline
+  %% @claim A change reaches production only when its build and tests pass; a failing test sends it back to be fixed
+  %% @item c commit a1b2 at=push
+  %% @option item 84
+
+  %% @beat First push
+  %% @step Build: the change is built
+  %% @do c -> build
+  %% @do busy build building…
+  %% @step Test: the tests run, and one fails
+  %% @do c -> test
+  %% @do busy test testing…
+  %% @do flag test ng
+  %% @do c ng
+  %% @step Stop: the change does not go on to deploy
+  %% @do c -> fix not deploy
+  %% @step Fix: the test is fixed in a new commit
+  %% @do busy fix fixing…
+  %% @do c clear
+  %% @do c = commit c3d4
+
+  %% @beat Second push
+  %% @step Push: the fixed change is pushed
+  %% @do c -> push
+  %% @step Build: it is built again
+  %% @do c -> build
+  %% @do busy build building…
+  %% @step Test: this time every test passes
+  %% @do c -> test
+  %% @do busy test testing…
+  %% @do flag test ok
+  %% @do c ok
+  %% @step Deploy: the change goes to production
+  %% @do c -> deploy not fix

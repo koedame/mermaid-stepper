@@ -1,0 +1,22 @@
+# Response headers of the website. Cloudflare reads _headers from the built folder: the build copies this file
+# there and fills in the hashes of the two inline scripts the pages run (site/.vitepress/build-end.ts).
+# scripts/check-pages.mjs serves the build with these headers and fails on any violation of the policy.
+#
+# Content-Security-Policy, measured with the pages and the playground in Chromium:
+# - script-src: the site's own files and the hashed inline scripts (the theme's dark-mode and platform checks).
+# - style-src 'unsafe-inline': each Mermaid drawing holds a <style> element of its own with rules for its id,
+#   Mermaid and mermaid-stepper set style attributes on what they draw, and the highlighted code blocks colour
+#   their text with style attributes. Without it the diagrams lose their colours and text, and the controls
+#   their layout. Hashes cannot cover style attributes or a stylesheet that changes with each drawing.
+# - img-src data:: the theme draws its icons (the menu, the external-link mark, GitHub, npm) from data: URLs.
+# - connect-src 'self': on an address with no page, the theme fetches /hashmap.json to look for one.
+# Nothing else is loaded: no fonts, no frames, nothing from another site.
+/*
+  Content-Security-Policy: default-src 'none'; script-src 'self' __SCRIPT_HASHES__; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=15552000
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: no-referrer
+  Permissions-Policy: accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()
+# For agents: llms.txt is Markdown in UTF-8 (Cloudflare sends text/plain without a charset).
+/llms.txt
+  Content-Type: text/plain; charset=utf-8

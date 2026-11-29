@@ -1,0 +1,4 @@
+Contact: https://github.com/koedame/mermaid-stepper/security/advisories/new
+Expires: 2027-11-01T00:00:00.000Z
+Preferred-Languages: ja, en
+Canonical: https://mermaid-stepper.koeda.me/.well-known/security.txt

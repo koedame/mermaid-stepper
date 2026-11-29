@@ -1,0 +1,41 @@
+flowchart LR
+  cb[Circuit breaker] --> svc[Service]
+  cb -. while open .-> fast[Fail at once]
+
+  %% @title A circuit breaker
+  %% @claim After repeated failures, calls stop going to the broken service and fail at once, until a trial call gets through
+  %% @note cb closed: 0 failures
+  %% @legend bounce Going to the service and back with no answer is a failed call
+
+  %% @beat Closed
+  %% @step Call 1: the service does not answer
+  %% @do c1 cb ~> svc
+  %% @do flag svc ng
+  %% @do note cb closed: 1 failure
+  %% @step Call 2: it fails again
+  %% @do c1 end
+  %% @do c2 cb ~> svc
+  %% @do flag svc ng
+  %% @do note cb closed: 2 failures
+  %% @step Call 3: the third failure opens the breaker
+  %% @do c2 end
+  %% @do c3 cb ~> svc
+  %% @do flag svc ng
+  %% @do note cb open
+
+  %% @beat Open
+  %% @step Call 4: the breaker does not even try the service
+  %% @do c3 end
+  %% @do c4 cb -> fast not svc
+  %% @do c4 ng
+  %% @step Wait: after a while, the breaker lets one call through to test the service
+  %% @do busy cb waiting…
+  %% @do note cb half-open
+
+  %% @beat Half-open
+  %% @step Call 5: the trial call gets an answer
+  %% @do c5 cb ~> svc
+  %% @do flag svc ok
+  %% @do c5 ok
+  %% @step Close: the breaker closes, and calls go to the service again
+  %% @do note cb closed: 0 failures

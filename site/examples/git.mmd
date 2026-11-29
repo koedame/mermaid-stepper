@@ -1,0 +1,20 @@
+flowchart LR
+  wt[Working tree] -- git add --> idx[Staging area] -- git commit --> local[Local repository] -- git push --> remote[Remote repository]
+
+  %% @title From an edit to a push in Git
+  %% @claim Only what you add goes into a commit, and a push copies the commit to the remote while it stays in yours
+  %% @option item 72
+  %% @item a a.txt at=wt
+  %% @item b b.txt at=wt tone=3
+  %% @legend copy A tag coming out of another is the same commit, now in a second place
+
+  %% @step Add: only a.txt is staged
+  %% @do a -> idx
+  %% @step Commit: the staged change becomes a commit
+  %% @do a -> local
+  %% @do a = 3f2a1c
+  %% @do a tone 4
+  %% @step Push: the commit is copied to the remote
+  %% @do a copy a2 -> remote
+  %% @step Status: b.txt was never added, so it is in neither repository
+  %% @do b wait
