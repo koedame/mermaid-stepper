@@ -3,7 +3,7 @@
 //
 // It is the Markdown the page was rendered from, after the parts put in with @include and the rows
 // put in with @row, with what only the browser makes of a page taken out or written out: the
-// components (the gallery, the example's header), the code files put in with <<<, VitePress's
+// components (the gallery, the example's header, the key to the colours of the code), the code files put in with <<<, VitePress's
 // comments and the fence flags. A page that cannot be written as Markdown is not given one.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -43,6 +43,8 @@ function proseToMarkdown(text: string, pageDir: string): string {
       return `${e.kind} · ${e.shape} · ${e.steps} steps. The source is in [${e.file}](https://github.com/koedame/mermaid-stepper/blob/main/${e.file}).`;
     })
     .replace(/<section class="ms-hero"[\s\S]*?<\/section>/g, '')
+    // The key to the colours of the code, which the Markdown version does not have.
+    .replace(/<ScriptColours\s*\/>/g, '')
     .replace(/<ClientOnly>[\s\S]*?<\/ClientOnly>/g, `The playground is an editor that runs in a browser. Open it at [the playground](${SITE_URL}/playground).`)
     .replace(/<noscript>[\s\S]*?<\/noscript>/g, '')
     .replace(/<h1 class="ms-visually-hidden">([^<]*)<\/h1>/g, '# $1')

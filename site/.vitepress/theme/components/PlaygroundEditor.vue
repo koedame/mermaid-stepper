@@ -1,10 +1,15 @@
 <script setup lang="ts">
 // The playground: a source on the left, the diagram it makes on the right, and the mistakes in its
 // script under the diagram. The source is kept in the address fragment, so the address can be shared.
+// The source is shown with the colours of the code blocks: the textarea draws its text transparent,
+// over a coloured copy (paint.ts), and the lines with a mistake are marked by their numbers. While an
+// input method composes text, the textarea shows its own text, so the composition looks as the system
+// draws it (some draw it on a background, which would hide the copy under it).
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useData } from 'vitepress';
 import { data as examples } from '../../../examples/examples.data';
 import { draw, load, withoutScript } from '../mermaid';
+import { SourcePaint } from '../paint';
 import { decodeSource, encodeSource, MAX_SOURCE } from '../share';
 
 interface Mistake {
@@ -22,16 +27,20 @@ const view = ref<'script' | 'plain'>('script');
 const host = ref<HTMLElement | null>(null);
 const editor = ref<HTMLTextAreaElement | null>(null);
 const gutter = ref<HTMLElement | null>(null);
+const painted = ref<HTMLElement | null>(null);
 const mistakes = ref<Mistake[]>([]);
 const steps = ref<number | null>(null);
 const hasScript = ref(false);
 const drawError = ref('');
 const linkError = ref('');
 const copied = ref('');
+const composing = ref(false);
 const ready = ref(false);
 
 const lineCount = computed(() => Math.max(1, source.value.split('\n').length));
 const tooLong = computed(() => source.value.length > MAX_SOURCE);
+/** The lines that have a mistake listed. */
+const mistakeLines = computed(() => new Set(mistakes.value.flatMap((m) => (m.line === null ? [] : [m.line]))));
 
 let latest = 0;
 let drawTimer: ReturnType<typeof setTimeout> | undefined;
@@ -40,6 +49,7 @@ let lastHash = '';
 /** The source the page opened with. */
 let opened = '';
 let stepperModule: Awaited<ReturnType<typeof load>>['stepper'] | undefined;
+let paint: SourcePaint | undefined;
 
 /** The mistakes of the drawn diagram: those of its player, or those listed under a diagram that stayed static. */
 function drawnMistakes(el: HTMLElement, stepper: Awaited<ReturnType<typeof load>>['stepper']): Mistake[] | null {
@@ -142,8 +152,22 @@ function goToLine(line: number | null): void {
   area.scrollTop = Math.max(0, (line - 3) * lineHeight);
 }
 
-function syncGutter(): void {
-  if (gutter.value && editor.value) gutter.value.scrollTop = editor.value.scrollTop;
+/** The line numbers and the coloured text follow the textarea as it scrolls. */
+function syncScroll(): void {
+  const area = editor.value;
+  if (!area) return;
+  if (gutter.value) gutter.value.scrollTop = area.scrollTop;
+  paint?.scrollTo(area.scrollLeft, area.scrollTop);
+}
+
+/** Colours what the textarea holds at each input, also while an input method is composing (when the source is not updated yet). */
+function onInput(): void {
+  if (editor.value) paint?.paint(editor.value.value);
+}
+
+function onComposition(event: CompositionEvent): void {
+  composing.value = event.type === 'compositionstart';
+  onInput();
 }
 
 async function copyLink(): Promise<void> {
@@ -164,7 +188,12 @@ function onHashChange(): void {
   void readHash();
 }
 
-watch(source, () => {
+watch(source, (text) => {
+  // A source put in from an example or a link: the textarea gets it after this, and may scroll.
+  if (editor.value?.value !== text) {
+    paint?.paint(text);
+    void nextTick(syncScroll);
+  }
   scheduleDraw();
   scheduleHash();
 });
@@ -178,6 +207,7 @@ onMounted(async () => {
   // A player tells when it is ready and when mistakes are added later (from push(), say).
   host.value?.addEventListener('mermaid-stepper:ready', updateMistakes);
   host.value?.addEventListener('mermaid-stepper:error', updateMistakes);
+  if (painted.value) paint = new SourcePaint(painted.value);
   await readHash();
   opened = source.value;
   ready.value = true;
@@ -216,19 +246,25 @@ onBeforeUnmount(() => {
     <div class="ms-playground-panes">
       <div class="ms-playground-editor">
         <label for="ms-playground-source" class="ms-playground-label">Source</label>
-        <div class="ms-playground-code">
-          <pre ref="gutter" class="ms-playground-gutter" aria-hidden="true"><span v-for="n in lineCount" :key="n">{{ n }}</span></pre>
-          <textarea
-            id="ms-playground-source"
-            ref="editor"
-            v-model="source"
-            spellcheck="false"
-            autocapitalize="off"
-            autocomplete="off"
-            wrap="off"
-            :disabled="!ready"
-            @scroll="syncGutter"
-          ></textarea>
+        <div class="ms-playground-code" :class="{ 'is-composing': composing }">
+          <pre ref="gutter" class="ms-playground-gutter" aria-hidden="true"><span v-for="n in lineCount" :key="n" :class="{ 'is-mistake': mistakeLines.has(n) }">{{ n }}</span></pre>
+          <div class="ms-playground-input">
+            <div class="ms-playground-paint" aria-hidden="true"><div ref="painted"></div></div>
+            <textarea
+              id="ms-playground-source"
+              ref="editor"
+              v-model="source"
+              spellcheck="false"
+              autocapitalize="off"
+              autocomplete="off"
+              wrap="off"
+              :disabled="!ready"
+              @input="onInput"
+              @compositionstart="onComposition"
+              @compositionend="onComposition"
+              @scroll="syncScroll"
+            ></textarea>
+          </div>
         </div>
         <p class="ms-playground-hint">The source is kept in the address of this page, so the address can be shared. It is not sent anywhere.</p>
       </div>
