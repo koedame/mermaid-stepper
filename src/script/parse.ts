@@ -146,7 +146,7 @@ interface Header {
 }
 
 /** The first words of the kinds that can be animated, longest first, so that `stateDiagram-v2` is not read as `stateDiagram`. */
-const KIND = new RegExp(`^(${[...KIND_WORDS].sort((a, b) => b.length - a.length).map((w) => w.replace(/-/g, '\\-')).join('|')})(?=[\\s;]|$)[^\\S\\n]*(TB|TD|BT|LR|RL)?`);
+const KIND = new RegExp(`^(${[...KIND_WORDS].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')).join('|')})(?=[\\s;]|$)[^\\S\\n]*(TB|TD|BT|LR|RL)?`);
 const DIRECTION = /^direction\s+(TB|TD|BT|LR|RL)\b/;
 /** The kinds named in the mistake for a diagram that cannot be animated. */
 const KIND_NAMES = KINDS.map((k) => k.words.join(' / ')).join(', ');

@@ -11,7 +11,7 @@
 - Fixed: a state diagram with more than one `direction` line outside composite states took its direction from the first of them, while Mermaid lays it out by the last. Items now wait on the sides that match the drawing.
 - Fixed: the fill of a node is read from the first shape of it that is seen, not from a group of shapes or a hidden box, so a lit node keeps its label readable however its box is drawn.
 
-Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-I+t+52DnJ9zYfHqAfLfewg9e3u96gAQ9aEPSkJhJ/r2e0hN27EhVNIZ/7CyUVSY/`
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-P+ZPbgzhUcR1Ke0SKDeGdzxzbvcXNiszlWTcy/OKF58OEep4Uo3SUb1oaOlFIr7h`
 
 ## 0.1.0 (2026-11-29)
 
