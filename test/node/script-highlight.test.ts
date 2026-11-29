@@ -188,7 +188,9 @@ const HEADS = [
 describe('long lines', () => {
   test('when a long run of hostile characters follows the start of a script line, each rule of the colours reads it in time in proportion to its length', () => {
     const rules = RULES.map((r) => new RegExp(r.match, 'd'));
-    expect(slowGrowth((line) => rules.map((re) => re.exec(line)), HEADS)).toEqual([]);
+    // All the rules run on each line: a run of them is judged by how it grows from 100 ms on (one
+    // that took the square of the line went from 31 ms at 4,000 characters to 434 ms at 16,000).
+    expect(slowGrowth((line) => rules.map((re) => re.exec(line)), HEADS, { noise: 100 })).toEqual([]);
   }, 300_000);
 
   test('when a script line is longer than the parser takes, it is a mistake: the directive is coloured, the rest of it is in the comment colour, and colouring it takes time in proportion to its length', () => {

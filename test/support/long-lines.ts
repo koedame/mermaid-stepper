@@ -73,8 +73,13 @@ const FLOOR = 2;
  * five times each, and the best is kept). Each is listed with its times and how it starts.
  * A slow shape is not read at the longer lengths, so that one that grows as a cube does not run
  * for minutes.
+ *
+ * With `noise`, a time shorter than that many milliseconds is not compared with the one before
+ * it: for a reading that runs many patterns, the engine compiling one of them again can add tens
+ * of milliseconds to any run, which makes the ratio of two short times say nothing. A pattern that
+ * grows as the square of the line still takes far longer than that well before 40,000 characters.
  */
-export function slowGrowth(read: (line: string) => unknown, heads: readonly string[]): string[] {
+export function slowGrowth(read: (line: string) => unknown, heads: readonly string[], { noise = 0 }: { noise?: number } = {}): string[] {
   const shapes = LENGTHS.map(lineShapes);
   const slow: string[] = [];
   for (const head of heads) {
@@ -82,7 +87,8 @@ export function slowGrowth(read: (line: string) => unknown, heads: readonly stri
       const times: number[] = [];
       for (let i = 0; i < LENGTHS.length; i++) {
         const line = `${head}${(shapes[i] as string[])[j] as string}`;
-        const tooSlow = (ms: number) => (i === 0 ? ms >= 25 : (ms + FLOOR) / ((times[i - 1] as number) + FLOOR) > 2 * ((LENGTHS[i] as number) / (LENGTHS[i - 1] as number))) || ms >= 500;
+        const grows = (ms: number) => ms >= noise && (ms + FLOOR) / ((times[i - 1] as number) + FLOOR) > 2 * ((LENGTHS[i] as number) / (LENGTHS[i - 1] as number));
+        const tooSlow = (ms: number) => (i === 0 ? ms >= 25 : grows(ms)) || ms >= 500;
         let ms = cpuMs(read, line, 1);
         // A pause of the machine (another job, the collector, which counts in the CPU time of the
         // process) can make a few times long: both times of the ratio are measured again, and the
