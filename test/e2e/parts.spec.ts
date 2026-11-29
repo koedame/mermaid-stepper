@@ -353,3 +353,89 @@ test('when a drawing says it is of another kind than its source starts (its aria
   });
   expect(read).toEqual([true, false, false, false]);
 });
+
+/** The edges Mermaid drew and the text on them, and the groups, as the page shows them (read from the page, not by the library). */
+const drawnLines = (page: Page) => page.evaluate(() => {
+  const svg = document.querySelector('#d1 svg') as SVGSVGElement;
+  const seen = (e: Element) => getComputedStyle(e).visibility === 'visible';
+  const edges = Array.from(svg.querySelectorAll('.edgePaths path, path[data-edge="true"], g.block > path')).filter((e) => !e.closest('.ms-overlay'));
+  return {
+    edges: edges.filter(seen).length,
+    hiddenEdges: edges.filter((e) => !seen(e)).length,
+    labels: Array.from(svg.querySelectorAll('g.edgeLabel')).filter((l) => (l.textContent ?? '').trim() !== '' && seen(l)).map((l) => (l.textContent ?? '').trim()).sort(),
+    groups: Array.from(svg.querySelectorAll('g.cluster, g.statediagram-cluster')).filter(seen).length,
+  };
+});
+
+test('when a subgraph is hidden, the edges to and from it, and those to and from the nodes in it, with their text, are hidden too, and come back when it is shown', async ({ page, site }) => {
+  const source = [
+    'flowchart LR', '  C[Client] --> A', '  C --> SG', '  subgraph SG [Server side]', '    A[Make tea] -->|pour| B[Serve]', '  end', '  SG --> D[Done]', '  C -->|skip| D',
+    '  %% @hide SG', '  %% @step One', '  %% @do show SG', '  %% @step Two', '  %% @do hide SG',
+  ].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 0);
+  expect(await drawnLines(page)).toEqual({ edges: 1, hiddenEdges: 4, labels: ['skip'], groups: 0 });
+  await at(page, 1);
+  expect(await drawnLines(page)).toEqual({ edges: 5, hiddenEdges: 0, labels: ['pour', 'skip'], groups: 1 });
+  await at(page, 2);
+  expect(await drawnLines(page)).toEqual({ edges: 1, hiddenEdges: 4, labels: ['skip'], groups: 0 });
+});
+
+test('when the outer of two nested subgraphs is hidden, the inner one, its nodes and the edges to it are hidden too', async ({ page, site }) => {
+  const source = [
+    'flowchart LR', '  x[Out] --> inner', '  subgraph outer [Outer]', '    o[Outer node]', '    subgraph inner [Inner]', '      i[Inner node]', '    end', '  end',
+    '  %% @step One', '  %% @do hide outer', '  %% @step Two', '  %% @do show outer', '  %% @step Three', '  %% @do hide inner',
+  ].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 1);
+  expect(await drawnLines(page)).toEqual({ edges: 0, hiddenEdges: 1, labels: [], groups: 0 });
+  const nodes = await page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg g.node')).map((n) => [n.textContent?.trim(), getComputedStyle(n).visibility]).sort());
+  expect(nodes).toEqual([['Inner node', 'hidden'], ['Out', 'visible'], ['Outer node', 'hidden']]);
+  await at(page, 2);
+  expect(await drawnLines(page)).toEqual({ edges: 1, hiddenEdges: 0, labels: [], groups: 2 });
+  // The inner one alone: what is in the outer one only stays.
+  await at(page, 3);
+  expect(await drawnLines(page)).toEqual({ edges: 0, hiddenEdges: 1, labels: [], groups: 1 });
+  expect(await page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg g.node')).map((n) => [n.textContent?.trim(), getComputedStyle(n).visibility]).sort())).toEqual([['Inner node', 'hidden'], ['Out', 'visible'], ['Outer node', 'visible']]);
+});
+
+test('when a class is named like a part that is not a node (a name in backquotes), the script names that class, not the namespace around it', async ({ page, site }) => {
+  const source = ['classDiagram', '  namespace NS {', '    class `@group:1`', '    class C', '  }', '  class B', '  B <|-- `@group:1`', '  %% @step One', '  %% @do hide @group:1'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 1);
+  const shown = await page.evaluate(() => ({
+    classes: Array.from(document.querySelectorAll('#d1 svg g.node')).map((n) => [n.querySelector('.label-group')?.textContent?.trim(), getComputedStyle(n).visibility]).sort(),
+    namespace: Array.from(document.querySelectorAll('#d1 svg g.cluster')).map((g) => getComputedStyle(g).visibility),
+  }));
+  expect(shown).toEqual({ classes: [['@group:1', 'hidden'], ['B', 'visible'], ['C', 'visible']], namespace: ['visible'] });
+});
+
+test('when a composite state is hidden, the transitions to and from it and inside it are hidden too', async ({ page, site }) => {
+  const source = [
+    'stateDiagram-v2', '  [*] --> Idle', '  state Busy {', '    Load --> Run', '  }', '  Idle --> Busy: start', '  Busy --> Idle: stop',
+    '  %% @step One', '  %% @do hide Busy',
+  ].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 1);
+  const lines = await drawnLines(page);
+  expect(lines.edges).toBe(1);
+  expect(lines.labels).toEqual([]);
+  expect(lines.groups).toBe(0);
+});
+
+test('when a block that holds blocks is hidden, the arrows to and from it, and its blocks, are hidden too', async ({ page, site }) => {
+  const source = [
+    'block-beta', '  columns 3', '  a["A"] space b["B"]', '  block:grp:2', '    columns 2', '    c["C"] d["D"]', '  end', '  f["F"]', '  a --> grp', '  grp --> f', '  a --> b',
+    '  %% @step One', '  %% @do hide grp',
+  ].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 1);
+  expect((await drawnLines(page)).edges).toBe(1);
+  const blocks = await page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg g.node')).filter((n) => getComputedStyle(n).visibility === 'visible').map((n) => n.textContent?.trim()).sort());
+  expect(blocks).toEqual(['A', 'B', 'F']);
+});

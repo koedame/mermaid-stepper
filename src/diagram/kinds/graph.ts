@@ -34,7 +34,7 @@
  */
 
 import type { DiagramKind } from '../../script/types.js';
-import { centre, distanceToBox, drawnText, endsOf, inside, keyOf, ownElements, rootTransform, shapesIn, type Box, type DiagramEdge, type DiagramMap, type DiagramNode, type Link, type Part, type Point } from './common.js';
+import { centre, distanceToBox, drawnText, endsOf, inside, ownElements, rootTransform, shapesIn, type Box, type DiagramEdge, type DiagramMap, type DiagramNode, type Link, type Part, type Point } from './common.js';
 
 /** What the drawing of one kind of diagram looks like. */
 interface Shape {
@@ -97,6 +97,13 @@ export const GRAPH_KINDS = Object.keys(SHAPES) as GraphKind[];
 export function isGraphKind(kind: DiagramKind): kind is GraphKind {
   return Object.prototype.hasOwnProperty.call(SHAPES, kind);
 }
+
+/**
+ * The key of a group: its place among the groups, written with a backquote and a double quote,
+ * which no ID Mermaid draws a node by can hold both of (a class name in backquotes holds no
+ * backquote, a quoted name no double quote), so a group never takes a node's key.
+ */
+const groupKey = (n: number): string => `\`"group:${n}`;
 
 /** How far (in SVG units) the end of an edge may be from a node and still belong to it. */
 const END_DISTANCE = 30;
@@ -201,6 +208,8 @@ export function readGraph(svg: SVGSVGElement, kind: GraphKind = 'flowchart'): Di
 
   const edges: DiagramEdge[] = [];
   let unmatched = 0;
+  /** The edges items do not follow (to a group, say): they are still hidden with their ends. */
+  const loose: SVGPathElement[] = [];
   const paths = new Set(ownElements<SVGPathElement>(svg, form.edges));
   // An edge has count + 1 points; this many fit for each edge within the diagram's limit.
   const share = Math.floor(DIAGRAM_POINTS / Math.max(1, paths.size)) - 1;
@@ -224,6 +233,7 @@ export function readGraph(svg: SVGSVGElement, kind: GraphKind = 'flowchart'): Di
     const [from, to] = ends;
     if (from === null || to === null) {
       unmatched++;
+      loose.push(path);
       continue;
     }
     // Reading the points of every edge is most of the time it takes to read a large diagram, and
@@ -265,7 +275,7 @@ export function readGraph(svg: SVGSVGElement, kind: GraphKind = 'flowchart'): Di
   };
   const titles = textBoxes('g.cluster-label');
   if (groups.length > 0) titles.push(...textBoxes(':scope > g.label', groups));
-  const { parts, links } = graphParts(svg, kind, nodes, edges, groups);
+  const { parts, links } = graphParts(svg, kind, nodes, edges, groups, loose);
   return { nodes, edges, labels: textBoxes(form.labels), titles, unmatched, paint: form.paint, notation: form.notation, parts, links, doubt: null };
 }
 
@@ -274,7 +284,7 @@ export function readGraph(svg: SVGSVGElement, kind: GraphKind = 'flowchart'): Di
  * and the groups (subgraphs, composite states, lanes, system boundaries, blocks that hold blocks),
  * with what to hide with each, and the edges, drawn only while both their ends are.
  */
-function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, DiagramNode>, edges: DiagramEdge[], blockGroups: SVGGraphicsElement[]): { parts: Part[]; links: Link[] } {
+function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, DiagramNode>, edges: DiagramEdge[], blockGroups: SVGGraphicsElement[], loose: SVGPathElement[]): { parts: Part[]; links: Link[] } {
   const form = SHAPES[kind];
   const toRoot = rootTransform(svg);
   const boxOf = (el: SVGGraphicsElement): Box => {
@@ -290,7 +300,7 @@ function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, Diag
     const title = g.querySelector(':scope > g.cluster-label') ?? g.querySelector(':scope > g.label');
     const rect = g.querySelector<SVGGraphicsElement>(':scope > rect, :scope > g > rect.outer');
     groups.push({
-      key: keyOf('group', groups.length + 1),
+      key: groupKey(groups.length + 1),
       role: 'group',
       id: groupId(svg, g, kind),
       text: drawnText(title) || null,
@@ -349,6 +359,42 @@ function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, Diag
     const label = labels.get(id);
     return { from: e.from, to: e.to, with: label ? [e.element, label] : [e.element] };
   });
+  // An edge items do not follow has its ends at groups (or at a node and a group): the part each end
+  // is at, named at the end of its id in a block diagram, otherwise the nearest part (a group by its
+  // border, which such an edge ends at, a node by its box), and among parts as near, the smallest.
+  // It is drawn while both are.
+  if (loose.length > 0) {
+    const byId = new Map<string, string>();
+    for (const p of parts) if (p.id !== null && !byId.has(p.id)) byId.set(p.id, p.key);
+    const area = (b: Box) => (b.x1 - b.x0) * (b.y1 - b.y0);
+    const at = (pt: Point | null): string | null => {
+      if (!pt) return null;
+      let best: Part | null = null;
+      let bestDistance = Infinity;
+      for (const p of parts) {
+        const b = p.box;
+        const d = p.role === 'group' && inside(b, pt) ? Math.min(pt[0] - b.x0, b.x1 - pt[0], pt[1] - b.y0, b.y1 - pt[1]) : distanceToBox(b, pt);
+        if (d >= END_DISTANCE) continue;
+        if (d < bestDistance - 0.5 || (Math.abs(d - bestDistance) <= 0.5 && best && area(p.box) < area(best.box))) {
+          best = p;
+          bestDistance = Math.min(d, bestDistance);
+        }
+      }
+      return best?.key ?? null;
+    };
+    for (const path of loose) {
+      let ends: (string | null)[];
+      if (form.namedEnds) {
+        const words = path.id.split('-');
+        ends = [words[words.length - 2], words[words.length - 1]].map((w) => (w === undefined ? null : byId.get(w) ?? null));
+      } else ends = endsOf(svg, path).map(at);
+      const [a, b] = ends;
+      if (!a && !b) continue;
+      const id = path.getAttribute('data-id') ?? (svg.id !== '' && path.id.startsWith(`${svg.id}-`) ? path.id.slice(svg.id.length + 1) : path.id);
+      const label = labels.get(id);
+      links.push({ from: (a ?? b) as string, to: (b ?? a) as string, with: label ? [path, label] : [path] });
+    }
+  }
   const terminals = ownElements<SVGGraphicsElement>(svg, 'g.edgeTerminals');
   if (terminals.length > 0 && edges.length > 0) {
     // Only the two ends of each edge are read: the points along it are read when an item uses it.
