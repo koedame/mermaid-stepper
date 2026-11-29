@@ -1,0 +1,262 @@
+---
+description: Every event that can follow @do in a mermaid-stepper script - moving, choosing a path, turning back, copying, marks, progress bars, results and notes - each with a diagram that plays.
+---
+
+# Events
+
+An event is what follows `@do`. Words are separated by spaces. `A` and `B` are item IDs; `x`, `y` and `z` are node IDs. Each section gives the form and meaning of one event, and a diagram that uses it; the rules for all of them are [at the end](#all-events-and-the-rules).
+
+## Moving
+
+### Appear and move
+
+<!-- @row events: Appear and move -->
+
+```mermaid
+flowchart LR
+  a[Mailbox] --> b[Sorting] --> c[Door]
+
+  %% @step Post: a letter appears in the mailbox and goes to sorting
+  %% @do L a -> b
+  %% @step Deliver: it is already on the diagram, so only the place it goes to is written
+  %% @do L -> c
+```
+
+### Move
+
+<!-- @row events: Move -->
+
+```mermaid
+flowchart LR
+  a[To do] --> b[Doing] --> c[Done]
+
+  %% @item t task at=a
+  %% @step Start
+  %% @do t -> b
+  %% @step Finish
+  %% @do t -> c
+```
+
+### Choose a path
+
+<!-- @row events: Choose a path -->
+
+```mermaid
+flowchart LR
+  a[Parcel] --> check{Fits the box?}
+  check -- yes --> small[Small box]
+  check -- no --> big[Large box]
+
+  %% @step Measure: the parcel is checked
+  %% @do p a -> check
+  %% @step Pack: it fits, so it goes into the small box
+  %% @do p -> small not big
+```
+
+### Go and come back
+
+<!-- @row events: Go and come back -->
+
+```mermaid
+flowchart LR
+  app[App] --> cache[(Cache)]
+
+  %% @item q question at=app
+  %% @step Look: the app looks in the cache and comes back
+  %% @do q ~> cache
+```
+
+### Turned back
+
+<!-- @row events: Turned back -->
+
+```mermaid
+flowchart LR
+  a[Guest] --> door[Club] -. full .-> b[Street]
+
+  %% @cap door 1
+  %% @step Enter: the first guest gets in
+  %% @do g1 a -> door
+  %% @step Refused: the club is full, so the second is sent to the street
+  %% @do g2 a ~> door -> b
+```
+
+## Appearing and leaving
+
+### Appear
+
+<!-- @row events: Appear -->
+
+```mermaid
+flowchart LR
+  a[Oven] --> b[Counter]
+
+  %% @step Bake: a loaf appears in the oven
+  %% @do bread at a
+  %% @do busy a baking…
+  %% @step Sell: it goes to the counter
+  %% @do bread -> b
+```
+
+### Copy
+
+<!-- @row events: Copy -->
+
+```mermaid
+flowchart LR
+  a[Original] --> b[Backup]
+
+  %% @item f file at=a
+  %% @step Back up: a copy goes to the backup; the file stays
+  %% @do f copy f2 -> b
+```
+
+### Leave
+
+<!-- @row events: Leave -->
+
+```mermaid
+flowchart LR
+  a[Arrivals] --> b[Exit]
+
+  %% @item p passenger at=a
+  %% @step Walk out: the passenger reaches the exit
+  %% @do p -> b
+  %% @step Gone: and leaves the diagram
+  %% @do p end
+```
+
+### Be lost
+
+<!-- @row events: Be lost -->
+
+```mermaid
+flowchart LR
+  a[Sender] --> b[Network] --> c[Receiver]
+
+  %% @step Send: a packet goes into the network
+  %% @do pk a -> b
+  %% @step Drop: it is lost on the way
+  %% @do pk lost
+```
+
+## Changing an item
+
+### Relabel
+
+<!-- @row events: Relabel -->
+
+```mermaid
+flowchart LR
+  a[Beans] --> b[Grinder] --> c[Cup]
+
+  %% @item x beans at=a
+  %% @step Grind
+  %% @do x -> b
+  %% @do x = powder
+  %% @step Brew
+  %% @do x -> c
+  %% @do x = coffee
+```
+
+### Recolour
+
+<!-- @row events: Recolour -->
+
+The six tones are blue, teal, orange, purple, crimson and slate grey.
+
+```mermaid
+flowchart LR
+  a[Raw] --> b[Oven] --> c[Cooked]
+
+  %% @item b1 bread at=a
+  %% @step Bake: in the oven it changes colour
+  %% @do b1 -> b
+  %% @do b1 tone 3
+  %% @step Done
+  %% @do b1 -> c
+```
+
+### Mark
+
+<!-- @row events: Mark -->
+
+A mark stays on the item while it moves, until `clear` or another mark.
+
+```mermaid
+flowchart LR
+  a[Inbox] --> b[Check] --> c[Archive]
+
+  %% @item i1 invoice at=a
+  %% @step Check: something is missing
+  %% @do i1 -> b
+  %% @do i1 wait
+  %% @step Fixed: the mark changes
+  %% @do i1 ok
+  %% @step File: the mark goes with it
+  %% @do i1 -> c
+  %% @step Clear
+  %% @do i1 clear
+```
+
+## Changing a node
+
+### Take time
+
+<!-- @row events: Take time -->
+
+```mermaid
+flowchart LR
+  a[Upload] --> b[Encoder] --> c[Player]
+
+  %% @step Upload: the video arrives
+  %% @do v a -> b
+  %% @do busy b 3 encoding…
+  %% @step Wait: the encoder is still working
+  %% @step Wait: almost done
+  %% @step Play: the video is ready
+  %% @do v -> c
+```
+
+### Result
+
+<!-- @row events: Result -->
+
+```mermaid
+flowchart LR
+  a[Form] --> b[Validation] --> c[Saved]
+
+  %% @step Submit: the form is checked, and fails
+  %% @do f1 a ~> b
+  %% @do flag b ng
+  %% @step Submit again: this time it passes
+  %% @do f2 a -> b
+  %% @do flag b ok
+  %% @step Save
+  %% @do f2 -> c
+```
+
+### Note
+
+<!-- @row events: Note -->
+
+```mermaid
+flowchart LR
+  a[Buyer] --> s[(Stock)]
+
+  %% @note s 2 left
+  %% @step Buy
+  %% @do x1 s -> a
+  %% @do note s 1 left
+  %% @step Buy the last one
+  %% @do x2 s -> a
+  %% @do note s sold out
+  %% @step Restock: the note is removed
+  %% @do note s -
+```
+
+<!-- @rows-covered events -->
+
+## All events, and the rules
+
+<!--@include: ../../docs/syntax.md#events-->
