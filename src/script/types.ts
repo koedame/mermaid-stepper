@@ -28,6 +28,7 @@ export const FATAL_KINDS: ReadonlySet<ErrorKind> = new Set<ErrorKind>([
  * start each kind are in `script/kinds.ts`, and the shape of its drawing in `diagram/kinds/`.
  */
 export type DiagramKind =
+  | 'pie' | 'xychart' | 'quadrantChart' | 'radar' | 'packet' | 'venn' | 'cynefin' | 'sankey' | 'treemap'
   | 'flowchart' | 'stateDiagram' | 'classDiagram' | 'erDiagram' | 'requirementDiagram' | 'block' | 'swimlane' | 'usecase' | 'agentflow'
   | 'sequenceDiagram' | 'gantt' | 'journey' | 'timeline' | 'gitGraph' | 'kanban'
   | 'mindmap' | 'treeView' | 'ishikawa' | 'architecture' | 'c4' | 'eventmodeling' | 'wardley';

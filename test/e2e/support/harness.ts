@@ -16,6 +16,7 @@ const KIND_BY_ROLE: Record<string, DiagramKind> = {
   class: 'classDiagram', classDiagram: 'classDiagram',
   er: 'erDiagram', requirement: 'requirementDiagram', block: 'block',
   swimlane: 'swimlane', usecase: 'usecase', agentflow: 'agentflow',
+  pie: 'pie', xychart: 'xychart', quadrantChart: 'quadrantChart', radar: 'radar', packet: 'packet', venn: 'venn', cynefin: 'cynefin', sankey: 'sankey', treemap: 'treemap',
   sequence: 'sequenceDiagram', gantt: 'gantt', journey: 'journey', timeline: 'timeline', gitGraph: 'gitGraph', kanban: 'kanban',
   mindmap: 'mindmap', treeView: 'treeView', ishikawa: 'ishikawa', architecture: 'architecture', c4: 'c4', eventmodeling: 'eventmodeling', wardley: 'wardley',
 };

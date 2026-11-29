@@ -50,6 +50,15 @@ export const KINDS: readonly KindSyntax[] = [
   { kind: 'journey', words: ['journey'], direction: 'none', fallback: 'LR', name: 'a user journey', numbered: { one: 'task', many: 'tasks' }, ids: false, items: true },
   { kind: 'timeline', words: ['timeline'], direction: 'none', fallback: 'LR', name: 'a timeline', numbered: { one: 'time point', many: 'time points' }, ids: false, items: true },
   { kind: 'gitGraph', words: ['gitGraph'], direction: 'header', fallback: 'LR', name: 'a git graph', numbered: { one: 'commit', many: 'commits' }, ids: true, items: true },
+  { kind: 'pie', words: ['pie'], direction: 'none', fallback: 'LR', name: 'a pie chart', numbered: { one: 'slice', many: 'slices' }, ids: false, items: false, without: { later: false, busy: 'its slices are shares of a whole, where no work is done' } },
+  { kind: 'xychart', words: ['xychart-beta', 'xychart'], direction: 'none', fallback: 'LR', name: 'an XY chart', numbered: { one: 'column', many: 'columns' }, ids: false, items: false, without: { later: false, busy: 'its columns are values, where no work is done' } },
+  { kind: 'quadrantChart', words: ['quadrantChart'], direction: 'none', fallback: 'LR', name: 'a quadrant chart', numbered: { one: 'point', many: 'points' }, ids: false, items: true },
+  { kind: 'radar', words: ['radar-beta'], direction: 'none', fallback: 'LR', name: 'a radar chart', numbered: { one: 'curve', many: 'curves' }, ids: true, items: false, without: { later: false, busy: 'its curves are values, where no work is done' } },
+  { kind: 'packet', words: ['packet-beta', 'packet'], direction: 'none', fallback: 'LR', name: 'a packet diagram', numbered: { one: 'field', many: 'fields' }, ids: false, items: false, without: { later: false, busy: 'its fields are bits of a packet, where no work is done' } },
+  { kind: 'venn', words: ['venn-beta'], direction: 'none', fallback: 'LR', name: 'a Venn diagram', numbered: null, ids: true, items: true },
+  { kind: 'cynefin', words: ['cynefin-beta'], direction: 'none', fallback: 'LR', name: 'a Cynefin diagram', numbered: null, ids: false, items: true },
+  { kind: 'sankey', words: ['sankey-beta', 'sankey'], direction: 'none', fallback: 'LR', name: 'a Sankey diagram', numbered: { one: 'flow', many: 'flows' }, ids: false, items: true },
+  { kind: 'treemap', words: ['treemap-beta', 'treemap'], direction: 'none', fallback: 'LR', name: 'a treemap', numbered: null, ids: false, items: false, without: { later: false, busy: 'its sections are shares of a whole, where no work is done' } },
   { kind: 'kanban', words: ['kanban'], direction: 'none', fallback: 'TB', name: 'a kanban board', numbered: { one: 'card', many: 'cards' }, ids: true, items: true },
   { kind: 'mindmap', words: ['mindmap'], direction: 'none', fallback: 'LR', name: 'a mindmap', numbered: { one: 'node', many: 'nodes' }, ids: true, items: true },
   { kind: 'treeView', words: ['treeView-beta'], direction: 'none', fallback: 'TB', name: 'a tree view', numbered: { one: 'entry', many: 'entries' }, ids: false, items: true },
@@ -64,7 +73,7 @@ export const KINDS: readonly KindSyntax[] = [
 export const WORD_SINCE: Readonly<Record<string, string>> = { 'usecase-beta': '12.0', 'agentflow-beta': '12.0', agentflow: '12.4' };
 
 /** First words after which Mermaid takes a ":" (`gitGraph:`, `gitGraph TB:`). */
-export const COLON_WORDS: readonly string[] = ['gitGraph'];
+export const COLON_WORDS: readonly string[] = ['gitGraph', 'cynefin-beta'];
 
 /** Every first word of a diagram that can be animated. */
 export const KIND_WORDS: readonly string[] = KINDS.flatMap((k) => k.words);
