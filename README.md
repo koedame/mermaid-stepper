@@ -380,4 +380,4 @@ This project is not affiliated with, endorsed by, or sponsored by the Mermaid pr
 
 ## License
 
-MIT — see [LICENSE](./LICENSE).
+MIT — see [LICENSE](./LICENSE). The npm package has no dependencies of its own. The scripts of the [website](https://mermaid-stepper.koeda.me) include Mermaid and the packages it uses, under their own licences: see the [third-party notices](https://mermaid-stepper.koeda.me/reference/third-party).

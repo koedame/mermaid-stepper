@@ -12,6 +12,7 @@ import { pageMarkdown, renderedSources } from './page-markdown.ts';
 import { OG_IMAGE_PATH } from './seo.js';
 import { seoProblems } from './seo-check.js';
 import { REPO_URL, SITE_URL, TAGLINE } from './site.ts';
+import { NOTICES_FILE } from './third-party.ts';
 
 const HEADERS_TEMPLATE = new URL('../_headers', import.meta.url);
 
@@ -127,6 +128,9 @@ export async function finishBuild(config: SiteConfig): Promise<void> {
     }
   }
   if (!htmlFiles(out).includes('404.html')) problems.push('no 404.html');
+  // The licence texts of the packages in the scripts (third-party.ts), which the Third-party notices page links to.
+  if (!existsSync(path.join(out, NOTICES_FILE))) problems.push(`no ${NOTICES_FILE}`);
+  else if (!/^mermaid \d/m.test(readFileSync(path.join(out, NOTICES_FILE), 'utf8'))) problems.push(`${NOTICES_FILE} does not list Mermaid`);
   const imageFile = path.join(out, OG_IMAGE_PATH);
   problems.push(...seoProblems(htmlFiles(out).map((file) => ({ file, html: readFileSync(path.join(out, file), 'utf8') })), existsSync(imageFile) ? readFileSync(imageFile) : null));
   if (problems.length > 0) throw new Error(`The built pages are missing parts:\n${problems.join('\n')}`);

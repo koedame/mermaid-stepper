@@ -5,6 +5,7 @@ import { siteMarkdown } from './markdown.ts';
 import { addScriptColours, scriptColourCheck, scriptLanguages } from './script-colours.ts';
 import { jsonLd, pageAddress, pageStructuredData, socialHead } from './seo.js';
 import { NPM_URL, PACKAGE, REPO_URL, SITE_URL, TAGLINE } from './site.ts';
+import { thirdPartyNotices } from './third-party.ts';
 
 const src = (file: string) => fileURLToPath(new URL(`../../src/${file}`, import.meta.url));
 
@@ -41,6 +42,8 @@ export default defineConfig({
     codeTransformers: [scriptColourCheck()],
   },
   vite: {
+    // The licence texts of the packages in the scripts, written to /third-party-notices.txt.
+    plugins: [thirdPartyNotices()],
     // The site runs the library from its source, the same code the npm package is built from.
     resolve: { alias: { 'mermaid-stepper': src('index.ts') } },
     define: {
@@ -171,6 +174,7 @@ export default defineConfig({
           { text: 'Options', link: '/reference/options' },
           { text: 'Accessibility', link: '/reference/accessibility' },
           { text: 'Security', link: '/reference/security' },
+          { text: 'Third-party notices', link: '/reference/third-party' },
           { text: 'Supported versions and limitations', link: '/reference/limitations' },
           { text: 'For AI agents', link: '/reference/ai-agents' },
           { text: 'Changelog', link: '/reference/changelog' },
@@ -188,7 +192,7 @@ export default defineConfig({
       message:
         'mermaid-stepper is not affiliated with, endorsed by, or sponsored by the Mermaid project or Mermaid Chart Inc. ' +
         'Mermaid Chart Inc. has registered or applied for the trademarks MERMAID CHART and MERMAID in the United States.',
-      copyright: `Released under the <a href="${REPO_URL}/blob/main/LICENSE">MIT License</a>. © 2026 koedame · <a href="${REPO_URL}">GitHub</a> · <a href="${NPM_URL}">npm</a>`,
+      copyright: `Released under the <a href="${REPO_URL}/blob/main/LICENSE">MIT License</a>. © 2026 koedame · <a href="/reference/third-party">Third-party notices</a> · <a href="${REPO_URL}">GitHub</a> · <a href="${NPM_URL}">npm</a>`,
     },
   },
 });

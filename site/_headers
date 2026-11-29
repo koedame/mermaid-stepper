@@ -22,6 +22,9 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()
+# The licence texts of the packages in the site's scripts (site/.vitepress/third-party.ts) are UTF-8 text too.
+/third-party-notices.txt
+  Content-Type: text/plain; charset=utf-8
 # For agents: llms.txt is Markdown in UTF-8 (Cloudflare sends text/plain without a charset), and so is the
 # Markdown version of each page (<page>.md, named in the page's <head>).
 /llms.txt
