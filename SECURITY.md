@@ -2,8 +2,8 @@
 
 ## Supported Versions
 
-Nothing has been released yet. Once releases exist, only the latest released version on npm will be maintained.
-Older versions will receive no security fixes.
+Only the latest released version on npm is maintained (see the [changelog](./CHANGELOG.md)).
+Older versions receive no security fixes.
 
 ## Reporting a Vulnerability
 
