@@ -1,4 +1,4 @@
-import { test, expect, waitForDone } from './support/fixtures';
+import { test, expect } from './support/fixtures';
 import { scriptPage } from './support/pages';
 
 /*
