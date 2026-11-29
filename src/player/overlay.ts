@@ -86,6 +86,10 @@ const worse = (a: Shown, b: Shown): Shown => (RANK[a] >= RANK[b] ? a : b);
 /** The width of the outline of a lit part, and of the line in the colour of the surface around it. */
 const TRACE = 2.5;
 const HALO = 4.5;
+/** How wide on screen a line drawn without a fill is at least to be a band (a flow of a Sankey diagram), outlined along its two edges. */
+const BAND = 12;
+/** Numbers the masks that outline bands, so that their ids differ on the page. */
+let bands = 0;
 /** The attributes that give each kind of shape its geometry, copied to draw its outline. */
 const GEOMETRY: Record<string, string[]> = {
   rect: ['x', 'y', 'width', 'height', 'rx', 'ry'],
@@ -1018,7 +1022,7 @@ export class Overlay {
    */
   private makeOutlines(parts: Part[]): void {
     const root = this.svg.getScreenCTM()?.inverse() ?? null;
-    const placed = parts.map((part) => ({ part, shapes: part.outline.map((shape) => ({ shape, ctm: shape.getScreenCTM() })) }));
+    const placed = parts.map((part) => ({ part, shapes: part.outline.map((shape) => ({ shape, ctm: shape.getScreenCTM(), band: bandOf(shape) })) }));
     if (!this.lights) {
       this.lights = svgEl('g', {});
       this.group.insertBefore(this.lights, this.layers.links);
@@ -1027,9 +1031,9 @@ export class Overlay {
   }
 
   /** The outline of a part, from where its shapes are on screen. */
-  private outlineOf(part: Part, shapes: { shape: SVGGraphicsElement; ctm: DOMMatrix | null }[], root: DOMMatrix | null): SVGGElement {
+  private outlineOf(part: Part, shapes: { shape: SVGGraphicsElement; ctm: DOMMatrix | null; band: number | null }[], root: DOMMatrix | null): SVGGElement {
     const g = svgEl('g', { class: 'ms-outline', 'data-ms-outline': part.key }, this.lights as SVGGElement);
-    for (const { shape, ctm } of shapes) {
+    for (const { shape, ctm, band } of shapes) {
       const geometry = GEOMETRY[shape.localName];
       if (!geometry || !root || !ctm) {
         // A shape that cannot be copied (a group): a rounded box around the part.
@@ -1041,8 +1045,21 @@ export class Overlay {
       }
       const m = root.multiply(ctm);
       const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1;
+      const transform = `matrix(${[m.a, m.b, m.c, m.d, m.e, m.f].join(' ')})`;
+      const d = shape.getAttribute('d');
+      if (band !== null && band * scale >= BAND && d !== null) {
+        // A band: the line drawn wider than it, with the band itself masked out, leaves its two edges.
+        for (const [cls, w] of [['ms-halo', HALO], ['ms-trace', TRACE]] as const) {
+          const id = `ms-band-${++bands}`;
+          const mask = svgEl('mask', { id, maskUnits: 'userSpaceOnUse', x: -1e6, y: -1e6, width: 2e6, height: 2e6 }, g);
+          svgEl('rect', { x: -1e6, y: -1e6, width: 2e6, height: 2e6, fill: 'white' }, mask);
+          svgEl('path', { d, fill: 'none', stroke: 'black', 'stroke-width': band - w / scale }, mask);
+          svgEl('path', { class: cls, d, transform, mask: `url(#${id})`, style: `stroke-width: ${band + w / scale}px` }, g);
+        }
+        continue;
+      }
       for (const [cls, w] of [['ms-halo', HALO], ['ms-trace', TRACE]] as const) {
-        const copy = svgEl(shape.localName as keyof SVGElementTagNameMap, { class: cls, transform: `matrix(${[m.a, m.b, m.c, m.d, m.e, m.f].join(' ')})`, style: `stroke-width: ${w / scale}px` }, g);
+        const copy = svgEl(shape.localName as keyof SVGElementTagNameMap, { class: cls, transform, style: `stroke-width: ${w / scale}px` }, g);
         for (const name of geometry) {
           const value = shape.getAttribute(name);
           if (value !== null) copy.setAttribute(name, value);
@@ -1209,4 +1226,12 @@ function crosses(box: Box, p: Point, q: Point): boolean {
     if (t0 > t1) return false;
   }
   return true;
+}
+
+/** The width of a path drawn as a line with no fill, in its own units (a band, when wide), or `null` for any other shape. */
+function bandOf(shape: SVGGraphicsElement): number | null {
+  if (shape.localName !== 'path') return null;
+  const style = getComputedStyle(shape);
+  const width = parseFloat(style.strokeWidth);
+  return style.fill === 'none' && width > 0 ? width : null;
 }

@@ -106,21 +106,29 @@ for (const name of EXAMPLES) {
   });
 }
 
-test('when a part is lit, its outline follows its own shape: a wedge of a pie, a curve of a radar chart, the lens of an overlap, the blocks of a field across two rows', async ({ page, site }) => {
+test('when a part is lit, its outline follows its own shape: a wedge of a pie, a curve of a radar chart, the lens of an overlap, the blocks of a field across two rows, the two edges of a flow', async ({ page, site }) => {
   const sources = [
     ['pie', '  "A" : 30', '  "B" : 70', '  %% @step s', '  %% @do focus #1'],
     ['radar-beta', '  axis a, b, c', '  curve x{1, 2, 3}', '  %% @step s', '  %% @do focus x'],
     ['venn-beta', '  set A', '  set B', '  union A,B["Both"]', '  %% @step s', '  %% @do focus "Both"'],
     ['packet-beta', '  0-23: "Head"', '  24-47: "Across"', '  %% @step s', '  %% @do focus #2'],
+    ['sankey-beta', 'a,b,10', 'a,c,5', '  %% @step s', '  %% @do focus #1'],
   ].map((l) => l.join('\n'));
   await open(page, site, sources);
-  const shapes = await page.evaluate(() => [1, 2, 3, 4].map((i) => {
+  const shapes = await page.evaluate(() => [1, 2, 3, 4, 5].map((i) => {
     window.mermaidStepper.players[i - 1]!.goto(1);
     const g = document.querySelector(`#d${i} .ms-outline:not([display="none"])`);
     // Each shape is copied twice (a line in the colour of the surface under one in the item's colour).
-    return Array.from(g?.querySelectorAll('.ms-trace') ?? []).map((s) => s.localName + (s.getAttribute('d')?.includes('A') ? ' (arcs)' : ''));
+    // A band (a flow) is drawn wider than itself with the band masked out.
+    return Array.from(g?.querySelectorAll('.ms-trace') ?? []).map((s) => s.localName + (s.getAttribute('d')?.includes('A') ? ' (arcs)' : '') + (s.hasAttribute('mask') ? ' (band)' : ''));
   }));
-  expect(shapes).toEqual([['path (arcs)', 'rect'], ['path'], ['path (arcs)'], ['rect', 'rect']]);
+  expect(shapes).toEqual([['path (arcs)', 'rect'], ['path'], ['path (arcs)'], ['rect', 'rect'], ['path (band)']]);
+  const band = await page.evaluate(() => {
+    const trace = document.querySelector('#d5 .ms-outline:not([display="none"]) .ms-trace') as SVGPathElement;
+    const flow = document.querySelector('#d5 g.link path') as SVGPathElement;
+    return [parseFloat(trace.style.strokeWidth), parseFloat(flow.getAttribute('stroke-width') ?? '0')];
+  });
+  expect(band[0]).toBeGreaterThan(band[1]!);
   // A lit wedge keeps the colour it shows: only its outline is drawn over it.
   const fill = await page.evaluate(() => getComputedStyle(document.querySelector('#d1 path.pieCircle') as Element).fill);
   await open(page, site, sources[0]!, 'none');
