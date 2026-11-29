@@ -13,6 +13,15 @@ import { ganttWritten, readGantt } from './kinds/gantt.js';
 import { readJourney } from './kinds/journey.js';
 import { readTimeline } from './kinds/timeline.js';
 import { readGitGraph } from './kinds/gitGraph.js';
+import { readPie, pieWritten } from './kinds/pie.js';
+import { readXychart, xychartWritten } from './kinds/xychart.js';
+import { readQuadrant, quadrantWritten } from './kinds/quadrant.js';
+import { readRadar, radarWritten } from './kinds/radar.js';
+import { readPacket, packetWritten } from './kinds/packet.js';
+import { readVenn, vennWritten } from './kinds/venn.js';
+import { readCynefin, cynefinWritten } from './kinds/cynefin.js';
+import { readSankey, sankeyWritten } from './kinds/sankey.js';
+import { readTreemap, treemapWritten } from './kinds/treemap.js';
 import { readKanban } from './kinds/kanban.js';
 import { readMindmap, writtenNodes } from './kinds/mindmap.js';
 import { readTreeView } from './kinds/treeView.js';
@@ -49,6 +58,15 @@ const READERS: Record<Exclude<DiagramKind, GraphKind>, KindReader> = {
   journey: kindReader(readJourney),
   timeline: kindReader(readTimeline),
   gitGraph: kindReader(readGitGraph),
+  pie: kindReader(readPie, pieWritten),
+  xychart: kindReader(readXychart, xychartWritten),
+  quadrantChart: kindReader(readQuadrant, quadrantWritten),
+  radar: kindReader(readRadar, radarWritten),
+  packet: kindReader(readPacket, packetWritten),
+  venn: kindReader(readVenn, vennWritten),
+  cynefin: kindReader(readCynefin, cynefinWritten),
+  sankey: kindReader(readSankey, sankeyWritten),
+  treemap: kindReader(readTreemap, treemapWritten),
   kanban: kindReader(readKanban),
   mindmap: kindReader(readMindmap, writtenNodes),
   treeView: kindReader(readTreeView),
@@ -83,6 +101,15 @@ const ROLES: Record<DiagramKind, readonly string[]> = {
   journey: ['journey'],
   timeline: ['timeline'],
   gitGraph: ['gitGraph'],
+  pie: ['pie'],
+  xychart: ['xychart'],
+  quadrantChart: ['quadrantChart'],
+  radar: ['radar'],
+  packet: ['packet'],
+  venn: ['venn'],
+  cynefin: ['cynefin'],
+  sankey: ['sankey'],
+  treemap: ['treemap'],
   kanban: ['kanban'],
   mindmap: ['mindmap'],
   treeView: ['treeView'],

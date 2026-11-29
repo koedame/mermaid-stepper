@@ -1,0 +1,134 @@
+/*
+ * Reads a radar chart. In Mermaid 11.16 to 12.4:
+ *
+ *   line.radarAxisLine, text.radarAxisLabel   one pair per axis, in the order written
+ *   .radarCurve-<k>                            a path (a polygon with `graticule polygon`) per
+ *                                              curve, k its place in the source from 0; a curve
+ *                                              with as many values as axes only
+ *   g > rect.radarLegendBox-<k>, text          a legend row per curve, drawn or not (none with
+ *                                              `showLegend false`)
+ *
+ * The IDs are in the source only (`axis m["Math"], s` and `curve a["Alice"]{…}`; one without a
+ * label shows its ID), so the axes and curves the source writes must be those drawn, with the
+ * same texts; otherwise the chart is not read.
+ *
+ * Parts: an "axis" per axis and a "curve" per curve, named by ID or text; `#n` counts the curves
+ * in the order written. A curve drawn as a legend row only (its values do not match the axes) is
+ * that row. Items cannot be used.
+ */
+
+import { boxer, drawnText, keyOf, ownElements, partsMap, union, type DiagramMap, type Part } from './common.js';
+import { sourceLines } from './drawn.js';
+
+/** What a radar chart's source writes: its axes and curves, in order. */
+export interface RadarWritten {
+  axes: Named[];
+  curves: Named[];
+}
+
+export interface Named {
+  id: string;
+  label: string | null;
+}
+
+/** The pieces of a list, split at the commas outside quotes, brackets and braces. In one pass, however long the line. */
+function pieces(list: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quoted = false;
+  let from = 0;
+  for (let k = 0; k < list.length; k++) {
+    const c = list[k];
+    if (quoted) {
+      if (c === '\\') k++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === '[' || c === '{') depth++;
+    else if (c === ']' || c === '}') depth = Math.max(0, depth - 1);
+    else if (c === ',' && depth === 0) {
+      out.push(list.slice(from, k));
+      from = k + 1;
+    }
+  }
+  out.push(list.slice(from));
+  return out;
+}
+
+/** An axis or a curve: its ID, and the label in brackets after it (`m["Math"]`), with what follows. */
+const NAMED = /^\s*([^\s,[\]{}"]+)(?:\s*\[\s*"((?:[^"\\]|\\.)*)"\s*\])?(.*)$/s;
+
+/** The axes and curves a radar chart's source writes, in order, or `null` when it cannot be read. */
+export function radarWritten(source: string): RadarWritten | null {
+  const lines = sourceLines(source, /^radar-beta\b/);
+  if (!lines) return null;
+  const axes: Named[] = [];
+  const curves: Named[] = [];
+  for (const { text } of lines) {
+    const line = /^\s*(axis|curve)\b(.*)$/s.exec(text);
+    if (!line) continue;
+    for (const piece of pieces(line[2] as string)) {
+      const m = NAMED.exec(piece);
+      if (!m) continue;
+      const rest = (m[3] as string).trim();
+      const named = { id: m[1] as string, label: m[2] === undefined ? null : m[2].replace(/\\(.)/g, '$1') };
+      if (line[1] === 'axis' && rest === '') axes.push(named);
+      else if (line[1] === 'curve' && rest.startsWith('{')) curves.push(named);
+    }
+  }
+  return { axes, curves };
+}
+
+const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b;
+
+export function readRadar(svg: SVGSVGElement, written: RadarWritten | null): DiagramMap | null {
+  const lines = ownElements<SVGLineElement>(svg, 'line.radarAxisLine');
+  const labels = ownElements<SVGTextElement>(svg, 'text.radarAxisLabel');
+  if (lines.length === 0 || labels.length !== lines.length) return null;
+  const numbered = (selector: string, pattern: RegExp) => {
+    const out = new Map<number, SVGGraphicsElement>();
+    for (const el of ownElements<SVGGraphicsElement>(svg, selector)) {
+      const k = pattern.exec(el.getAttribute('class') ?? '')?.[1];
+      if (k !== undefined && !out.has(Number(k))) out.set(Number(k), el);
+    }
+    return out;
+  };
+  const curveOf = numbered('[class*="radarCurve-"]', /(?:^|\s)radarCurve-(\d+)(?:\s|$)/);
+  const rowOf = new Map<number, SVGGElement>();
+  for (const [k, mark] of numbered('rect[class*="radarLegendBox-"]', /(?:^|\s)radarLegendBox-(\d+)(?:\s|$)/)) {
+    if (mark.parentElement instanceof SVGGElement) rowOf.set(k, mark.parentElement);
+  }
+
+  const read = written;
+  if (!read || read.axes.length !== lines.length) return null;
+  if (!read.axes.every((a, i) => same(a.label ?? a.id, drawnText(labels[i])))) return null;
+  if ([...curveOf.keys()].some((k) => k >= read.curves.length)) return null;
+  for (const [k, row] of rowOf) {
+    const c = read.curves[k];
+    if (!c || !same(c.label ?? c.id, drawnText(row.querySelector('text')))) return null;
+  }
+
+  const box = boxer(svg);
+  const parts: Part[] = read.axes.map((a, i) => {
+    const line = lines[i] as SVGLineElement;
+    const label = labels[i] as SVGTextElement;
+    return {
+      key: keyOf('axis', i + 1), role: 'axis', id: a.id, text: drawnText(label) || null, number: null, place: false,
+      element: line, box: union([box(line), box(label)]), outline: [line], with: [line, label], within: [],
+    };
+  });
+  for (const [k, c] of read.curves.entries()) {
+    const curve = curveOf.get(k) ?? null;
+    const row = rowOf.get(k) ?? null;
+    // A curve of zeros is drawn as a point: its legend row stands for it.
+    const drawn = curve ? box(curve) : null;
+    const flat = drawn !== null && drawn.x1 - drawn.x0 < 1 && drawn.y1 - drawn.y0 < 1;
+    const element = (flat ? row : null) ?? curve ?? row;
+    // A curve drawn nowhere (its values do not match the axes, with no legend) would leave a gap in the numbers.
+    if (!element) return null;
+    parts.push({
+      key: keyOf('curve', k + 1), role: 'curve', id: c.id, text: row ? drawnText(row.querySelector('text')) || null : null, number: k + 1, place: false,
+      element, box: box(element), outline: [element], with: [...(curve ? [curve] : []), ...(row ? [row] : [])], within: [],
+    });
+  }
+  return partsMap(parts);
+}

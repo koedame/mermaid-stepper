@@ -20,6 +20,7 @@ import { Budget, eventItems } from './budget.js';
 import { DIRECTIVES, EFFECTS, isOneOf } from './vocabulary.js';
 import { COLON_WORDS, KIND_WORDS, KINDS, kindOfWord, syntaxOf, type KindSyntax } from './kinds.js';
 import { isMistake, Words, type NameMistake } from './parts.js';
+import { dropBackground } from './background.js';
 
 /**
  * A line that is a script directive: `%% @word rest`, indented or not. The `s` flag lets the rest
@@ -107,7 +108,7 @@ export function parse(source: string): ParseResult {
   });
   const finished = reader.finish();
   const doubt = numberDoubt(header.kind, lines, header.line + 1);
-  const read = doubt === null ? finished : dropNumbers(finished, doubt, errors);
+  const read = dropBackground(doubt === null ? finished : dropNumbers(finished, doubt, errors), lines.slice(header.line + 1), errors);
   const timeline = buildTimeline(read);
   errors.push(...timeline.errors);
   return { script: timeline.script, errors: sortErrors(errors) };

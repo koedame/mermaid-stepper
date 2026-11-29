@@ -1,0 +1,30 @@
+cynefin-beta
+  title An outage, domain by domain
+  chaotic
+    "Restore the service"
+  complex
+    "Probe for the cause"
+  complicated
+    "Ask the database expert"
+  clear
+    "Add it to the runbook"
+  chaotic --> complex : "stable"
+  complex --> complicated : "cause found"
+  complicated --> clear : "fix known"
+
+  %% @title An outage moves through the domains
+  %% @claim Act first while it is chaotic, probe while the cause is unknown: only a known fix belongs in the runbook
+  %% @item O Outage tone=5 w=60
+  %% @hide "Add it to the runbook"
+  %% @step Chaos: the site is down, so act before you analyse
+  %% @do O at "Chaotic"
+  %% @do focus "Restore the service"
+  %% @step Complex: once it is stable, nobody knows the cause yet
+  %% @do O -> "Complex"
+  %% @do focus "Probe for the cause"
+  %% @step Complicated: the cause is found, and an expert can work out the fix
+  %% @do O -> "Complicated"
+  %% @do focus "Ask the database expert"
+  %% @step Clear: the fix is written down for next time
+  %% @do O -> "Clear"
+  %% @do show "Add it to the runbook"

@@ -138,6 +138,21 @@ class Resolver {
     return this.fail('unknown-node', line, `${what} ${shownName(name)} is a ${part.role} of ${this.syntax.name}, and ${why}`);
   }
 
+  /**
+   * True when the parts can be shown and hidden. A part Mermaid draws nothing for alone (a
+   * quadrant of a quadrant chart, a domain of a Cynefin diagram: the background the other parts
+   * are drawn on) cannot.
+   */
+  hideable(keys: string[], line: number | null, what: string): boolean {
+    for (const key of keys) {
+      const p = this.map.parts.find((q) => q.key === key);
+      if (!p || p.with.length > 0) continue;
+      this.fail('unsupported-event', line, `${what} ${partName(p)} cannot be shown or hidden: the ${p.role}s of ${this.syntax.name} are its background`);
+      return false;
+    }
+    return true;
+  }
+
   /** The keys of the parts a list names, each once, in the order named. */
   list(names: PartName[], line: number | null, what: string): string[] | null {
     // A set keeps the order the parts are named in, each once, however many ranges overlap.
@@ -202,7 +217,8 @@ export function resolveParts(script: Script, map: DiagramMap, errors: ScriptErro
       case 'show':
       case 'hide': {
         const parts = r.list(e.parts, e.line, `@do ${e.type}:`);
-        return parts === null ? null : { ...e, parts };
+        if (parts === null || (e.type !== 'focus' && !r.hideable(parts, e.line, `@do ${e.type}:`))) return null;
+        return { ...e, parts };
       }
       default:
         return e;
@@ -218,7 +234,7 @@ export function resolveParts(script: Script, map: DiagramMap, errors: ScriptErro
   });
   const hidden = script.hidden.flatMap((h) => {
     const parts = r.list(h.parts, h.line, '@hide:');
-    return parts === null ? [] : [{ ...h, parts }];
+    return parts === null || !r.hideable(parts, h.line, '@hide:') ? [] : [{ ...h, parts }];
   });
   const items = script.items.map((d) => {
     if (d.at === null) return d;

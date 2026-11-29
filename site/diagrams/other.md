@@ -12,6 +12,7 @@ mermaid-stepper animates these types of diagram, each with its own page:
 - [Sequence diagrams](/diagrams/sequence), [Gantt charts](/diagrams/gantt), [user journeys](/diagrams/journey), [timelines](/diagrams/timeline), [git graphs](/diagrams/gitgraph) and [kanban boards](/diagrams/kanban)
 - [Mindmaps](/diagrams/mindmap), [tree views](/diagrams/treeview) and [Ishikawa diagrams](/diagrams/ishikawa)
 - [Architecture diagrams](/diagrams/architecture), [C4 diagrams](/diagrams/c4), [event models](/diagrams/eventmodeling) and [Wardley maps](/diagrams/wardley)
+- [Pie charts](/diagrams/pie), [XY charts](/diagrams/xychart), [quadrant charts](/diagrams/quadrant), [radar charts](/diagrams/radar), [packet diagrams](/diagrams/packet), [Venn diagrams](/diagrams/venn), [Cynefin diagrams](/diagrams/cynefin), [Sankey diagrams](/diagrams/sankey) and [treemaps](/diagrams/treemap)
 - With Mermaid 12: [use case diagrams](/diagrams/usecase) and [agentflows](/diagrams/agentflow)
 
 The script is the same for all of them. The table lists every type of Mermaid diagram:
@@ -20,12 +21,10 @@ The script is the same for all of them. The table lists every type of Mermaid di
 
 ## Other diagram types
 
-The other Mermaid diagrams (pie, quadrant, mindmap and the rest) cannot be animated yet. Mermaid draws them exactly as it always does, on the same page, with mermaid-stepper loaded:
+The Mermaid diagrams marked "No" in the table cannot be animated. Mermaid draws them exactly as it always does, on the same page, with mermaid-stepper loaded:
 
 ```mermaid
-pie title Pets kept
-  "Dogs" : 386
-  "Cats" : 85
+info
 ```
 
 ## With a script
@@ -34,12 +33,10 @@ When such a diagram has a script, the diagram is still drawn exactly as Mermaid 
 
 <!-- invalid-example -->
 ```mermaid live
-pie title Pets kept
-  "Dogs" : 386
-  "Cats" : 85
+info
 
   %% @step Ask
-  %% @do A Dogs -> Cats
+  %% @do A here -> there
 ```
 
 Mermaid skips the script lines, so the diagram looks the same in every other Mermaid tool.

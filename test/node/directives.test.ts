@@ -220,7 +220,7 @@ describe('lines that break Mermaid', () => {
   });
 
   test('when a script line is inside the front matter of a diagram that cannot be animated, it is listed with the unsupported-diagram mistake', () => {
-    const { errors } = parse([...FRONT, 'pie', '  "a" : 1', '  %% @step one'].join('\n'));
+    const { errors } = parse([...FRONT, 'info', '  %% @step one'].join('\n'));
     expect(errors.map((e) => [e.kind, e.line])).toEqual([['script-in-front-matter', 3], ['unsupported-diagram', null]]);
   });
 

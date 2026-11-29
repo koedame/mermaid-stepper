@@ -1,0 +1,20 @@
+venn-beta
+  title A product idea worth building
+  set D["Desirable"]
+  set F["Feasible"]
+  set V["Viable"]
+  union D,F["Buildable"]
+  union D,F,V["Worth building"]
+
+  %% @title An idea needs all three
+  %% @claim An idea people want is not enough: it is worth building only where it can also be built and pays for itself
+  %% @item I Idea tone=2 w=50
+  %% @hide V
+  %% @step Wanted: users ask for the idea
+  %% @do I at D
+  %% @step Buildable: the team says it can be built
+  %% @do I -> "Buildable"
+  %% @step Viable: but does it pay for itself?
+  %% @do show V
+  %% @step Worth it: only here is it worth building
+  %% @do I -> "Worth building"

@@ -1,0 +1,16 @@
+xychart-beta
+  title "Support tickets per month"
+  x-axis [Jan, Feb, Mar, Apr, May, Jun]
+  y-axis "Tickets" 0 --> 400
+  bar [120, 135, 310, 160, 150, 140]
+
+  %% @title One month broke the trend
+  %% @claim The March spike came from one release, and tickets went back down once it was fixed
+  %% @hide #4..
+  %% @step Normal: about 130 tickets a month
+  %% @do focus #1 #2
+  %% @step Spike: release 2.0 in March more than doubled them
+  %% @do focus "Mar"
+  %% @do note "Mar" release 2.0
+  %% @step Back: the fix in April brought them down again, and they stayed down
+  %% @do show #4..
