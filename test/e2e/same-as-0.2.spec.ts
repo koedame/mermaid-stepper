@@ -10,7 +10,8 @@ import type { Script } from '../../src/script/types';
 /*
  * The scripts that 0.2.0 could animate draw the same pictures with this version: at every step,
  * at several points of each step, the SVG (Mermaid's drawing, the rules that light up its parts
- * and the overlay) is the same as with the script file of 0.2.0, as published.
+ * and the overlay), and the colours the player takes, are the same as with the script file of
+ * 0.2.0, as published.
  */
 
 const BASELINE = 'test/e2e/support/baseline/mermaid-stepper-0.2.0.min.js';
@@ -70,14 +71,22 @@ const CASES: { where: string; source: string; kind: string; init: Record<string,
 ];
 
 for (const { where, source, kind, init } of CASES) {
-  test(`when ${where} is shown at every step and at several points of each step, the SVG is the same as with 0.2.0`, async ({ page, site, mermaid }) => {
+  test(`when ${where} is shown at every step and at several points of each step, the SVG and the colours of the player are the same as with 0.2.0`, async ({ page, site, mermaid }) => {
     test.skip(MERMAID_12.has(kind) && mermaid.startsWith('mermaid-11'), 'Mermaid 11 does not have this kind of diagram');
     const pictures = async (addOn: AddOn) => {
       await site.open(scriptPage({ diagrams: [source], addOn, init: { startOnLoad: true, deterministicIds: true, handDrawnSeed: 1, ...init } }));
       await waitForDiagrams(page);
       return page.evaluate(() => {
         const player = window.mermaidStepper.players[0]!;
-        const out: string[] = [];
+        // The colours the overlay and the lit parts take, which the page's stylesheet holds (outside the SVG).
+        const root = document.querySelector('#d1 .ms-player') as HTMLElement;
+        const css = getComputedStyle(root);
+        const colours = [
+          `dark: ${root.classList.contains('ms-dark')}`,
+          ...[1, 2, 3, 4, 5, 6].map((k) => css.getPropertyValue(`--ms-t${k}`).trim()),
+          ...['--ms-surface', '--ms-ink', '--ms-line', '--ms-muted'].map((v) => root.style.getPropertyValue(v)),
+        ].join(' ');
+        const out: string[] = [colours];
         for (let step = 0; step <= player.state.total; step++) {
           for (const t of [0, 0.2, 0.45, 0.8, 1]) {
             player.goto(step, t);
