@@ -233,3 +233,43 @@ for (const [what, source, length] of [
     expect(r.frames, 'milliseconds for twenty pictures').toBeLessThan(1000);
   });
 }
+
+/** A large diagram: 300 nodes in a row, each joined to the next and half of them to the one after: 449 edges. */
+const large = (head: string, name: (k: number) => string) => {
+  const lines = [head];
+  for (let k = 0; k < 299; k++) lines.push(`  ${name(k)} --> ${name(k + 1)}`);
+  for (let k = 0; k < 150; k++) lines.push(`  ${name(k)} --> ${name(k + 2)}`);
+  return [...lines, '  %% @step one', `  %% @do X ${name(0)} -> ${name(1)}`, `  %% @do Y at ${name(150)}`, `  %% @do Z at ${name(299)}`].join('\n');
+};
+
+for (const [what, source] of [
+  ['flowchart', large('flowchart LR', (k) => `n${k}`)],
+  ['class diagram', large('classDiagram', (k) => `C${k}`)],
+] as const) {
+  test(`when a ${what} has 300 nodes and 449 edges, the library opens it within a second and shows a step within a second`, async ({ page, site }) => {
+    test.setTimeout(180_000);
+    await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+    await page.waitForFunction(() => window.done === true, undefined, { timeout: 150_000 });
+    // Only the library's own time: opening the drawn diagram again (the best of three), then twenty pictures of the first step.
+    const r = await page.evaluate((src) => {
+      const host = document.getElementById('d1') as HTMLElement;
+      let open = Infinity;
+      for (let k = 0; k < 3; k++) {
+        window.mermaidStepper.get(host)?.destroy();
+        const t0 = performance.now();
+        window.mermaidStepper.attach(host, src);
+        open = Math.min(open, performance.now() - t0);
+        if (open > 5000) break;
+      }
+      const p = window.mermaidStepper.get(host)!;
+      const t0 = performance.now();
+      for (let k = 0; k <= 20; k++) p.goto(1, k / 20);
+      return { open, frames: performance.now() - t0, errors: p.errors.map((e) => e.kind), edges: host.querySelectorAll('.edgePaths path, path[data-edge="true"]').length };
+    }, source);
+    test.info().annotations.push({ type: 'opening', description: `${Math.round(r.open)} ms` }, { type: 'twenty pictures', description: `${Math.round(r.frames)} ms` });
+    expect(r.edges).toBe(449);
+    expect(r.errors).toEqual([]);
+    expect(r.open, 'milliseconds to open').toBeLessThan(1000);
+    expect(r.frames, 'milliseconds for twenty pictures').toBeLessThan(1000);
+  });
+}
