@@ -1,4 +1,4 @@
-import type { ItemDecl, Mark, Script, ScriptError, ScriptEvent, Step } from './types.js';
+import type { ItemDecl, Mark, PartsEvent, Script, ScriptError, ScriptEvent, Step } from './types.js';
 
 /** How one item looks at the end of a step. `width` is `null` when the diagram default applies. */
 export interface ItemState {
@@ -9,11 +9,42 @@ export interface ItemState {
   width: number | null;
 }
 
-/** Where every item is once a step has finished. */
+/** Where every item is once a step has finished, and which parts are hidden. */
 export interface World {
   items: Map<string, ItemState>;
   /** Items on each node, in arrival order. The first one is at the front. */
   queues: Map<string, string[]>;
+  /** The parts hidden by `@hide` or `hide`, until `show`. A part in a hidden one is not drawn either. */
+  hidden: Set<string>;
+}
+
+/**
+ * What the timeline knows about the parts of the drawing. When the script is read without its
+ * drawing, a part is known only by how it is written: two ways of writing one part are two parts,
+ * and nothing is in anything.
+ */
+export interface Parts {
+  /** The parts that must be drawn for a part to be drawn: the one it is in, or the two ends of a line. */
+  within(part: string): readonly string[];
+  /** How a mistake names a part. */
+  name(part: string): string;
+  /** True when parts are known by their names only: then a part written one way may be one hidden under another. */
+  byName: boolean;
+}
+
+/** How the parts are known when a script is read without its drawing: by how they are written. */
+export const WRITTEN: Parts = {
+  within: () => [],
+  name: (part) => (part.startsWith('"') ? part : `"${part}"`),
+  byName: true,
+};
+
+/** True when a part is drawn in a world: neither it nor anything it is within is hidden. */
+export function isDrawn(world: World, parts: Parts, part: string, hidden: ReadonlySet<string> = world.hidden, seen = new Set<string>()): boolean {
+  if (hidden.has(part)) return false;
+  if (seen.has(part)) return true;
+  seen.add(part);
+  return parts.within(part).every((p) => isDrawn(world, parts, p, hidden, seen));
 }
 
 /**
@@ -74,7 +105,7 @@ function cloneWorld(w: World): World {
   for (const [id, s] of w.items) items.set(id, { ...s });
   const queues = new Map<string, string[]>();
   for (const [node, q] of w.queues) queues.set(node, q.slice());
-  return { items, queues };
+  return { items, queues, hidden: new Set(w.hidden) };
 }
 
 function freshState(decl: ItemDecl | undefined, id: string, node: string): ItemState {
@@ -126,24 +157,32 @@ function alreadyThere(event: ScriptEvent, id: string, why: string): ScriptError 
 }
 
 /**
- * Plays the script from the start and records where every item is after each step.
- * Events that move, change or remove an item that has not appeared yet (or has already left)
- * are dropped and reported as `unknown-item`; events that would put an item on the diagram
- * where it already is (`A at x`, a copy whose ID is taken) are dropped and reported as `bad-do`.
+ * Plays the script from the start and records where every item is after each step, and which
+ * parts are hidden. Events that move, change or remove an item that has not appeared yet (or has
+ * already left) are dropped and reported as `unknown-item`; events that would put an item on the
+ * diagram where it already is (`A at x`, a copy whose ID is taken) are dropped and reported as
+ * `bad-do`, and so are a `show` of a part that is shown and a `hide` of one that is hidden. Events
+ * that touch a part that is not drawn, and a `hide` that would take away a part items are on, are
+ * dropped and reported as `hidden-part`.
  */
-export function buildTimeline(script: Script): Timeline {
+export function buildTimeline(script: Script, parts: Parts = WRITTEN): Timeline {
   const decls = new Map<string, ItemDecl>();
   for (const d of script.items) decls.set(d.id, d);
 
-  const first: World = { items: new Map(), queues: new Map() };
+  const first: World = { items: new Map(), queues: new Map(), hidden: new Set(script.hidden.flatMap((h) => h.parts)) };
   const notes = new Notes();
   for (const n of script.notes) notes.set(n.node, 0, n.value);
-  for (const d of script.items) {
+  const errors: ScriptError[] = [];
+  const items = script.items.map((d) => {
+    if (d.at === null || isDrawn(first, parts, d.at)) return d;
+    errors.push(hiddenPart(d.line, parts.name(d.at), `"at" of @item ${d.id}: `));
+    return { ...d, at: null };
+  });
+  for (const d of items) {
     if (d.at !== null && !first.items.has(d.id)) place(first, d.id, freshState(d, d.id, d.at));
   }
 
   const worlds: World[] = [first];
-  const errors: ScriptError[] = [];
   const steps: Step[] = [];
   let world = first;
 
@@ -152,21 +191,92 @@ export function buildTimeline(script: Script): Timeline {
     const number = worlds.length;
     const kept: ScriptEvent[] = [];
     for (const e of step.events) {
-      if (e.type === 'note') notes.set(e.node, number, e.text);
-      const mistake = apply(world, e, decls);
+      const mistake = touchesHidden(world, e, parts) ?? apply(world, e, decls, parts);
       if (mistake) errors.push(mistake);
-      else kept.push(e);
+      else {
+        if (e.type === 'note') notes.set(e.node, number, e.text);
+        kept.push(e);
+      }
     }
     steps.push({ ...step, events: kept });
     worlds.push(world);
   }
 
-  return { worlds, notes, script: { ...script, steps }, errors };
+  return { worlds, notes, script: { ...script, items, steps }, errors };
+}
+
+function hiddenPart(line: number | null, name: string, prefix = ''): ScriptError {
+  return { kind: 'hidden-part', line, message: `${prefix}${name} is hidden at this step: show it first, in this step or an earlier one` };
+}
+
+/** The parts an event touches that must be drawn for it to happen. */
+function touched(w: World, e: ScriptEvent): string[] {
+  switch (e.type) {
+    case 'move':
+      return [...(w.items.has(e.item) || e.from === null ? [] : [e.from]), e.to, ...e.not];
+    case 'bounce':
+      return [...(w.items.has(e.item) || e.from === null ? [] : [e.from]), e.via, ...(e.to === null ? [] : [e.to])];
+    case 'at':
+      return [e.node];
+    case 'copy':
+      return [e.to];
+    case 'busy':
+    case 'flag':
+    case 'note':
+      return [e.node];
+    case 'focus':
+      return e.parts;
+    default:
+      return [];
+  }
+}
+
+/** The mistake for an event that touches a part that is not drawn at this point of its step. */
+function touchesHidden(w: World, e: ScriptEvent, parts: Parts): ScriptError | null {
+  for (const p of touched(w, e)) if (!isDrawn(w, parts, p)) return hiddenPart(e.line, parts.name(p));
+  return null;
+}
+
+/** Shows or hides parts (`show`, `hide`). Returns the mistake that keeps it from applying, or `null`. */
+function showOrHide(w: World, e: PartsEvent, parts: Parts): ScriptError | null {
+  const after = new Set(w.hidden);
+  for (const p of e.parts) {
+    if (e.type === 'show') {
+      if (!w.hidden.has(p)) {
+        // Known only by how they are written, a part may be one hidden under another way of writing it.
+        if (parts.byName && w.hidden.size > 0) continue;
+        if (isDrawn(w, parts, p)) return { kind: 'bad-do', line: e.line, message: `${parts.name(p)} is already shown at this step` };
+        return { kind: 'hidden-part', line: e.line, message: `${parts.name(p)} is in a part that is hidden at this step: show that part` };
+      }
+      after.delete(p);
+    } else {
+      if (w.hidden.has(p)) return { kind: 'bad-do', line: e.line, message: `${parts.name(p)} is already hidden at this step` };
+      after.add(p);
+    }
+  }
+  if (e.type === 'show') {
+    for (const p of e.parts) {
+      if (!isDrawn(w, parts, p, after)) return { kind: 'hidden-part', line: e.line, message: `${parts.name(p)} is in a part that is hidden at this step: show that part too` };
+    }
+  } else {
+    for (const [node, q] of w.queues) {
+      if (q.length === 0 || isDrawn(w, parts, node, after)) continue;
+      const p = e.parts.find((x) => x === node) ?? e.parts.find((x) => !isDrawn(w, parts, node, new Set([...w.hidden, x]))) ?? node;
+      return { kind: 'hidden-part', line: e.line, message: `${parts.name(p)} cannot be hidden while items are on ${p === node ? 'it' : parts.name(node)}: move them away or end them first` };
+    }
+  }
+  w.hidden = after;
+  return null;
 }
 
 /** Applies one event. Returns the mistake that keeps it from applying, or `null`. */
-function apply(w: World, e: ScriptEvent, decls: Map<string, ItemDecl>): ScriptError | null {
+function apply(w: World, e: ScriptEvent, decls: Map<string, ItemDecl>, parts: Parts): ScriptError | null {
   switch (e.type) {
+    case 'show':
+    case 'hide':
+      return showOrHide(w, e, parts);
+    case 'focus':
+      return null;
     case 'move':
     case 'bounce': {
       if (!w.items.has(e.item)) {

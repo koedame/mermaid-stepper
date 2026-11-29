@@ -15,6 +15,7 @@ export const FATAL_KINDS: ReadonlySet<ErrorKind> = new Set<ErrorKind>([
   'directive-in-script',
   'bare-comment',
   'script-in-front-matter',
+  'script-in-data',
   'unsupported-diagram',
   'over-limit',
   'unreadable-diagram',
@@ -24,9 +25,11 @@ export const FATAL_KINDS: ReadonlySet<ErrorKind> = new Set<ErrorKind>([
 
 /**
  * The kinds of diagrams that can be animated, by the name of their Mermaid syntax. The words that
- * start each kind are in `script/kinds.ts`, and the shape of its drawing in `diagram/read.ts`.
+ * start each kind are in `script/kinds.ts`, and the shape of its drawing in `diagram/kinds/`.
  */
-export type DiagramKind = 'flowchart' | 'stateDiagram' | 'classDiagram' | 'erDiagram' | 'requirementDiagram' | 'block' | 'swimlane' | 'usecase' | 'agentflow';
+export type DiagramKind =
+  | 'flowchart' | 'stateDiagram' | 'classDiagram' | 'erDiagram' | 'requirementDiagram' | 'block' | 'swimlane' | 'usecase' | 'agentflow'
+  | 'sequenceDiagram' | 'gantt' | 'journey' | 'timeline' | 'gitGraph' | 'kanban';
 export type Direction = 'TB' | 'BT' | 'LR' | 'RL';
 export type Mark = 'ok' | 'ng' | 'wait';
 
@@ -56,9 +59,23 @@ export interface ItemDecl {
   line: number | null;
 }
 
+/**
+ * A part of the diagram as a script names it, as written: an ID (`cache`), a text in quotes
+ * (`"Make tea"`, with `\"` and `\\` inside), or, in the kinds whose parts are numbered, a number
+ * (`#3`) or, where several parts can be named, a range (`#3..#5`, `#3..`).
+ */
+export type PartName = string;
+
 export interface NodeValue<T> {
-  node: string;
+  /** The part, as written (see `PartName`). */
+  node: PartName;
   value: T;
+  line: number | null;
+}
+
+/** The parts one `@hide` line keeps hidden from the start. */
+export interface HiddenParts {
+  parts: PartName[];
   line: number | null;
 }
 
@@ -133,6 +150,11 @@ export interface NoteEvent extends EventBase {
   /** `null` clears the note (`note x -`). */
   text: string | null;
 }
+/** `focus`, `show` and `hide`: parts lit for one step, or shown or hidden from this step on. */
+export interface PartsEvent extends EventBase {
+  type: 'focus' | 'show' | 'hide';
+  parts: PartName[];
+}
 
 export type ItemEvent =
   | MoveEvent
@@ -143,7 +165,7 @@ export type ItemEvent =
   | LabelEvent
   | ToneEvent
   | MarkEvent;
-export type NodeEvent = BusyEvent | FlagEvent | NoteEvent;
+export type NodeEvent = BusyEvent | FlagEvent | NoteEvent | PartsEvent;
 export type ScriptEvent = ItemEvent | NodeEvent;
 
 export interface Step {
@@ -166,6 +188,8 @@ export interface Script {
   items: ItemDecl[];
   caps: NodeValue<number>[];
   notes: NodeValue<string>[];
+  /** The parts hidden from the start (`@hide`). */
+  hidden: HiddenParts[];
   legend: LegendText[];
   options: Partial<Options>;
   steps: Step[];
@@ -196,4 +220,6 @@ export const LIMITS = {
   pushedText: 50_000,
   /** Free places from `@cap`, added up over every node. */
   places: 1_000,
+  /** Parts named in one `focus`, `show`, `hide` or `@hide` line (a range counts as one). */
+  partsPerLine: 100,
 } as const;

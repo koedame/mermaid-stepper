@@ -2,6 +2,7 @@ import { LIMITS } from './types.js';
 import type {
   DiagramKind,
   Direction,
+  HiddenParts,
   ItemDecl,
   LegendText,
   NodeValue,
@@ -12,11 +13,12 @@ import type {
   Step,
 } from './types.js';
 import { isOptionName, optionRange, readOption, toNumber } from './options.js';
-import { isError, parseEvent, RESERVED_ITEM_IDS } from './event.js';
+import { isError, noItems, parseEvent, partList, RESERVED_ITEM_IDS } from './event.js';
 import { buildTimeline } from './timeline.js';
 import { Budget, eventItems } from './budget.js';
 import { DIRECTIVES, EFFECTS, isOneOf } from './vocabulary.js';
-import { KIND_WORDS, KINDS, kindOfWord } from './kinds.js';
+import { COLON_WORDS, KIND_WORDS, KINDS, kindOfWord, syntaxOf, type KindSyntax } from './kinds.js';
+import { isMistake, Words, type NameMistake } from './parts.js';
 
 /**
  * A line that is a script directive: `%% @word rest`, indented or not. The `s` flag lets the rest
@@ -97,7 +99,7 @@ export function parse(source: string): ParseResult {
     });
     return { script: null, errors: sortErrors(errors) };
   }
-  const reader = new Reader(header.kind, header.direction, errors);
+  const reader = new Reader(syntaxOf(header.kind), header.direction, errors);
   const frontMatter = frontMatterEnd(lines);
   lines.forEach((text, i) => {
     if (i > frontMatter) reader.read(text, i + 1);
@@ -139,7 +141,21 @@ export function frontMatterEnd(lines: string[]): number {
 function lint(lines: string[]): ScriptError[] {
   const errors: ScriptError[] = [];
   const frontMatter = frontMatterEnd(lines);
+  // An event modeling diagram: Mermaid 12 draws the lines inside a `data … { … }` block, comments too.
+  const dataBlocks = readHeader(lines).word === 'eventmodeling';
+  let inData = false;
   lines.forEach((text, i) => {
+    if (dataBlocks && i > frontMatter) {
+      if (!inData && !COMMENT_LINE.test(text) && DATA_BLOCK.test(text)) {
+        inData = true;
+        return;
+      }
+      if (inData && /^\s*\}/.test(text)) inData = false;
+      else if (inData && DIRECTIVE_LINE.test(text)) {
+        errors.push({ kind: 'script-in-data', line: i + 1, message: 'Mermaid 12 draws every line inside a "data { … }" block of an event modeling diagram, comments too, so this script line would show in the box; move it out of the block' });
+        return;
+      }
+    }
     const line = i + 1;
     if (/^[^\S\n]*%%$/.test(text)) {
       errors.push({ kind: 'bare-comment', line, message: 'Mermaid reads a line with only "%%" as diagram code in some diagrams (a node called "%%" in a flowchart, a failure in an ER diagram); write some text after it or remove it' });
@@ -159,6 +175,9 @@ function lint(lines: string[]): ScriptError[] {
   return errors;
 }
 
+/** A line that opens a `data … {` block of an event modeling diagram, its lines on the lines after it. */
+const DATA_BLOCK = /^\s*data\b[^{]*\{\s*$/;
+
 interface Header {
   kind: DiagramKind | null;
   direction: Direction;
@@ -166,7 +185,7 @@ interface Header {
 }
 
 /** The first words of the kinds that can be animated, longest first, so that `stateDiagram-v2` is not read as `stateDiagram`. They are letters, digits and "-", which a pattern takes as they are. */
-const KIND = new RegExp(`^(${[...KIND_WORDS].sort((a, b) => b.length - a.length).join('|')})(?=[\\s;]|$)[^\\S\\n]*(TB|TD|BT|LR|RL)?`);
+const KIND = new RegExp(`^(${[...KIND_WORDS].sort((a, b) => b.length - a.length).map((w) => (COLON_WORDS.includes(w) ? `${w}(?=[\\s;:]|$)` : `${w}(?=[\\s;]|$)`)).join('|')})[^\\S\\n]*(TB|TD|BT|LR|RL)?`);
 const DIRECTION = /^direction\s+(TB|TD|BT|LR|RL)\b/;
 /** The kinds named in the mistake for a diagram that cannot be animated. */
 const KIND_NAMES = KINDS.map((k) => k.words.join(' / ')).join(', ');
@@ -235,6 +254,7 @@ class Reader {
   private readonly items: ItemDecl[] = [];
   private readonly caps: NodeValue<number>[] = [];
   private readonly notes: NodeValue<string>[] = [];
+  private readonly hidden: HiddenParts[] = [];
   private readonly legend: LegendText[] = [];
   private readonly options: Partial<Options> = {};
   private readonly steps: Step[] = [];
@@ -247,20 +267,21 @@ class Reader {
   private places = 0;
 
   constructor(
-    private readonly kind: DiagramKind,
+    private readonly syntax: KindSyntax,
     private readonly direction: Direction,
     private readonly errors: ScriptError[],
   ) {}
 
   finish(): Script {
     return {
-      kind: this.kind,
+      kind: this.syntax.kind,
       direction: this.direction,
       title: this.title,
       claim: this.claim,
       items: this.items,
       caps: this.caps,
       notes: this.notes,
+      hidden: this.hidden,
       legend: this.legend,
       options: this.options,
       steps: this.steps,
@@ -286,6 +307,7 @@ class Reader {
       case 'item': this.readItem(body, line); break;
       case 'cap': this.readCap(body, line); break;
       case 'note': this.readNote(body, line); break;
+      case 'hide': this.readHide(body, line); break;
       case 'legend': this.readLegend(body, line); break;
       case 'option': this.readOption(body, line); break;
       case 'beat': this.beat = body; break;
@@ -315,23 +337,35 @@ class Reader {
     return false;
   }
 
+  /** A mistake in a part name of a directive. Directives give `bad-value` where events give `bad-do`. */
+  private nameError(directive: string, line: number, m: NameMistake): void {
+    this.error(m.kind === 'bad-do' ? 'bad-value' : m.kind, line, `${directive}: ${m.why}`);
+  }
+
   private readItem(body: string, line: number): void {
-    const [id, ...words] = body.split(/\s+/).filter((w) => w !== '');
+    if (!this.syntax.items) return void this.errors.push(noItems(this.syntax, line, '@item'));
+    const words = new Words(body, this.syntax);
+    const id = words.word();
     if (id === undefined) return this.error('bad-value', line, 'Write an item ID after "@item"');
     if (RESERVED_ITEM_IDS.has(id)) return this.error('bad-value', line, `"${id}" cannot be an item ID`);
     const decl: ItemDecl = { id, label: null, tone: null, at: null, width: null, line };
     const label: string[] = [];
-    for (const w of words) {
+    for (let w = words.peek(); w !== undefined; w = words.peek()) {
       const kv = /^(tone|at|w)=(.*)$/s.exec(w);
       if (!kv) {
-        label.push(w);
+        label.push(words.word() as string);
         continue;
       }
       const value = kv[2] as string;
       if (kv[1] === 'at') {
         if (value === '') return this.error('bad-value', line, 'Write a node ID after "at="');
-        decl.at = value;
-      } else if (kv[1] === 'tone') {
+        const at = words.part(false, 'at=');
+        if (isMistake(at)) return this.nameError(`@item ${id}`, line, at);
+        decl.at = at as string;
+        continue;
+      }
+      words.word();
+      if (kv[1] === 'tone') {
         const n = toNumber(value);
         if (n === null || !Number.isInteger(n) || n < 1 || n > 6) return this.error('bad-value', line, 'tone must be an integer from 1 to 6');
         decl.tone = n;
@@ -347,8 +381,12 @@ class Reader {
   }
 
   private readCap(body: string, line: number): void {
-    const [node, count, ...extra] = body.split(/\s+/).filter((w) => w !== '');
+    if (!this.syntax.items) return void this.errors.push(noItems(this.syntax, line, '@cap'));
+    const words = new Words(body, this.syntax);
+    const node = words.part(false);
     if (node === undefined) return this.error('bad-value', line, 'Write "@cap <node> <count>"');
+    if (isMistake(node)) return this.nameError('@cap', line, node);
+    const [count, ...extra] = words.rest();
     const n = count === undefined ? 1 : toNumber(count);
     if (extra.length > 0 || n === null || !Number.isInteger(n) || n < 1 || n > 50) {
       return this.error('bad-value', line, 'The count after "@cap <node>" must be an integer from 1 to 50');
@@ -365,11 +403,26 @@ class Reader {
   }
 
   private readNote(body: string, line: number): void {
-    const m = /^(\S+)\s*(.*)$/s.exec(body);
-    if (!m) return this.error('bad-value', line, 'Write "@note <node> <text>"');
-    const node = m[1] as string;
+    const words = new Words(body, this.syntax);
+    const node = words.part(false);
+    if (node === undefined) return this.error('bad-value', line, 'Write "@note <node> <text>"');
+    if (isMistake(node)) return this.nameError('@note', line, node);
     if (!this.count(this.budget.take([], [node]), line)) return;
-    this.notes.push({ node, value: m[2] as string, line });
+    this.notes.push({ node, value: words.remainder(), line });
+  }
+
+  private readHide(body: string, line: number): void {
+    const parts = partList(
+      new Words(body, this.syntax),
+      (m) => ({ kind: m.kind === 'bad-do' ? 'bad-value' : m.kind, line, message: `@hide: ${m.why}` }),
+      () => ({ kind: 'over-limit', line, message: `At most ${LIMITS.partsPerLine} parts can be named in one focus, show, hide or @hide line` }),
+    );
+    if (!Array.isArray(parts)) {
+      if (parts.kind === 'over-limit') return this.overLimit(line, `${parts.message}; the diagram is left static`);
+      return void this.errors.push(parts);
+    }
+    if (parts.length === 0) return this.error('bad-value', line, 'Write the parts to hide from the start after "@hide"');
+    this.hidden.push({ parts, line });
   }
 
   private readLegend(body: string, line: number): void {
@@ -418,7 +471,7 @@ class Reader {
 
   private readDo(body: string, line: number): void {
     if (!this.current) return this.error('do-before-step', line, '"@do" must come after a "@step"');
-    const event = parseEvent(body, line);
+    const event = parseEvent(body, line, this.syntax);
     if (isError(event)) {
       if (event.kind === 'over-limit') return this.overLimit(line, `${event.message}; the diagram is left static`);
       this.errors.push(event);
