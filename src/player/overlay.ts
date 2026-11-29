@@ -674,9 +674,10 @@ export class Overlay {
       const node = this.scene.map.nodes.get(id);
       if (node?.element.id && plan?.active.includes(id)) {
         const n = `${this.scope} #${CSS.escape(node.element.id)}`;
-        const shapes = ['> rect', '> polygon', '> circle', '> ellipse', '> path', '.label-container', '.label-container > path'].map((s) => `${n} ${s}`).join(', ');
+        const { shapes, outlines } = this.scene.map.paint;
         const paint = this.paintOf(id, tone);
-        rules.push(`${shapes} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important;${paint.fill === null ? '' : ` fill: ${paint.fill} !important;`} }`);
+        rules.push(`${shapes.map((s) => `${n} ${s}`).join(', ')} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important;${paint.fill === null ? '' : ` fill: ${paint.fill} !important;`} }`);
+        if (outlines.length > 0) rules.push(`${outlines.map((s) => `${n} ${s}`).join(', ')} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important; }`);
       }
       const bar = step > 0 ? this.bars.get(id)?.find((b) => step >= b.start && step < b.start + b.count) : undefined;
       const working = !!bar && !(step === bar.start + bar.count - 1 && t >= 1);
@@ -809,9 +810,11 @@ export class Overlay {
       rules.push(`${sel} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important; stroke-dasharray: 5 5 !important; }`);
     } else {
       const anyEnd = this.edges.find((x) => x.markerEnd)?.markerEnd ?? null;
-      // One-way travel shows a head only at the end it goes to; a round trip keeps the edge's own heads.
-      const start = oneWay ? (forward ? 'none' : this.toneMarker(edge.markerEnd ?? anyEnd, tone, true)) : this.toneMarker(edge.markerStart, tone);
-      const end = oneWay ? (forward ? this.toneMarker(edge.markerEnd ?? anyEnd, tone) : 'none') : this.toneMarker(edge.markerEnd, tone);
+      // One-way travel shows a head only at the end it goes to; a round trip keeps the edge's own heads,
+      // and so does an edge whose ends are part of the notation (a class diagram's inheritance, say).
+      const own = !oneWay || this.scene.map.notation;
+      const start = own ? this.toneMarker(edge.markerStart, tone) : forward ? 'none' : this.toneMarker(edge.markerEnd ?? anyEnd, tone, true);
+      const end = own ? this.toneMarker(edge.markerEnd, tone) : forward ? this.toneMarker(edge.markerEnd ?? anyEnd, tone) : 'none';
       // Without a toned copy of an arrowhead, the edge keeps the arrowheads it was drawn with.
       const heads = start !== null && end !== null ? ` marker-start: ${start} !important; marker-end: ${end} !important;` : '';
       rules.push(`${sel} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important;${heads} }`);

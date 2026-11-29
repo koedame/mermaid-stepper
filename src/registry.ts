@@ -273,7 +273,7 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
   const snapshot = { parent: svg.parentNode, next: svg.nextSibling, attrs: svg.getAttributeNames().map((n) => [n, svg.getAttribute(n) as string] as const) };
   let player: Player;
   try {
-    const map = readDiagram(svg);
+    const map = readDiagram(svg, result.script.kind);
     if (!map) {
       if (!warnedUnreadable) {
         warnedUnreadable = true;

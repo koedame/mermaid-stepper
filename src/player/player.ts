@@ -546,7 +546,7 @@ export class Player {
   /** A diagram drawn while hidden has no sizes yet; lay it out once it is shown. */
   private waitForSize(): void {
     this.resizeWatch = new ResizeObserver(() => this.guard('layout', () => {
-      const map = readDiagram(this.svg);
+      const map = readDiagram(this.svg, this.script.kind);
       if (!map || !hasSize(map)) {
         // Shown, but still no node to read: the drawing has a shape this library does not know.
         const box = this.svg.getBoundingClientRect();
