@@ -261,17 +261,24 @@ for (const [name, steps] of Object.entries(STEPS)) {
   });
 }
 
-test('when the git graph example is played, the item follows the arrows between commits', async ({ page, site }) => {
+test('when the git graph example is played, the item follows the arrows between commits, and the path it takes is drawn on the arrow', async ({ page, site }) => {
   await open(page, site, kindExample('gitgraph'));
   await at(page, 2, 0.5);
-  const it = await page.evaluate(() => window.__T.items('#d1')['HEAD']!);
-  const arrow = await page.evaluate(() => {
+  const { item, arrow, drawn } = await page.evaluate(() => {
     const svg = document.querySelector('#d1 svg') as SVGSVGElement;
     const map = window.__T.readDiagram(svg)!;
-    return map.edges.find((e) => e.from === '@commit:2' && e.to === '@commit:3')!.points;
+    const d = svg.querySelector('.ms-line-on:not([display="none"])')?.getAttribute('d') ?? '';
+    return {
+      item: window.__T.items('#d1')['HEAD']!,
+      arrow: map.edges.find((e) => e.from === '@commit:2' && e.to === '@commit:3')!.points,
+      drawn: [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])] as [number, number]),
+    };
   });
-  expect(it.visible).toBe(true);
-  expect(Math.abs(it.x - (arrow[0]![0] + arrow[arrow.length - 1]![0]) / 2)).toBeLessThan(30);
+  expect(item.visible).toBe(true);
+  expect(Math.abs(item.x - (arrow[0]![0] + arrow[arrow.length - 1]![0]) / 2)).toBeLessThan(30);
+  expect(drawn.length).toBeGreaterThan(1);
+  const far = await page.evaluate(([pts, line]) => Math.max(...pts.map((p) => window.__T.distanceToPolyline(p, line))), [drawn, arrow] as const);
+  expect(far).toBeLessThan(1);
 });
 
 test('when a sequence diagram is drawn by a page that loads Mermaid as a module, focus, show and hide work there too', async ({ page, site }) => {
