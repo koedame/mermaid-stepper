@@ -11,7 +11,7 @@
     // An address with no file gets 404.html with status 404, not the home page.
     "not_found_handling": "404-page"
   },
-  "routes": [{ "pattern": "mermaid-stepper.koeda.me", "custom_domain": true }],
+  "routes": [{ "pattern": "mermaid-stepper.koeda.me/*", "zone_name": "koeda.me" }],
   // Served there and nowhere else: no *.workers.dev address, no preview addresses.
   "workers_dev": false,
   "preview_urls": false
