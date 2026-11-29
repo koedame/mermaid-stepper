@@ -1,0 +1,29 @@
+C4Container
+  title Signing in
+  Person(user, "Customer")
+  System_Boundary(shop, "Shop") {
+    Container(web, "Web app", "React")
+    Container(api, "API", "Go")
+    ContainerDb(db, "Accounts", "Postgres")
+  }
+  System_Ext(mail, "Email service")
+  Rel(user, web, "Signs in")
+  Rel(web, api, "Sends the password", "HTTPS")
+  Rel(api, db, "Checks the password hash")
+  Rel(api, mail, "Sends a one-time code")
+
+  %% @title What happens when a customer signs in
+  %% @claim The password stops at the API; only a one-time code leaves the shop
+  %% @item P password tone=5 w=70
+  %% @item C code tone=2 w=40
+  %% @hide mail
+  %% @step Sign in: the customer types a password into the web app
+  %% @do P user -> web
+  %% @step Send: the web app passes it on to the API over HTTPS
+  %% @do P -> api
+  %% @step Check: the API compares it with the hash it keeps
+  %% @do focus #3 db
+  %% @do P ok
+  %% @step Code: a one-time code goes out by email, never the password
+  %% @do show mail
+  %% @do C api -> mail
