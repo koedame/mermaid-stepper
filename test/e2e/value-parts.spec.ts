@@ -364,11 +364,19 @@ for (const [kind, big] of Object.entries(LARGE)) {
       script: `mermaid.render('big', ${JSON.stringify(big.source)}).then((r) => { document.body.insertAdjacentHTML('beforeend', '<div id="host">' + r.svg + '</div>'); window.done = true; });`,
     }));
     await waitForDone(page);
+    // The library's own part of opening, with the style of the page worked out, as the browser must
+    // before it shows the picture: the best of three attempts.
     const r = await page.evaluate((s) => {
       const host = document.getElementById('host')!;
-      const t0 = performance.now();
-      const player = window.mermaidStepper.attach(host, s);
-      const ms = performance.now() - t0;
+      let ms = Infinity;
+      let player = null;
+      for (let k = 0; k < 3; k++) {
+        window.mermaidStepper.get(host)?.destroy();
+        const t0 = performance.now();
+        player = window.mermaidStepper.attach(host, s);
+        void document.documentElement.offsetHeight;
+        ms = Math.min(ms, performance.now() - t0);
+      }
       return { ms, player: player !== null, errors: player ? player.errors.map((e) => e.kind) : window.__T.shownErrors('host').map((e) => e.kind), parts: window.__T.readDiagram(host.querySelector('svg') as SVGSVGElement, s)?.parts.length ?? 0 };
     }, scripted);
     test.info().annotations.push({ type: 'attach', description: `${Math.round(r.ms)} ms` });
