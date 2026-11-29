@@ -287,6 +287,78 @@ test('when a use case diagram is drawn from a string by a Mermaid that does not 
   site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: Mermaid could not draw the diagram "uc"\. This Mermaid does not know "usecase-beta" diagrams, so it could not draw this one \("usecase-beta" needs Mermaid 12\.0 or later\)\.$/)]);
 });
 
+/** Diagrams whose relations end in marks of their notation, with an item that goes along one relation. */
+const NOTATION: [string, string][] = [
+  ['a class diagram (an inheritance triangle, against the way the relation is drawn)', 'classDiagram\n  direction LR\n  Animal <|-- Dog\n  Animal *-- Leg\n  %% @item x at=Dog\n  %% @step s\n  %% @do x -> Animal'],
+  ['an ER diagram (a bar and a crow\'s foot with a circle)', 'erDiagram\n  direction LR\n  CUSTOMER ||--o{ ORDER : places\n  %% @item x at=CUSTOMER\n  %% @step s\n  %% @do x -> ORDER'],
+];
+
+for (const [name, source] of NOTATION) {
+  test(`when an item goes one way along a relation of ${name}, the lit relation keeps its own end marks: copies of them, as hollow as the originals, at the size they were drawn`, async ({ page, site }) => {
+    await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: RUN }));
+    await waitForDone(page);
+    const ends = await page.evaluate(() => {
+      const paths = Array.from(document.querySelectorAll<SVGPathElement>('#d1 .edgePaths path, #d1 path[data-edge="true"]'));
+      // The width each line was drawn with, before any is lit.
+      window.mermaidStepper.players[0]!.goto(0, 1);
+      const drawn = new Map(paths.map((p) => [p, parseFloat(getComputedStyle(p).strokeWidth) || 1]));
+      window.mermaidStepper.players[0]!.goto(1, 1);
+      const lit = paths.filter((p) => getComputedStyle(p).strokeWidth === '2.5px');
+      const width = (m: SVGMarkerElement, attr: string) => Number(m.getAttribute(attr)) || 3;
+      return lit.flatMap((path) => (['start', 'end'] as const).flatMap((end) => {
+        const original = /#([^)"']+)/.exec(path.getAttribute(`marker-${end}`) ?? '')?.[1];
+        if (!original) return [];
+        const shown = /#([^)"']+)/.exec(getComputedStyle(path).getPropertyValue(`marker-${end}`))?.[1] ?? 'none';
+        const from = document.getElementById(original) as unknown as SVGMarkerElement;
+        const copy = document.getElementById(shown) as unknown as SVGMarkerElement | null;
+        const fills = (m: Element | null) => Array.from(m?.querySelectorAll('path, circle, polygon') ?? []).map((c) => getComputedStyle(c).fill);
+        const lineWidth = from.getAttribute('markerUnits') === 'userSpaceOnUse' ? 1 : drawn.get(path) ?? 1;
+        return [{
+          end,
+          original,
+          shown,
+          copyOf: shown.startsWith(`${original}-ms`),
+          fills: { original: fills(from), copy: fills(copy) },
+          size: copy ? { units: copy.getAttribute('markerUnits'), wide: width(copy, 'markerWidth'), expected: width(from, 'markerWidth') * lineWidth } : null,
+        }];
+      }));
+    });
+    expect(ends.length, 'end marks on the lit relation').toBeGreaterThan(0);
+    for (const e of ends) {
+      expect(e.copyOf, `${e.end}: ${e.shown} is a copy of ${e.original}`).toBe(true);
+      // A part filled in the colour of the line takes the tone; a hollow part keeps its own fill.
+      e.fills.original.forEach((fill, k) => {
+        if (/none|rgba\(0, 0, 0, 0\)|rgb\(255, 255, 255\)/.test(fill)) expect(e.fills.copy[k], `${e.end}: part ${k} stays hollow`).toBe(fill);
+      });
+      expect(e.size?.units, `${e.end}: units`).toBe('userSpaceOnUse');
+      expect(e.size?.wide, `${e.end}: width`).toBeCloseTo(e.size?.expected ?? NaN, 3);
+    }
+  });
+}
+
+test('when a step lights a use case actor, its stick figure is outlined in the tone made for a light diagram', async ({ page, site, mermaid }) => {
+  await site.open(scriptPage({ diagrams: [kindExample('usecase')], harness: true, init: { startOnLoad: false }, script: RUN }));
+  await waitForDone(page);
+  if (seriesOf(mermaid) < 12) {
+    expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
+    return;
+  }
+  const stroke = await page.evaluate(() => {
+    window.mermaidStepper.players[0]!.goto(3, 1);
+    const map = window.__T.readDiagram(document.querySelector('#d1 svg') as SVGSVGElement)!;
+    const stick = map.nodes.get('clerk')!.element.querySelector('.usecase-actor-stick')!;
+    return { width: getComputedStyle(stick).strokeWidth, colour: getComputedStyle(stick).stroke };
+  });
+  expect(stroke).toEqual({ width: '2.5px', colour: 'rgb(44, 108, 176)' });
+});
+
+test('when a class diagram has multiplicities at the ends of a relation, they are read as text that items keep clear of, with the relation\'s label', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: ['classDiagram\n  direction LR\n  Order "1" --> "*" Line : holds\n  %% @step s\n  %% @do x at Order'], harness: true, init: { startOnLoad: false }, script: RUN }));
+  await waitForDone(page);
+  const texts = await page.evaluate(() => window.__T.readDiagram(document.querySelector('#d1 svg') as SVGSVGElement)!.labels.length);
+  expect(texts).toBe(3);
+});
+
 /** A drawing made by hand in the shape Mermaid draws a kind: two nodes, and inside a label of one, SVG that looks like a node and an edge. */
 const FORGED: { kind: Parameters<typeof window.__T.idsAs>[1]; node: (id: string, k: number) => string }[] = [
   { kind: 'classDiagram', node: (id, k) => `hand-classId-${id}-${k}` },
