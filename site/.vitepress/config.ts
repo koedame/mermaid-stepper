@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type HeadConfig } from 'vitepress';
 import { finishBuild } from './build-end.ts';
 import { siteMarkdown } from './markdown.ts';
+import { addScriptColours, scriptColourCheck, scriptLanguages } from './script-colours.ts';
 import { NPM_URL, PACKAGE, REPO_URL, SITE_URL, TAGLINE } from './site.ts';
 
 const src = (file: string) => fileURLToPath(new URL(`../../src/${file}`, import.meta.url));
@@ -33,6 +34,10 @@ export default defineConfig({
   sitemap: { hostname: SITE_URL },
   markdown: {
     config: siteMarkdown,
+    // The script lines of a ```mermaid block have colours of their own (script-colours.ts).
+    languages: scriptLanguages,
+    shikiSetup: addScriptColours,
+    codeTransformers: [scriptColourCheck()],
   },
   vite: {
     // The site runs the library from its source, the same code the npm package is built from.

@@ -21,6 +21,59 @@
   --vp-c-brand-soft: rgba(110, 168, 230, 0.16);
 }
 
+/* The colours of the parts of a script line, in the code blocks and in the playground's editor
+   (script-highlight.ts). On the code background (#f6f6f7 light, #161618 dark) each has a contrast of
+   4.75:1 or more. The directive, the IDs and the text also differ in lightness (the directive the
+   lightest on light, the darkest on dark), so they stay apart where colours look alike; the directive
+   and the name of a step are bold too. Text and comments keep the colours the code blocks give them. */
+:root {
+  --ms-hl-directive: #914ad0;
+  --ms-hl-item: #024991;
+  --ms-hl-node: #7a3601;
+  --ms-hl-word: #ce2744;
+  --ms-hl-value: #046438;
+  --ms-hl-text: #24292e;
+  --ms-hl-name: var(--ms-hl-text);
+  --ms-hl-comment: #62687b;
+}
+
+.dark {
+  --ms-hl-directive: #a964eb;
+  --ms-hl-item: #66b2fe;
+  --ms-hl-node: #f99532;
+  --ms-hl-word: #ed4865;
+  --ms-hl-value: #09aa70;
+  --ms-hl-text: #e1e4e8;
+  --ms-hl-comment: #818e99;
+}
+
+.ms-hl-directive {
+  color: var(--ms-hl-directive);
+  font-weight: 700;
+}
+.ms-hl-item {
+  color: var(--ms-hl-item);
+}
+.ms-hl-node {
+  color: var(--ms-hl-node);
+}
+.ms-hl-word {
+  color: var(--ms-hl-word);
+}
+.ms-hl-value {
+  color: var(--ms-hl-value);
+}
+.ms-hl-name {
+  color: var(--ms-hl-name);
+  font-weight: 700;
+}
+.ms-hl-text {
+  color: var(--ms-hl-text);
+}
+.ms-hl-comment {
+  color: var(--ms-hl-comment);
+}
+
 /* Keyboard focus is always visible. */
 :where(a, button, select, textarea, input, summary, [tabindex]):focus-visible {
   outline: 2px solid var(--vp-c-brand-2);
