@@ -10,6 +10,8 @@ mermaid-stepper animates these types of diagram, each with its own page:
 - [Class diagrams](/diagrams/class), [ER diagrams](/diagrams/er) and [requirement diagrams](/diagrams/requirement)
 - [Block diagrams](/diagrams/block) and [swimlanes](/diagrams/swimlane)
 - [Sequence diagrams](/diagrams/sequence), [Gantt charts](/diagrams/gantt), [user journeys](/diagrams/journey), [timelines](/diagrams/timeline), [git graphs](/diagrams/gitgraph) and [kanban boards](/diagrams/kanban)
+- [Mindmaps](/diagrams/mindmap), [tree views](/diagrams/treeview) and [Ishikawa diagrams](/diagrams/ishikawa)
+- [Architecture diagrams](/diagrams/architecture), [C4 diagrams](/diagrams/c4), [event models](/diagrams/eventmodeling) and [Wardley maps](/diagrams/wardley)
 - With Mermaid 12: [use case diagrams](/diagrams/usecase) and [agentflows](/diagrams/agentflow)
 
 The script is the same for all of them. The table lists every type of Mermaid diagram:
