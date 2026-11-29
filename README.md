@@ -2,7 +2,7 @@
 
 # mermaid-stepper
 
-**Step-by-step animation for [Mermaid](https://mermaid.js.org/) flowcharts and state diagrams, written as plain Mermaid comments.**
+**Step-by-step animation for [Mermaid](https://mermaid.js.org/) diagrams, written as plain Mermaid comments.**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.gif">
@@ -14,11 +14,11 @@
 ![Mermaid 11 | 12](https://img.shields.io/badge/mermaid-11%20%7C%2012-2c6cb0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2c6cb0)](./LICENSE)
 
-[Getting started](#getting-started) · [The script](#the-script) · [Controls](#controls) · [API](#api) · [For AI agents](#for-ai-agents) · [Limitations](#limitations)
+[Getting started](#getting-started) · [Diagram types](#diagram-types) · [The script](#the-script) · [Controls](#controls) · [API](#api) · [For AI agents](#for-ai-agents) · [Limitations](#limitations)
 
 </div>
 
-You write an ordinary Mermaid `flowchart` or `stateDiagram-v2`, then add a script for the animation in comment lines that start with `%% @`. Because the script lives in comments:
+You write an ordinary Mermaid diagram (a flowchart, a state, class, ER, requirement or block diagram, and [more](#diagram-types)), then add a script for the animation in comment lines that start with `%% @`. Because the script lives in comments:
 
 - Any tool that renders Mermaid (GitHub, GitLab, editors) still shows the diagram as a normal static diagram, with no errors.
 - With mermaid-stepper loaded, the same source becomes a diagram you can step through: items move along the arrows, queue up, get turned away, take one path and not the other.
@@ -59,7 +59,7 @@ More examples are in [`examples/`](./examples/).
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.1.0/dist/mermaid-stepper.min.js" integrity="sha384-QN8UN43C5iG5FtaDlyrvAwK4l+JKlYOb0tCOOuaI/Z+4lD357kmUJ0qIWvPVnISw" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.2.0/dist/mermaid-stepper.min.js" integrity="sha384-I+t+52DnJ9zYfHqAfLfewg9e3u96gAQ9aEPSkJhJ/r2e0hN27EhVNIZ/7CyUVSY/" crossorigin="anonymous"></script>
 ```
 
 The second line may be plain, `async` or `defer`, as long as it comes after Mermaid. It attaches to `window.mermaid` when it loads, so diagrams Mermaid draws from then on (on page load, or when the page calls `mermaid.run()` or `mermaid.init()`) get the controls. If it loads after Mermaid has already drawn the page, it says so in the console and those diagrams stay static.
@@ -109,6 +109,48 @@ A diagram that the page takes out and puts back (a tab that is detached while hi
 
 All three are also in the npm package.
 
+## Diagram types
+
+A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are named by the IDs written in the source, never by labels, and items follow the lines Mermaid draws between them. "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
+
+<!-- list: diagram-types -->
+| Diagram | First words | Animated | Places (what a script names) | Lines items follow |
+|---|---|---|---|---|
+| Flowchart | `flowchart` `graph` `flowchart-elk` | Yes | Node IDs, not subgraphs | Arrows |
+| State diagram | `stateDiagram-v2` `stateDiagram` | Yes | State IDs, not composite states or `[*]` | Transitions |
+| Class diagram | `classDiagram` `classDiagram-v2` | Yes | Class names | Relations |
+| ER diagram | `erDiagram` | Yes | Entity names | Relationships |
+| Requirement diagram | `requirementDiagram` | Yes | Requirement and element names | Relationships (`satisfies`, `verifies`…) |
+| Block diagram | `block-beta` `block` | Yes | Block IDs, not blocks that hold other blocks | Arrows |
+| Swimlane | `swimlane-beta` | Yes (beta) | Node IDs, not lanes | Arrows |
+| Use case diagram | `usecase-beta` | Mermaid 12 only (beta) | Actor and use case IDs, not system boundaries | Arrows |
+| Agentflow | `agentflow-beta` `agentflow` | Mermaid 12 only (`agentflow` from 12.3.0) | Node IDs, not flows | Arrows |
+| Sequence diagram | `sequenceDiagram` | Not yet | — | — |
+| Gantt | `gantt` | Not yet | — | — |
+| User journey | `journey` | Not yet | — | — |
+| Pie chart | `pie` | Not yet | — | — |
+| Quadrant chart | `quadrantChart` | Not yet | — | — |
+| Git graph | `gitGraph` | Not yet | — | — |
+| C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Not yet | — | — |
+| Mindmap | `mindmap` | Not yet | — | — |
+| Timeline | `timeline` | Not yet | — | — |
+| Sankey | `sankey` `sankey-beta` | Not yet | — | — |
+| XY chart | `xychart` `xychart-beta` | Not yet | — | — |
+| Packet | `packet` `packet-beta` | Not yet | — | — |
+| Kanban | `kanban` | Not yet | — | — |
+| Architecture | `architecture-beta` | Not yet (beta) | — | — |
+| Radar | `radar-beta` | Not yet (beta) | — | — |
+| Treemap | `treemap` `treemap-beta` | Not yet | — | — |
+| Venn | `venn-beta` | Not yet (beta) | — | — |
+| Ishikawa | `ishikawa` `ishikawa-beta` | Not yet | — | — |
+| Wardley map | `wardley-beta` | Not yet (beta) | — | — |
+| Cynefin | `cynefin-beta` | Not yet (beta) | — | — |
+| Tree view | `treeView-beta` | Not yet (beta) | — | — |
+| Event modeling | `eventmodeling` | Not yet | — | — |
+| Info | `info` | No: it draws only the version of Mermaid, so nothing can move | — | — |
+| ZenUML | `zenuml` | No: it is not bundled with Mermaid but added as an external diagram | — | — |
+| Railroad | `railroad-beta` `railroad-ebnf-beta` `railroad-abnf-beta` `railroad-peg-beta` | No (beta): its lines nest as a grammar rather than going from place to place | — | — |
+
 ## The script
 
 A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@word`, a space, and the rest of the line. Nodes are named by their Mermaid node ID, not by their label. Line numbers in error messages count from the first line of the source Mermaid reads.
@@ -144,7 +186,7 @@ The legend effects are `item` `move` `active` `slot` `work` `alt` `bounce` `flag
 | `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds (at `@dur 1`), divided by the speed. While playing, a step and the pause after it last at least 200 ms together |
 | `holdMs` | 0 to 20000 | `600` | Pause between steps while playing, in milliseconds divided by the speed |
 | `item` | 24 to 240 | `60` | Width of items |
-| `spacing` | `keep` `wide` | `keep` | `wide` draws this one diagram with Mermaid's dagre layout and wider gaps, so items have room |
+| `spacing` | `keep` `wide` | `keep` | `wide` draws this one diagram with wider gaps, so items have room: with Mermaid's dagre layout, except swimlanes (which keep their lanes) and block diagrams (which keep their grid) |
 
 ### Steps
 
@@ -211,7 +253,7 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `directive-in-script` | `%%{` in a script line | The diagram stays static |
 | `bare-comment` | A bare `%%` line | The diagram stays static |
 | `script-in-front-matter` | A script line inside the front matter | The diagram stays static |
-| `unsupported-diagram` | The diagram is not a flowchart, graph or state diagram | The diagram stays static |
+| `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, or the page's Mermaid does not have its type (a use case diagram or an agentflow with Mermaid 11) | The diagram stays static |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a pushed step is not added. After 100 mistakes from `push()`, later ones are not listed |
 | `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, or the Mermaid version is not supported. The message names these reasons | The diagram stays static |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static |
@@ -281,7 +323,7 @@ Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: {
 - Mermaid 11 and Mermaid 12 (the peer dependency is `^11.16.1 || ^12.2.0`).
 - Tested with 11.16.1, 11.17.2, 12.2.0 and 12.4.0: the lowest supported and the newest release of each series, in Chromium. The main tests (attaching, stepping, playing, switching views, listing mistakes, diagrams drawn while hidden) also run in Firefox and WebKit with 12.4.0.
 - The lowest supported releases are the first ones without known security advisories of their own. Every Mermaid 11 release depends on a KaTeX release with a known advisory; Mermaid uses KaTeX only to draw math in labels, and Mermaid 12.2.0 and later depend on a fixed KaTeX. Use the latest release of your series.
-- Diagram types: `flowchart` / `graph` and `stateDiagram-v2` / `stateDiagram`. Subgraphs and composite states cannot be used as places for items.
+- Diagram types: see [Diagram types](#diagram-types). Use case diagrams and agentflows need Mermaid 12.
 
 ## Limitations
 

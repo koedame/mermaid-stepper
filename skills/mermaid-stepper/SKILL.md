@@ -1,11 +1,11 @@
 ---
 name: mermaid-stepper
-description: Write Mermaid flowcharts and state diagrams that play step by step with mermaid-stepper, by adding a script of `%% @` comment lines to plain Mermaid, and put them on a web page. Use this skill when someone wants to animate a Mermaid diagram, or to explain a process, a queue, a state machine, a cache, a loop or an algorithm by showing items moving through it one step at a time, or asks for a diagram that can be played or stepped through. Also use it when a Mermaid source already has `%% @` lines or a page loads mermaid-stepper. Not for other Mermaid diagram types (sequence, class, Gantt and so on), which it cannot animate.
+description: Write Mermaid diagrams (flowcharts, state, class, ER, requirement, block and swimlane diagrams, and with Mermaid 12 use case diagrams and agentflows) that play step by step with mermaid-stepper, by adding a script of `%% @` comment lines to plain Mermaid, and put them on a web page. Use this skill when someone wants to animate a Mermaid diagram, or to explain a process, a queue, a state machine, a cache, a loop or an algorithm by showing items moving through it one step at a time, or asks for a diagram that can be played or stepped through. Also use it when a Mermaid source already has `%% @` lines or a page loads mermaid-stepper. Not for other Mermaid diagram types (sequence, Gantt, pie and so on), which it cannot animate yet.
 ---
 
 # mermaid-stepper
 
-mermaid-stepper adds time to a Mermaid diagram. You write an ordinary Mermaid `flowchart` or `stateDiagram-v2`, then a script in comment lines that start with `%% @`: items move along the arrows, queue up, get turned away, take one path and not the other. Mermaid lays out the diagram; you never write coordinates.
+mermaid-stepper adds time to a Mermaid diagram. You write an ordinary Mermaid diagram (a flowchart, a state, class, ER, requirement or block diagram, and the other types below), then a script in comment lines that start with `%% @`: items move along the arrows, queue up, get turned away, take one path and not the other. Mermaid lays out the diagram; you never write coordinates.
 
 The script is only comments, so the same source still renders as a static diagram anywhere Mermaid runs. On a page that loads mermaid-stepper, it gets step controls, a legend, a plain Mermaid view and an overview.
 
@@ -13,13 +13,55 @@ The script is only comments, so the same source still renders as a static diagra
 
 **Do not use it** when:
 
-- The diagram is not a `flowchart` / `graph` or `stateDiagram-v2` / `stateDiagram`. Sequence, class, ER, Gantt and other diagrams stay static.
-- Items would have to sit on a subgraph, a composite state or a state diagram's `[*]`. Those cannot be places; draw a named node instead.
+- The diagram is not one of the types in the table below. Sequence, Gantt and the other diagrams stay static.
+- Items would have to sit on a subgraph, a composite state, a state diagram's `[*]`, a lane, a system boundary, a flow or a block that holds other blocks. Those cannot be places; draw a named node instead.
 - Nothing changes over time. A plain diagram says it better.
 - The page draws Mermaid with `securityLevel: 'sandbox'`. Nothing can be laid over such diagrams.
 - The diagram uses the hand-drawn look (`look: handDrawn`): the hand-drawn look (`look: handDrawn`) is not supported; such diagrams stay static and are listed as a mistake.
 
-**More to read**: every rule of the syntax is in [docs/syntax.md](../../docs/syntax.md), and four worked examples are in [examples/](../../examples/): a queue (`queue.mmd`), an approval state diagram (`approval.mmd`), a CPU loop (`cpu.mmd`) and a cache with a hit and a miss (`cache.mmd`). Those links work inside the repository and the npm package; if this folder was copied out on its own, find both under `node_modules/mermaid-stepper/` or at https://github.com/koedame/mermaid-stepper.
+**More to read**: every rule of the syntax is in [docs/syntax.md](../../docs/syntax.md), and four worked examples are in [examples/](../../examples/): a queue (`queue.mmd`), an approval state diagram (`approval.mmd`), a CPU loop (`cpu.mmd`) and a cache with a hit and a miss (`cache.mmd`). There is also one example of each other type: `class.mmd`, `er.mmd`, `requirement.mmd`, `block.mmd`, `swimlane.mmd`, `usecase.mmd` and `agentflow.mmd`. Those links work inside the repository and the npm package; if this folder was copied out on its own, find both under `node_modules/mermaid-stepper/` or at https://github.com/koedame/mermaid-stepper.
+
+## Diagram types
+
+A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are named by the IDs written in the source, never by labels, and items follow the lines Mermaid draws between them. "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
+
+<!-- list: diagram-types -->
+| Diagram | First words | Animated | Places (what a script names) | Lines items follow |
+|---|---|---|---|---|
+| Flowchart | `flowchart` `graph` `flowchart-elk` | Yes | Node IDs, not subgraphs | Arrows |
+| State diagram | `stateDiagram-v2` `stateDiagram` | Yes | State IDs, not composite states or `[*]` | Transitions |
+| Class diagram | `classDiagram` `classDiagram-v2` | Yes | Class names | Relations |
+| ER diagram | `erDiagram` | Yes | Entity names | Relationships |
+| Requirement diagram | `requirementDiagram` | Yes | Requirement and element names | Relationships (`satisfies`, `verifies`…) |
+| Block diagram | `block-beta` `block` | Yes | Block IDs, not blocks that hold other blocks | Arrows |
+| Swimlane | `swimlane-beta` | Yes (beta) | Node IDs, not lanes | Arrows |
+| Use case diagram | `usecase-beta` | Mermaid 12 only (beta) | Actor and use case IDs, not system boundaries | Arrows |
+| Agentflow | `agentflow-beta` `agentflow` | Mermaid 12 only (`agentflow` from 12.3.0) | Node IDs, not flows | Arrows |
+| Sequence diagram | `sequenceDiagram` | Not yet | — | — |
+| Gantt | `gantt` | Not yet | — | — |
+| User journey | `journey` | Not yet | — | — |
+| Pie chart | `pie` | Not yet | — | — |
+| Quadrant chart | `quadrantChart` | Not yet | — | — |
+| Git graph | `gitGraph` | Not yet | — | — |
+| C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Not yet | — | — |
+| Mindmap | `mindmap` | Not yet | — | — |
+| Timeline | `timeline` | Not yet | — | — |
+| Sankey | `sankey` `sankey-beta` | Not yet | — | — |
+| XY chart | `xychart` `xychart-beta` | Not yet | — | — |
+| Packet | `packet` `packet-beta` | Not yet | — | — |
+| Kanban | `kanban` | Not yet | — | — |
+| Architecture | `architecture-beta` | Not yet (beta) | — | — |
+| Radar | `radar-beta` | Not yet (beta) | — | — |
+| Treemap | `treemap` `treemap-beta` | Not yet | — | — |
+| Venn | `venn-beta` | Not yet (beta) | — | — |
+| Ishikawa | `ishikawa` `ishikawa-beta` | Not yet | — | — |
+| Wardley map | `wardley-beta` | Not yet (beta) | — | — |
+| Cynefin | `cynefin-beta` | Not yet (beta) | — | — |
+| Tree view | `treeView-beta` | Not yet (beta) | — | — |
+| Event modeling | `eventmodeling` | Not yet | — | — |
+| Info | `info` | No: it draws only the version of Mermaid, so nothing can move | — | — |
+| ZenUML | `zenuml` | No: it is not bundled with Mermaid but added as an external diagram | — | — |
+| Railroad | `railroad-beta` `railroad-ebnf-beta` `railroad-abnf-beta` `railroad-peg-beta` | No (beta): its lines nest as a grammar rather than going from place to place | — | — |
 
 ## Design the diagram
 
@@ -41,6 +83,18 @@ Go through these five before writing a line. When the motion does not match what
    | Decision | routing, a cache hit or miss | `flowchart` with the fork drawn | `not` leaves the path not taken on the diagram |
    | Failure and recovery | a timeout, a retry | `flowchart` | `~>` turned back, `lost` |
    | Loop | a CPU cycle, a scheduled job | `flowchart` with an arrow back to the start | Items go round; `@beat` marks each round |
+
+   Other types fit other subjects; the motion still runs along their lines:
+
+   | Type | Good for | What moves |
+   |---|---|---|
+   | Class diagram | A call through layers (controller, service, repository) | The call, down the relations and back up |
+   | ER diagram | Following joins (customer, orders, line items) | One row; `copy` for each row it joins to |
+   | Requirement diagram | From a requirement to what meets it and what proves it | The requirement, to its element and to its test |
+   | Block diagram | A request through the parts of a system | The request, from part to part |
+   | Swimlane | Who does what, in turn | The work, across the lanes |
+   | Use case diagram (Mermaid 12) | What an actor does with the system | The actor's visit, to each use case |
+   | Agentflow (Mermaid 12) | Agents and their checks | The task, through each step and back when a check fails |
 
    Mermaid does the layout, so a loop is drawn as a row with an arrow back, not a circle. Prefer `LR`: items sit above the nodes in a left-to-right diagram and to their right in a top-down one, and where nodes are close (the children of one node in a top-down diagram, say) they move to another side or are drawn smaller.
 3. **Choose the items and the places.** Items are what the eye follows: a request, a form, an instruction. Make them countable nouns. Places are Mermaid nodes; in a state diagram they are states, not people or parts. A count or an amount at a place (searches so far, stock left) goes in a `note`, not in an item. Keep to 3 to 8 nodes and leave out anything the claim does not need.
@@ -107,7 +161,7 @@ Any other second word is the node the item appears at. If a node's ID is one of 
 | `stepMs` | Milliseconds per step at `@dur 1`, divided by the speed: `1700`, 200 to 20000 |
 | `holdMs` | Pause between steps when playing, in milliseconds divided by the speed: `600`, 0 to 20000 |
 | `item` | Item width: `60`, 24 to 240 |
-| `spacing` | `keep` `wide` (wider gaps, so items have room) |
+| `spacing` | `keep` `wide` (wider gaps, so items have room; swimlanes keep their lanes and block diagrams their grid) |
 
 ### How the events behave
 
@@ -169,7 +223,7 @@ Pin every URL to an exact version. Pick one of three ways:
      ...
    </pre>
    <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-   <script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.1.0/dist/mermaid-stepper.min.js" integrity="sha384-QN8UN43C5iG5FtaDlyrvAwK4l+JKlYOb0tCOOuaI/Z+4lD357kmUJ0qIWvPVnISw" crossorigin="anonymous"></script>
+   <script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.2.0/dist/mermaid-stepper.min.js" integrity="sha384-I+t+52DnJ9zYfHqAfLfewg9e3u96gAQ9aEPSkJhJ/r2e0hN27EhVNIZ/7CyUVSY/" crossorigin="anonymous"></script>
    ```
 
    Inside HTML, write `<` as `&lt;` and `&` as `&amp;`. The second line must load before Mermaid draws the page.
@@ -197,7 +251,7 @@ import { parse } from 'mermaid-stepper';
 
 const { script, errors } = parse(readFileSync(process.argv[2], 'utf8'));
 for (const e of errors) console.log(`line ${e.line ?? '-'}: ${e.kind}: ${e.message}`);
-console.log(script ? `${script.steps.length} steps, ${errors.length} mistakes` : 'Not animated: no "%% @" line, or not a flowchart or state diagram');
+console.log(script ? `${script.steps.length} steps, ${errors.length} mistakes` : 'Not animated: no "%% @" line, or not a type of diagram that can be animated');
 process.exitCode = script && errors.length === 0 ? 0 : 1;
 ```
 
@@ -218,7 +272,7 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `directive-in-script` | Remove `%%{` from the script line |
 | `bare-comment` | Remove the line with only `%%`, or write text after it |
 | `script-in-front-matter` | Move the script line below the closing `---` of the front matter |
-| `unsupported-diagram` | Only flowcharts and state diagrams can be animated |
+| `unsupported-diagram` | Use one of the types in the table at the top. Use case diagrams and agentflows need Mermaid 12 |
 | `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, 50,000 characters given to `push()` in all, or 1,000 free places from `@cap` in all. Split the diagram |
 | `unreadable-diagram` | No node could be read from the drawing. Give the diagram nodes; remove `look: handDrawn` (not supported); give each drawing on the page its own id; use Mermaid 11.16.1 or later, or 12.2.0 or later |
 | `sandboxed` | The page draws Mermaid in sandboxed frames (`securityLevel: 'sandbox'`), and nothing can be laid over them: the diagram stays a plain picture there. Leave the page's `securityLevel` as it is: it is the page owner's choice, and it may be what keeps diagrams written by others from doing harm |

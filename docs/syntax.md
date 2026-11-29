@@ -1,6 +1,6 @@
 # mermaid-stepper script syntax
 
-The whole script language on one page. A script is a set of Mermaid comment lines that start with `%% @`, written inside an ordinary Mermaid `flowchart` / `graph` or `stateDiagram-v2` / `stateDiagram`. For how to design a diagram, see the [skill](../skills/mermaid-stepper/SKILL.md); for loading the library, the [README](../README.md).
+The whole script language on one page. A script is a set of Mermaid comment lines that start with `%% @`, written inside an ordinary Mermaid diagram of one of the [types below](#diagram-types). For how to design a diagram, see the [skill](../skills/mermaid-stepper/SKILL.md); for loading the library, the [README](../README.md).
 
 ```mermaid
 flowchart LR
@@ -26,9 +26,54 @@ flowchart LR
 - Directives name nodes by their Mermaid node ID, not by their label.
 - Removing every `%% @` line must leave valid Mermaid.
 - The hand-drawn look (`look: handDrawn`) is not supported; such diagrams stay static and are listed as a mistake (`unreadable-diagram`).
-- The diagram type and direction are read from the first line after any front matter (`---` … `---`), `%%{…}%%` directives, comments and blank lines. Without a direction there, a state diagram takes it from its first `direction` line outside composite states, and a flowchart is top to bottom: Mermaid ignores a `direction` line at the top of a flowchart and applies one in a subgraph or composite state only there.
+- The diagram type and direction are read from the first line after any front matter (`---` … `---`), `%%{…}%%` directives, comments and blank lines, as Mermaid reads them:
+  - A flowchart, a swimlane and an agentflow take their direction from that line (`flowchart LR`), and are top to bottom without one: Mermaid ignores a `direction` line at the top of them, and applies one in a subgraph only there.
+  - A state, class, ER, requirement or use case diagram takes it from its last `direction` line outside `{ … }` blocks (composite states, classes, entities); without one, it is top to bottom, and a use case diagram left to right. A `direction` line in a composite state turns only that state.
+  - A block diagram has no direction: its blocks fill rows from left to right, and items wait as in a left-to-right diagram.
 - Line numbers in mistakes count from 1 at the first line of the source Mermaid reads: the string given to `mermaid.render()` or `parse()`, or the text of the element after Mermaid trims it and removes the common indentation.
 - Numbers are plain decimals: `3`, `1.5`, `.5`. Forms such as `1e3` are not numbers.
+
+## Diagram types
+
+A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are named by the IDs written in the source, never by labels, and items follow the lines Mermaid draws between them. "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
+
+<!-- list: diagram-types -->
+| Diagram | First words | Animated | Places (what a script names) | Lines items follow |
+|---|---|---|---|---|
+| Flowchart | `flowchart` `graph` `flowchart-elk` | Yes | Node IDs, not subgraphs | Arrows |
+| State diagram | `stateDiagram-v2` `stateDiagram` | Yes | State IDs, not composite states or `[*]` | Transitions |
+| Class diagram | `classDiagram` `classDiagram-v2` | Yes | Class names | Relations |
+| ER diagram | `erDiagram` | Yes | Entity names | Relationships |
+| Requirement diagram | `requirementDiagram` | Yes | Requirement and element names | Relationships (`satisfies`, `verifies`…) |
+| Block diagram | `block-beta` `block` | Yes | Block IDs, not blocks that hold other blocks | Arrows |
+| Swimlane | `swimlane-beta` | Yes (beta) | Node IDs, not lanes | Arrows |
+| Use case diagram | `usecase-beta` | Mermaid 12 only (beta) | Actor and use case IDs, not system boundaries | Arrows |
+| Agentflow | `agentflow-beta` `agentflow` | Mermaid 12 only (`agentflow` from 12.3.0) | Node IDs, not flows | Arrows |
+| Sequence diagram | `sequenceDiagram` | Not yet | — | — |
+| Gantt | `gantt` | Not yet | — | — |
+| User journey | `journey` | Not yet | — | — |
+| Pie chart | `pie` | Not yet | — | — |
+| Quadrant chart | `quadrantChart` | Not yet | — | — |
+| Git graph | `gitGraph` | Not yet | — | — |
+| C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Not yet | — | — |
+| Mindmap | `mindmap` | Not yet | — | — |
+| Timeline | `timeline` | Not yet | — | — |
+| Sankey | `sankey` `sankey-beta` | Not yet | — | — |
+| XY chart | `xychart` `xychart-beta` | Not yet | — | — |
+| Packet | `packet` `packet-beta` | Not yet | — | — |
+| Kanban | `kanban` | Not yet | — | — |
+| Architecture | `architecture-beta` | Not yet (beta) | — | — |
+| Radar | `radar-beta` | Not yet (beta) | — | — |
+| Treemap | `treemap` `treemap-beta` | Not yet | — | — |
+| Venn | `venn-beta` | Not yet (beta) | — | — |
+| Ishikawa | `ishikawa` `ishikawa-beta` | Not yet | — | — |
+| Wardley map | `wardley-beta` | Not yet (beta) | — | — |
+| Cynefin | `cynefin-beta` | Not yet (beta) | — | — |
+| Tree view | `treeView-beta` | Not yet (beta) | — | — |
+| Event modeling | `eventmodeling` | Not yet | — | — |
+| Info | `info` | No: it draws only the version of Mermaid, so nothing can move | — | — |
+| ZenUML | `zenuml` | No: it is not bundled with Mermaid but added as an external diagram | — | — |
+| Railroad | `railroad-beta` `railroad-ebnf-beta` `railroad-abnf-beta` `railroad-peg-beta` | No (beta): its lines nest as a grammar rather than going from place to place | — | — |
 
 ## Whole-diagram directives
 
@@ -62,7 +107,7 @@ flowchart LR
 | `stepMs` | 200 to 20000 | `1700` | Length of one step in milliseconds, at `@dur 1`, divided by the speed. While the diagram plays by itself, a step and the pause after it last at least 200 ms together, whatever `@dur`, `speed`, `stepMs` and `holdMs` say |
 | `holdMs` | 0 to 20000 | `600` | Pause between steps while playing, in milliseconds divided by the speed |
 | `item` | 24 to 240 | `60` | Width of items |
-| `spacing` | `keep` `wide` | `keep` | `wide` draws this one diagram with Mermaid's dagre layout and wider gaps, so items have room |
+| `spacing` | `keep` `wide` | `keep` | `wide` draws this one diagram with wider gaps, so items have room: with Mermaid's dagre layout, except swimlanes (which keep their lanes) and block diagrams (which keep their grid, with wider gaps between blocks) |
 
 ## Step directives
 
@@ -104,7 +149,7 @@ What can follow `@do`. Words are separated by spaces. `A` and `B` are item IDs; 
 - `not z` needs z to be a node, not an edge to it: without an edge from A's node to z, a dashed straight line shows the path not taken.
 - A node's `flag` shows during its step only. An item's mark (`A ok`, `A ng`, `A wait`) stays until `A clear` or another mark, also while the item moves.
 - The six tones are blue, teal, orange, purple, crimson and slate grey, in that order, with lighter shades on a dark diagram. An item without a tone has tone 1. The nodes lit in a step take the tone of the first item the step names: each is outlined in it, and its own fill takes a little of it, in the shade made for that fill (the lighter one on a dark node) and never so much that its label falls below a contrast of 4.5:1.
-- Subgraphs and composite states cannot be used as places.
+- Subgraphs, composite states, lanes, system boundaries, flows and blocks that hold other blocks cannot be used as places.
 
 ### Reserved words
 
@@ -148,7 +193,7 @@ flowchart LR
   %% @title %%{init: {}}%%
 ```
 
-3. A line with only `%%`. In a flowchart, Mermaid reads it as a node called `%%`, and fails when it is the first line.
+3. A line with only `%%`. In a flowchart, a block diagram or a swimlane, Mermaid reads it as a node called `%%` (and a flowchart fails when it is the first line); an ER diagram fails.
 
 <!-- invalid-example -->
 ```mermaid
@@ -188,7 +233,7 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `directive-in-script` | `%%{` in a script line | The diagram stays static | Yes |
 | `bare-comment` | A line with only `%%` | The diagram stays static | Yes |
 | `script-in-front-matter` | A script line inside the front matter (`---` … `---` at the top) | The diagram stays static | Yes |
-| `unsupported-diagram` | The diagram is not a flowchart, graph or state diagram | The diagram stays static | Yes |
+| `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, or the page's Mermaid does not have its type (a use case diagram or an agentflow with Mermaid 11) | The diagram stays static | Yes, except a type the page's Mermaid does not have |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a step added with `push()` is not added. After 100 mistakes from `push()`, one entry says so and later ones are not listed | Yes, except the last |
 | `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, or the Mermaid version is not supported. The message names these reasons | The diagram stays static | No |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static | No |
