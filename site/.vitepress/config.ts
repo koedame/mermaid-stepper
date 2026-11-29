@@ -98,6 +98,7 @@ export default defineConfig({
           { text: 'Your first diagram', link: '/guide/first-diagram' },
           { text: 'Designing a diagram', link: '/guide/design' },
           { text: 'Using it on a site', link: '/guide/integrations' },
+          { text: 'How it works', link: '/guide/how-it-works' },
         ],
       },
       {
