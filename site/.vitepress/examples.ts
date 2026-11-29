@@ -49,6 +49,12 @@ export const ORDER: [id: string, shape: string][] = [
   ['swimlane', 'Other diagram types'],
   ['usecase', 'Other diagram types'],
   ['agentflow', 'Other diagram types'],
+  ['sequence', 'Other diagram types'],
+  ['gantt', 'Other diagram types'],
+  ['journey', 'Other diagram types'],
+  ['timeline', 'Other diagram types'],
+  ['gitgraph', 'Other diagram types'],
+  ['kanban', 'Other diagram types'],
 ];
 
 const KIND_NAMES: Record<DiagramKind, string> = {
@@ -61,6 +67,12 @@ const KIND_NAMES: Record<DiagramKind, string> = {
   swimlane: 'Swimlane',
   usecase: 'Use case diagram',
   agentflow: 'Agentflow',
+  sequenceDiagram: 'Sequence diagram',
+  gantt: 'Gantt chart',
+  journey: 'User journey',
+  timeline: 'Timeline',
+  gitGraph: 'Git graph',
+  kanban: 'Kanban',
 };
 
 export function loadExamples(): Example[] {

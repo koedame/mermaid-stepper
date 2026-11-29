@@ -4,7 +4,7 @@ description: Every mermaid-stepper directive - @title, @claim, @item, @cap, @not
 
 # Directives
 
-A directive is the word after `%% @`. The first seven describe the whole diagram and can be written anywhere in the source; the last four write the steps, in order. Each section below gives the form and meaning of one directive, and a diagram that uses it.
+A directive is the word after `%% @`. The first eight describe the whole diagram and can be written anywhere in the source; the last four write the steps, in order. Each section below gives the form and meaning of one directive, and a diagram that uses it.
 
 ## Whole-diagram directives
 
@@ -93,6 +93,26 @@ flowchart LR
   %% @step Sell: one is sold
   %% @do s store -> shop
   %% @do note store 11 left
+```
+
+### `@hide`
+
+<!-- @row directives: @hide -->
+
+The parts come back with [`show`](/syntax/events#show). Here the dishwasher is out of the first picture.
+
+```mermaid
+flowchart LR
+  a[Order] --> b[Kitchen] --> c[Table]
+  b --> d[Dishwasher]
+
+  %% @hide d
+  %% @step Cook: the dish is made
+  %% @do o a -> b
+  %% @step Serve: the dish goes out
+  %% @do o -> c
+  %% @step Clean up: the dishwasher comes into the picture
+  %% @do show d
 ```
 
 ### `@legend`

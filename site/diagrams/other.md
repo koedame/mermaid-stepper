@@ -9,6 +9,7 @@ mermaid-stepper animates these types of diagram, each with its own page:
 - [Flowcharts](/diagrams/flowchart) and [state diagrams](/diagrams/state)
 - [Class diagrams](/diagrams/class), [ER diagrams](/diagrams/er) and [requirement diagrams](/diagrams/requirement)
 - [Block diagrams](/diagrams/block) and [swimlanes](/diagrams/swimlane)
+- [Sequence diagrams](/diagrams/sequence), [Gantt charts](/diagrams/gantt), [user journeys](/diagrams/journey), [timelines](/diagrams/timeline), [git graphs](/diagrams/gitgraph) and [kanban boards](/diagrams/kanban)
 - With Mermaid 12: [use case diagrams](/diagrams/usecase) and [agentflows](/diagrams/agentflow)
 
 The script is the same for all of them. The table lists every type of Mermaid diagram:
@@ -17,12 +18,12 @@ The script is the same for all of them. The table lists every type of Mermaid di
 
 ## Other diagram types
 
-The other Mermaid diagrams (sequence, Gantt, pie and the rest) cannot be animated yet. Mermaid draws them exactly as it always does, on the same page, with mermaid-stepper loaded:
+The other Mermaid diagrams (pie, quadrant, mindmap and the rest) cannot be animated yet. Mermaid draws them exactly as it always does, on the same page, with mermaid-stepper loaded:
 
 ```mermaid
-sequenceDiagram
-  Browser->>Server: GET /
-  Server-->>Browser: 200 OK
+pie title Pets kept
+  "Dogs" : 386
+  "Cats" : 85
 ```
 
 ## With a script
@@ -31,12 +32,12 @@ When such a diagram has a script, the diagram is still drawn exactly as Mermaid 
 
 <!-- invalid-example -->
 ```mermaid live
-sequenceDiagram
-  Browser->>Server: GET /
-  Server-->>Browser: 200 OK
+pie title Pets kept
+  "Dogs" : 386
+  "Cats" : 85
 
   %% @step Ask
-  %% @do A Browser -> Server
+  %% @do A Dogs -> Cats
 ```
 
 Mermaid skips the script lines, so the diagram looks the same in every other Mermaid tool.

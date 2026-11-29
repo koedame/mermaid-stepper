@@ -4,7 +4,7 @@ description: Every event that can follow @do in a mermaid-stepper script - movin
 
 # Events
 
-An event is what follows `@do`. Words are separated by spaces. `A` and `B` are item IDs; `x`, `y` and `z` are node IDs. Each section gives the form and meaning of one event, and a diagram that uses it; the rules for all of them are [at the end](#all-events-and-the-rules).
+An event is what follows `@do`. Words are separated by spaces. `A` and `B` are item IDs; `x`, `y` and `z` are parts, named by ID, by text in quotes or by number (see [naming parts](/syntax/naming)). Each section gives the form and meaning of one event, and a diagram that uses it; the rules for all of them are [at the end](#all-events-and-the-rules).
 
 ## Moving
 
@@ -253,6 +253,62 @@ flowchart LR
   %% @do note s sold out
   %% @step Restock: the note is removed
   %% @do note s -
+```
+
+## Lighting, showing and hiding
+
+`focus`, `show` and `hide` take parts, not items, and no text: a word after the parts is another part. Several parts can be written in one line, and where several are listed, a range such as `#3..#5` is allowed.
+
+### Light
+
+<!-- @row events: Light -->
+
+```mermaid
+flowchart LR
+  a[Order] --> b[Kitchen] --> c[Table]
+
+  %% @step Look: the kitchen is where the work happens
+  %% @do focus b
+  %% @step Serve: the dish goes to the table
+  %% @do d b -> c
+```
+
+### Show
+
+<!-- @row events: Show -->
+
+The part is hidden from the start with [`@hide`](/syntax/directives#hide). A part shown is drawn only once the part it is in is shown too: write both in one `show`.
+
+```mermaid
+flowchart LR
+  a[Order] --> b[Kitchen] --> c[Table]
+  b --> d[Dishwasher]
+
+  %% @hide d
+  %% @step Cook: the dish is made
+  %% @do o a -> b
+  %% @step Serve: the dish goes out
+  %% @do o -> c
+  %% @step Clean up: the dishwasher is needed now
+  %% @do show d
+```
+
+### Hide
+
+<!-- @row events: Hide -->
+
+A hidden part is taken out of the picture, with the lines that end at it. The layout stays as it is, with a gap where the part was.
+
+```mermaid
+flowchart LR
+  phone[Phone] --> b[Kitchen] --> c[Table]
+
+  %% @step Ring: an order comes in by phone
+  %% @do o phone -> b
+  %% @step Hang up: the phone is not needed any more
+  %% @do hide phone
+  %% @step Serve: the dish goes to the table
+  %% @do o -> c
 ```
 
 <!-- @rows-covered events -->
