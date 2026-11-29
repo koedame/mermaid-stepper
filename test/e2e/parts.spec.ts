@@ -516,6 +516,17 @@ test('when a node with a note, a flag and free places is hidden, they are not dr
   expect(await marks()).toEqual({ note: '', flag: false, places: 0 });
 });
 
+test('when a Gantt chart writes two sections of one title, the tasks of both are hidden with it', async ({ page, site }) => {
+  const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section A', '    a1 :2024-01-01, 2d', '  section B', '    b1 :2024-01-03, 2d', '  section A', '    a2 :2024-01-05, 2d', '  %% @step One', '  %% @do hide "A"'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 1);
+  const parts = await seen(page);
+  expect(Object.fromEntries(Object.values(parts).filter((p) => p.role === 'task').map((p) => [p.text, p.hidden]))).toEqual({ a1: true, b1: false, a2: true });
+  // Read from the page: the bars and their texts.
+  expect(await page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg text.taskText, #d1 svg text.taskTextOutsideRight')).map((t) => [(t.textContent ?? '').trim(), getComputedStyle(t).visibility]).sort())).toEqual([['a1', 'hidden'], ['a2', 'hidden'], ['b1', 'visible']]);
+});
+
 test('when a class is named like a part that is not a node (a name in backquotes), the script names that class, not the namespace around it', async ({ page, site }) => {
   const source = ['classDiagram', '  namespace NS {', '    class `@group:1`', '    class C', '  }', '  class B', '  B <|-- `@group:1`', '  %% @step One', '  %% @do hide @group:1'].join('\n');
   await open(page, site, source);
