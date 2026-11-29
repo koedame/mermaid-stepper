@@ -9,7 +9,7 @@
 - Quoted text where a part is named used to be a `bad-do`, or a node no diagram has; it now names the part that shows that text. The `bad-do` no longer says that such a place cannot be named.
 - New mistakes: `unknown-text`, `ambiguous-text`, `unknown-number`, `number-unavailable`, `unsupported-name`, `unsupported-event` and `hidden-part`, and `script-in-data` for a script line inside a `data { … }` block of an event modeling diagram, which Mermaid 12 draws as text. A new limit: 100 parts in one `focus`, `show`, `hide` or `@hide` line.
 - A drawing that says it is another type of diagram than its source starts (its `aria-roledescription`) is not read, and stays static as an `unreadable-diagram`.
-- Two new rows in the legend, `show` and `hide`. Flowcharts, state diagrams and the types added in 0.2.0 draw every script of 0.2.0 exactly as before.
+- Two new rows in the legend, `show` and `hide`. Flowcharts, state diagrams and the types added in 0.2.0 draw every script of 0.2.0 exactly as before, but for one: a state diagram with composite states drawn with the hand-drawn look, which 0.2.0 read in part (its other states were unknown nodes), now stays static, as every other hand-drawn diagram of nodes and edges did.
 
 Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-44utcgaUBsZjCwWhHIIsGV+wTx8pdJ9Y+Km2uStEOH8Q/V2zgnJlLDL/uVwBToHy`
 
