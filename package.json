@@ -1,7 +1,7 @@
 {
   "name": "mermaid-stepper",
   "version": "0.3.0",
-  "description": "Step-by-step animation for Mermaid diagrams (flowcharts, state, class, ER, requirement, block and more), written as %% @ comment lines",
+  "description": "Step-by-step animation for Mermaid diagrams, written as %% @ comment lines",
   "keywords": [
     "mermaid",
     "diagram",
