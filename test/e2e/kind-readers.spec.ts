@@ -15,7 +15,7 @@ const NUMBERED: Record<(typeof KINDS)[number], string> = { sequenceDiagram: 'mes
 function compare(c: KindCase, r: ReturnType<typeof window.__T.reading>): void {
   expect(r.readable, c.name).toBe(true);
   expect(r.same, `${c.name}: the SVG is not changed by reading it`).toBe(true);
-  const byRole = Object.fromEntries(Object.entries(r.byRole).map(([role, list]) => [role, list.map(([id, text], k) => {
+  const byRole = Object.fromEntries(Object.entries(r.byRole).map(([role, list]) => [role, list.map(([id, text], k): [string | null, string] => {
     const want = c.expect[role]?.[k];
     return [want && want[0] === null && id !== null && /^\d+-[0-9a-f]{7}$/.test(id) ? null : id, want?.[1] === ANY ? ANY : text];
   })]));
