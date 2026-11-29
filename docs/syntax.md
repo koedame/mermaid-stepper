@@ -55,22 +55,22 @@ A diagram is animated when its first line starts with one of the words below (af
 | Pie chart | `pie` | Not yet | — | — |
 | Quadrant chart | `quadrantChart` | Not yet | — | — |
 | Git graph | `gitGraph` | Yes | Commits | Arrows from parent to child |
-| C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Not yet | — | — |
-| Mindmap | `mindmap` | Not yet | — | — |
+| C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Yes | Elements (people, systems, containers, components) by alias, not boundaries | Relations |
+| Mindmap | `mindmap` | Yes | Nodes, by the ID written before their shape | Branches |
 | Timeline | `timeline` | Yes | Time points | None: straight lines |
 | Sankey | `sankey` `sankey-beta` | Not yet | — | — |
 | XY chart | `xychart` `xychart-beta` | Not yet | — | — |
 | Packet | `packet` `packet-beta` | Not yet | — | — |
 | Kanban | `kanban` | Yes | Columns and cards | None: straight lines |
-| Architecture | `architecture-beta` | Not yet (beta) | — | — |
+| Architecture | `architecture-beta` | Yes (beta) | Service and junction IDs, not groups | Edges |
 | Radar | `radar-beta` | Not yet (beta) | — | — |
 | Treemap | `treemap` `treemap-beta` | Not yet | — | — |
 | Venn | `venn-beta` | Not yet (beta) | — | — |
-| Ishikawa | `ishikawa` `ishikawa-beta` | Not yet | — | — |
-| Wardley map | `wardley-beta` | Not yet (beta) | — | — |
+| Ishikawa | `ishikawa` `ishikawa-beta` | Yes | None: items cannot be used; the effect and its causes can be lit, shown and hidden | None |
+| Wardley map | `wardley-beta` | Yes (beta) | Anchors and components, by their names in quotes | Links |
 | Cynefin | `cynefin-beta` | Not yet (beta) | — | — |
-| Tree view | `treeView-beta` | Not yet (beta) | — | — |
-| Event modeling | `eventmodeling` | Not yet | — | — |
+| Tree view | `treeView-beta` | Yes (beta) | Files and folders, and the root | None: straight lines |
+| Event modeling | `eventmodeling` | Yes | Frames | Relations |
 | Info | `info` | No: it draws only the version of Mermaid, so nothing can move | — | — |
 | ZenUML | `zenuml` | No: it is not bundled with Mermaid but added as an external diagram | — | — |
 | Railroad | `railroad-beta` `railroad-ebnf-beta` `railroad-abnf-beta` `railroad-peg-beta` | No (beta): its lines nest as a grammar rather than going from place to place | — | — |
@@ -87,6 +87,13 @@ The parts a script can name, how, and what `#n` counts. In the types not listed 
 | Timeline | **Time points**, their events, sections | None: name them by text in quotes or by number | Time points, in the order written | Straight lines between time points |
 | Git graph | **Commits**, branches | Commits, by their `id:`; branches by their name in quotes | Commits, in the order written (a commit without `id:` is named by its number only) | Along the arrows, from parent to child |
 | Kanban | **Columns**, **cards** | Columns and cards (one written without an ID takes its text as its ID) | Cards, over the whole board in the order written | Straight lines |
+| Mindmap | **Nodes** | Nodes, by the ID written before their shape (`eq[Equipment]`); a node written without one is named by its text or number | Nodes, in the order written (the root is `#1`) | Along the branches |
+| Tree view | **Files and folders**, **the root** (`/`) | None: name them by text in quotes (a folder as drawn, without its `/`) or by number | Files and folders, in the order written (top to bottom; the root is not counted) | Straight lines |
+| Ishikawa | The effect, causes (at every depth) | None: name them by text in quotes or by number | Causes, in the order written (the effect, the first line, is named by its text) | Cannot be used |
+| Architecture | **Services**, **junctions**, groups | Services, junctions and groups | Nothing: `#3` is an ID | Along the edges |
+| C4 | **Elements** (people, systems, containers, components), boundaries and deployment nodes, relations | Elements, boundaries and deployment nodes, by alias | Relations, in the order written (two in the same direction between the same two parts are one, as Mermaid draws them) | Along the relations |
+| Event modeling | **Frames** (`tf` and `rf`), lanes | None: name them by text in quotes or by number | Frames, in the order written | Along the relations |
+| Wardley map | **Anchors**, **components** | None: name them by their names in quotes | Components (those in pipelines too), in the order written | Along the links |
 
 - A part in another part is drawn only while that one is: a task in its section, a commit on its branch, a card in its column, an event under its time point, a node in its subgraph. A message is drawn only while both its participants are, a note of a sequence diagram while the participants it is written beside or over are, a note of a state diagram while its state is, and an edge or an arrow only while both its ends are (an edge that ends at a subgraph, a composite state or a block that holds blocks, while that one is).
 - Parts of these types are lit by an outline in the item's colour, drawn over their own shape, so that a fill that shows a value or a state (a bar, a commit) keeps its colour. Nodes of the other types are lit as before; the groups that hold nodes are outlined.
@@ -94,6 +101,10 @@ The parts a script can name, how, and what `#n` counts. In the types not listed 
 - `#n` cannot be used where the drawing does not keep the order written, and says why (`number-unavailable`): a Gantt chart drawn with `displayMode: compact` (tasks share rows), a Gantt chart with a section that has no task, and a timeline with time points written before its first section (Mermaid does not draw those). Name such parts by ID or text instead. In a Gantt chart, `#n` and the section of each task are found by the IDs Mermaid gives the tasks; when the tasks drawn are not those the source writes, `#n` cannot be used either (`number-unavailable`), and tasks and sections are still named by ID and text. A git graph whose branches are put in another order with `order:` keeps the numbers of its commits.
 - A git graph's direction is written after its first word (`gitGraph TB:`, `gitGraph BT:`); without one, it is left to right. The other new types have none: items wait above the parts of a user journey and a timeline, and to the right of those of a Gantt chart and a kanban board, or on another side where they would cover something.
 - `spacing wide` does not change these types: they keep Mermaid's spacing.
+- In a mindmap, a node is drawn only while the node it branches from is, so hiding a node hides every node under it. So it is with the files and folders of a tree view, the causes of an Ishikawa diagram, the services and groups of an architecture diagram, the elements and boundaries of a C4 diagram, the frames and lanes of an event model, and the components of a Wardley map's pipeline. A C4 relation is drawn only while both its ends are, and can be hidden by its number on its own. A tree view's folder keeps its line down to its last child when a child is hidden.
+- The text of these types is compared as drawn: a tree view shows a folder without its `/` (`"src"`), an Ishikawa diagram shows `&` as `&amp;`, a C4Dynamic diagram puts the number of a relation before its label (`"1: Signs in"`), and an event model shows the name of a frame without its namespace.
+- Not parts: the axes, stages, notes and annotations of a Wardley map, whose evolve arrows and pipeline boxes are hidden with their component; the spine of an Ishikawa diagram, hidden with the effect; the icons and edge labels of an architecture diagram, hidden with their service or edge.
+- A mindmap, a C4 diagram and a Wardley map are read with their source: the drawing of a mindmap has no IDs, and Mermaid draws the elements of a C4 diagram (with no alias at all in Mermaid 11.16) and the components of a Wardley map in another order than written. When the source and the drawing do not match, the diagram stays static and is listed as `unreadable-diagram`.
 
 ## Naming parts
 
@@ -288,7 +299,7 @@ flowchart LR
   %% @step Go
 ```
 
-5. A script line inside a `data … { … }` block of an event modeling diagram. Mermaid 12 draws every line of the block, comments too, as text in its box. Event modeling diagrams cannot be animated yet, but the line would still show; write the script after the block.
+5. A script line inside a `data … { … }` block of an event modeling diagram. Mermaid 12 draws every line of the block, comments too, as text in its box; write the script outside the block.
 
 <!-- invalid-example -->
 ```mermaid
@@ -315,8 +326,8 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `ambiguous-text` | A text in quotes that two or more parts show. The message lists the first five (by number where the type numbers them) and how many more | It is ignored, as for `unknown-node` | No |
 | `unknown-number` | A number, or the start of a range, past the last part the type numbers | It is ignored, as for `unknown-node` | No |
 | `number-unavailable` | `#n` where the drawing does not keep the order written: a Gantt chart with `displayMode: compact` or with a section that has no task, a timeline with time points before its first section | It is ignored, as for `unknown-node` | Yes, except a Gantt chart whose tasks share rows without `displayMode: compact` in its source |
-| `unsupported-name` | A part of a user journey or a timeline named by a word without quotes: their parts have no IDs | The directive or event is ignored | Yes |
-| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence diagram, where items cannot be used yet | The directive or event is ignored | Yes |
+| `unsupported-name` | A part of a user journey, a timeline, a tree view, an Ishikawa diagram, an event model or a Wardley map named by a word without quotes: their parts have no IDs | The directive or event is ignored | Yes |
+| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence diagram, where items cannot be used yet, or in an Ishikawa diagram, which has no places | The directive or event is ignored | Yes |
 | `hidden-part` | An event that touches a part that is not drawn at that point of its step; hiding a part an item is on, or one that holds such a part; showing a part in a part that stays hidden | The event is ignored | Only for a part named the same way where it was hidden |
 | `unknown-item` | An event moves, changes or removes an item that has not appeared yet or has already left | The event is ignored | Yes, except those that follow from what `unknown-node` drops |
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static | Yes |
@@ -352,7 +363,7 @@ However long Mermaid draws an edge, items follow it by at most 200 points along 
 
 ## Legend effects
 
-The legend lists only the effects a diagram uses. `@legend <effect> <text>` rewords a row; `@legend <effect> off` hides it. In the types added in 0.3.0 (sequence, Gantt, user journey, timeline, git graph and kanban), `item` is listed only when the script has items, and the default wording of `active` is "A part outlined in colour takes part in what happens in this step."
+The legend lists only the effects a diagram uses. `@legend <effect> <text>` rewords a row; `@legend <effect> off` hides it. In the types added in 0.3.0 (every type but flowcharts, state diagrams and the types added in 0.2.0), `item` is listed only when the script has items, and the default wording of `active` is "A part outlined in colour takes part in what happens in this step."
 
 <!-- list: effects -->
 | Effect | Used by | Default wording |
