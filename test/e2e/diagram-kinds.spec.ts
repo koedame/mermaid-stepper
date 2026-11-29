@@ -116,6 +116,37 @@ for (const k of KIND_EXAMPLES) {
     expect(items, 'items seen').toBeGreaterThan(0);
   });
 
+  test(`when an item of the ${k.name} example moves from one node to another, both nodes are lit with an outline that is drawn and seen`, async ({ page, site, mermaid }) => {
+    await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: RUN }));
+    await waitForDone(page);
+    if (seriesOf(mermaid) < k.since) {
+      expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
+      return;
+    }
+    const checked = await page.evaluate(() => {
+      const T = window.__T;
+      const p = window.mermaidStepper.players[0]!;
+      const map = T.readDiagram(document.querySelector('#d1 svg') as SVGSVGElement)!;
+      const lit = (node: string) => Array.from(map.nodes.get(node)!.element.querySelectorAll('rect, polygon, circle, ellipse, path'))
+        .some((s) => !s.closest('g.label, foreignObject') && getComputedStyle(s).strokeWidth === '2.5px' && T.isSeen(s));
+      const out: { step: number; node: string; lit: boolean }[] = [];
+      for (let step = 1; step <= p.state.total; step++) {
+        p.goto(step, 0);
+        const from = T.itemNodes('#d1');
+        p.goto(step, 1);
+        const to = T.itemNodes('#d1');
+        for (const [item, a] of Object.entries(from)) {
+          const b = to[item];
+          if (!b || a === b) continue;
+          for (const node of [a, b]) out.push({ step, node, lit: lit(node) });
+        }
+      }
+      return out;
+    });
+    expect(checked.length, 'moves').toBeGreaterThan(0);
+    for (const c of checked) expect(c.lit, `step ${c.step}: ${c.node} is lit`).toBe(true);
+  });
+
   test(`when a step of the ${k.name} example lights nodes, every text in a lit node keeps a contrast of at least 4.5:1 against what is drawn behind it, read from the colours the browser computes`, async ({ page, site, mermaid }) => {
     await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: RUN }));
     await waitForDone(page);
