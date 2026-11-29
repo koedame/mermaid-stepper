@@ -427,24 +427,14 @@ export class Overlay {
     const grow = (x: number, y: number) => {
       x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
     };
-    const texts = this.noteTexts();
     for (const [id, box] of this.boxes) {
       grow(box.x0, box.y0);
       grow(box.x1, box.y1 + 22);
-      const parts = this.nodeParts.get(id);
-      const values = texts.get(id);
-      if (parts && values) {
-        // Notes are centred under their node and can be wider than it.
-        const shown = parts.note.textContent;
-        let widest = 0;
-        for (const v of values) {
-          parts.note.textContent = v;
-          widest = Math.max(widest, parts.note.getComputedTextLength());
-        }
-        parts.note.textContent = shown;
-        const cx = (box.x0 + box.x1) / 2;
-        grow(cx - widest / 2 - 4, box.y1);
-        grow(cx + widest / 2 + 4, box.y1);
+      // The text under a node is centred under it and can be wider than it.
+      const note = this.notes.get(id);
+      if (note) {
+        grow(note.x0 - NOTE_OUTLINE, note.y0);
+        grow(note.x1 + NOTE_OUTLINE, note.y1);
       }
       const region = this.regions.get(id);
       if (region) {
