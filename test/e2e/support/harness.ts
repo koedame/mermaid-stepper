@@ -43,6 +43,11 @@ function svgIn(target: Element | string): SVGSVGElement {
   return svg as SVGSVGElement;
 }
 
+/** True when a drawing can be read as a diagram of `kind`. */
+export function readableAs(target: Element | string, kind: DiagramKind): boolean {
+  return readAs(svgIn(target), kind) !== null;
+}
+
 /** Node boxes (in the coordinates of the outer svg) by node ID. */
 export function nodes(target: Element | string): Record<string, Box> {
   const map = readDiagram(svgIn(target));

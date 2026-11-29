@@ -235,26 +235,43 @@ function readHeader(lines: string[]): Header {
 
 /**
  * Why the numbers of a drawing will not be those of the order its source writes its parts in,
- * read from the source, or `null`. Mermaid does not draw the time points of a timeline written
- * before its first section, so the drawn ones would be numbered from the wrong one.
+ * read from the source, or `null`:
+ *
+ * - a timeline with time points written before its first section, which Mermaid does not draw;
+ * - a Gantt chart drawn with `displayMode: compact`, where tasks share rows;
+ * - a Gantt chart with a section that has no task, which Mermaid does not draw.
  */
 function numberDoubt(kind: DiagramKind, lines: string[], from: number): string | null {
-  if (kind !== 'timeline') return null;
-  let points = 0;
-  for (let k = from; k < lines.length; k++) {
-    const t = (lines[k] ?? '').trim();
-    if (t === '' || t.startsWith('%%') || t.startsWith(':') || /^(title|accTitle|accDescr)\b/.test(t)) continue;
-    if (/^section\b/.test(t)) return points > 0 ? 'Mermaid does not draw the time points written before the first section, so the numbers would not match the order they are written in' : null;
-    points++;
+  const body = lines.slice(from).map((l) => l.trim()).filter((t) => t !== '' && !t.startsWith('%%'));
+  if (kind === 'timeline') {
+    let points = 0;
+    for (const t of body) {
+      if (t.startsWith(':') || /^(title|accTitle|accDescr)\b/.test(t)) continue;
+      if (/^section\b/.test(t)) return points > 0 ? 'Mermaid does not draw the time points written before the first section, so the numbers would not match the order they are written in' : null;
+      points++;
+    }
+    return null;
   }
-  return null;
+  if (kind !== 'gantt') return null;
+  const settings = lines.slice(0, from).concat(lines.filter((l) => /^\s*%%\{/.test(l)));
+  if (settings.some((l) => /displayMode["']?\s*:\s*["']?compact/.test(l))) {
+    return 'tasks share rows in a Gantt chart drawn with displayMode compact, so the drawing does not keep the order they are written in';
+  }
+  let section: boolean | null = null;
+  for (const t of body) {
+    if (/^section\b/.test(t)) {
+      if (section === false) break;
+      section = false;
+    } else if (section === false && t.includes(':') && !/^(title|dateFormat|axisFormat|tickInterval|excludes|includes|todayMarker|weekday|weekend|accTitle|accDescr|displayMode|inclusiveEndDates|topAxis)\b/.test(t)) section = true;
+  }
+  return section === false ? 'Mermaid does not draw a section of a Gantt chart that has no task, so the numbers would not match the order the parts are written in' : null;
 }
 
 /** Leaves out the directives and events that name a part by number, with a mistake for each, when the numbers cannot be trusted. */
 function dropNumbers(script: Script, why: string, errors: ScriptError[]): Script {
   const numbered = (name: string) => /^#\d/.test(name);
   const fail = (line: number | null, what: string, name: string) => {
-    errors.push({ kind: 'unknown-number', line, message: `${what} "${name}" cannot be used: ${why}; name it by its text in quotes` });
+    errors.push({ kind: 'number-unavailable', line, message: `${what} "${name}" cannot be used: ${why}; name it by its ID or its text in quotes` });
   };
   const names = (e: ScriptEvent): string[] => {
     switch (e.type) {

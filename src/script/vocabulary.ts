@@ -37,6 +37,7 @@ export const ERROR_KINDS = [
   'unknown-text',
   'ambiguous-text',
   'unknown-number',
+  'number-unavailable',
   'unsupported-name',
   'unsupported-event',
   'hidden-part',

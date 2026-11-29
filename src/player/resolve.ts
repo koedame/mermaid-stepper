@@ -88,18 +88,20 @@ class Resolver {
         }
         const numbers = found.every((p) => p.number !== null) ? found.map((p) => `#${p.number}`) : null;
         if (numbers) return this.fail('ambiguous-text', line, `${what} ${shownName(name)} is the text of ${found.length} ${many} (${and(numbers)}): name the one you mean by its number`);
-        return this.fail('ambiguous-text', line, `${what} ${shownName(name)} is the text of ${found.length} parts: give the one you mean ${this.syntax.ids ? 'an ID or ' : ''}another text in Mermaid, and name it by that`);
+        const which = found.map((p) => (p.number !== null ? `${p.role} #${p.number}` : p.id !== null ? `the ${p.role} "${p.id}"` : `a ${p.role}`));
+        const by = [this.syntax.numbered ? `its number` : '', this.syntax.ids ? 'its ID' : ''].filter((w) => w !== '').join(' or ');
+        return this.fail('ambiguous-text', line, `${what} ${shownName(name)} is the text of ${found.length} parts (${and(which)}): name the one you mean ${by ? `by ${by}, ` : ''}or give it another text in Mermaid`);
       }
       case 'number':
       case 'range': {
         const count = this.numbered.length;
         if (this.map.doubt !== null) {
-          return this.fail('unknown-number', line, `${what} "${name}" cannot be used: ${this.map.doubt}; name the ${one} by its text in quotes${this.syntax.ids ? ' or its ID' : ''}`);
+          return this.fail('number-unavailable', line, `${what} "${name}" cannot be used: ${this.map.doubt}; name the ${one} by its text in quotes${this.syntax.ids ? ' or its ID' : ''}`);
         }
         const from = read.by === 'number' ? read.n : read.from;
-        const to = read.by === 'number' ? read.n : read.to ?? count;
-        const past = [from, to].find((n) => n > count);
-        if (past !== undefined) return this.fail('unknown-number', line, `${what} "${name}" is past the last ${one}: this diagram has ${count} ${count === 1 ? one : many}`);
+        // A range reaches no further than the last part, however large its end is written.
+        const to = read.by === 'number' ? read.n : Math.min(read.to ?? count, count);
+        if (from > count) return this.fail('unknown-number', line, `${what} "${name}" is past the last ${one}: this diagram has ${count} ${count === 1 ? one : many}`);
         if (read.by === 'range' && !list) return this.fail('bad-do', line, `${what} ${name} names several ${many}; only one can be named here`);
         return this.numbered.slice(from - 1, to);
       }

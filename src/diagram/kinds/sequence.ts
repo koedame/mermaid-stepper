@@ -11,7 +11,8 @@
  *                written.
  *   note         g[data-et=note]
  *
- * Activations, frames (loop, alt…) and boxes around participants are not parts. `#n` counts
+ * Activations (hidden with their participant), frames (loop, alt…) and boxes around participants
+ * are not parts. `#n` counts
  * messages. A message is drawn only while both its participants are.
  */
 
@@ -70,6 +71,10 @@ export function readSequence(svg: SVGSVGElement): DiagramMap | null {
       p.outline.push(...(holder instanceof SVGGElement ? shapesIn(holder, 'rect, path, circle, line, polygon') : [holder]));
     }
   }
+
+  // The activation bars of a participant (rect.activation<level>, with nothing naming it: the one
+  // whose life line runs through its middle) are hidden with it; they are not parts.
+  for (const r of ownElements<SVGRectElement>(svg, 'rect[class^="activation"]')) byX(centre(box(r))[0])?.with.push(r);
 
   // Messages, in the order written, each with the text before it and its number after it.
   const messages: Part[] = [];

@@ -262,7 +262,8 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `unknown-node` | A directive or event names an ID no part of the diagram has, or a part that cannot be used there | The directive or event is ignored |
 | `unknown-text` | A text in quotes that no part shows | The directive or event is ignored |
 | `ambiguous-text` | A text in quotes that two or more parts show | The directive or event is ignored |
-| `unknown-number` | A number past the last part, or `#n` where the drawing does not keep the order written | The directive or event is ignored |
+| `unknown-number` | A number past the last part | The directive or event is ignored |
+| `number-unavailable` | `#n` where the drawing does not keep the order written (a Gantt chart with `displayMode: compact` or a section with no task, a timeline with time points before its first section) | The directive or event is ignored |
 | `unsupported-name` | A part of a user journey or a timeline named without quotes (their parts have no IDs) | The directive or event is ignored |
 | `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence diagram | The directive or event is ignored |
 | `hidden-part` | An event that touches a hidden part; hiding a part an item is on | The event is ignored |

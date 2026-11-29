@@ -275,7 +275,7 @@ process.exitCode = script && errors.length === 0 ? 0 : 1;
 
 It exits with 0 only when there is a script with no mistakes. Line numbers count from the first line of the file.
 
-`parse()` does not see the drawing, so it cannot find `unknown-node` (a node ID the diagram does not have), `unknown-text`, `ambiguous-text` and most of `unknown-number` and `hidden-part`, nor any `unknown-item` that follows from them. Check every node ID in the script against the Mermaid code, then open the page (or ask the person to): mistakes are listed under each diagram. On a page that uses the `<script>` file, `mermaidStepper.players.flatMap((p) => p.errors)` in the console lists those of every diagram that plays; with npm, import `players` from `mermaid-stepper`.
+`parse()` does not see the drawing, so it cannot find `unknown-node` (a node ID the diagram does not have), `unknown-text`, `ambiguous-text`, `unknown-number` and most of `hidden-part`, nor any `unknown-item` that follows from them. Check every node ID in the script against the Mermaid code, then open the page (or ask the person to): mistakes are listed under each diagram. On a page that uses the `<script>` file, `mermaidStepper.players.flatMap((p) => p.errors)` in the console lists those of every diagram that plays; with npm, import `players` from `mermaid-stepper`.
 
 <!-- list: error-kinds -->
 | Kind | How to fix it |
@@ -287,7 +287,8 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `unknown-node` | Use the part's Mermaid ID, or its text in quotes. Items go only on places (nodes, not subgraphs) |
 | `unknown-text` | Copy the text as the diagram shows it, in quotes; case counts |
 | `ambiguous-text` | Two parts show that text: name the one you mean by its number or ID, or change one text |
-| `unknown-number` | Count the parts the type numbers (messages, tasks, time points, commits, cards) in the order written; do not use `#n` in a Gantt chart with `displayMode: compact` or a timeline with time points before its first section |
+| `unknown-number` | Count the parts the type numbers (messages, tasks, time points, commits, cards) in the order written |
+| `number-unavailable` | Name the part by its ID or its text in quotes: `#n` cannot be used in a Gantt chart with `displayMode: compact` or with a section that has no task, nor in a timeline with time points before its first section |
 | `unsupported-name` | Name parts of a user journey or a timeline in quotes or by number |
 | `unsupported-event` | Items, `@item`, `@cap` and `busy` cannot be used in a sequence diagram yet; use `focus`, `show` and `hide` |
 | `hidden-part` | `show` the part first (in that step or before), and move items off a part before hiding it |

@@ -30,11 +30,36 @@ const READERS: Record<Exclude<DiagramKind, GraphKind>, (svg: SVGSVGElement) => D
 };
 
 /**
+ * The kinds Mermaid says it drew (the svg's aria-roledescription), for each kind a source starts:
+ * a drawing that says it is another kind is not read.
+ */
+const ROLES: Record<DiagramKind, readonly string[]> = {
+  flowchart: ['flowchart-v2', 'flowchart', 'flowchart-elk'],
+  stateDiagram: ['stateDiagram', 'state'],
+  classDiagram: ['class', 'classDiagram'],
+  erDiagram: ['er', 'erDiagram'],
+  requirementDiagram: ['requirement', 'requirementDiagram'],
+  block: ['block'],
+  swimlane: ['swimlane'],
+  usecase: ['usecase'],
+  agentflow: ['agentflow'],
+  sequenceDiagram: ['sequence'],
+  gantt: ['gantt'],
+  journey: ['journey'],
+  timeline: ['timeline'],
+  gitGraph: ['gitGraph'],
+  kanban: ['kanban'],
+};
+
+/**
  * Returns what Mermaid drew, read as a diagram of `kind` (a hand-made drawing in the shape of a
- * flowchart is read as one), or `null` when no part could be found, for example with a Mermaid
- * version whose SVG has another shape.
+ * flowchart, with no kind written on it, is read as one), or `null` when no part could be found,
+ * for example with a Mermaid version whose SVG has another shape, or when the drawing says it is
+ * of another kind than the source.
  */
 export function readDiagram(svg: SVGSVGElement, kind: DiagramKind = 'flowchart'): DiagramMap | null {
+  const role = svg.getAttribute('aria-roledescription');
+  if (role !== null && !ROLES[kind].includes(role)) return null;
   if (isGraphKind(kind)) return readGraph(svg, kind);
   return READERS[kind](svg);
 }

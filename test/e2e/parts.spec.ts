@@ -146,24 +146,34 @@ test('when a subgraph is hidden, the nodes in it are hidden too; hiding it while
   expect(Object.values(await seen(page)).every((p) => p.seen)).toBe(true);
 });
 
-test('when a script names a part by a text no part shows, by a text two parts show, or by a number past the last, the event is dropped with unknown-text, ambiguous-text or unknown-number', async ({ page, site }) => {
-  const source = ['journey', '  section A', '    Make tea: 5: Me', '    Make tea: 3: Me', '    Drink: 4: Me', '  %% @step s', '  %% @do focus "Make coffee"', '  %% @do focus "Make tea"', '  %% @do focus #4', '  %% @do focus #2..#9', '  %% @do focus "Make  tea" #3'].join('\n');
+test('when a script names a part by a text no part shows, by a text two parts show, or by a number past the last, the event is dropped with unknown-text, ambiguous-text or unknown-number; a range reaches the last part at most', async ({ page, site }) => {
+  const source = ['journey', '  section A', '    Make tea: 5: Me', '    Make tea: 3: Me', '    Drink: 4: Me', '  %% @step s', '  %% @do focus "Make coffee"', '  %% @do focus "Make tea"', '  %% @do focus #4', '  %% @do focus #4..#9', '  %% @do focus "Make  tea" #3', '  %% @do focus #2..#9'].join('\n');
   await open(page, site, source);
   expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line, e.text]))).toEqual([
     ['unknown-text', 7, 'Line 7: @do focus: "Make coffee": no part of this diagram shows that text; quote the text as it is drawn (case counts; spaces between words count as one)'],
     ['ambiguous-text', 8, 'Line 8: @do focus: "Make tea" is the text of 2 tasks (#1 and #2): name the one you mean by its number'],
     ['unknown-number', 9, 'Line 9: @do focus: "#4" is past the last task: this diagram has 3 tasks'],
-    ['unknown-number', 10, 'Line 10: @do focus: "#2..#9" is past the last task: this diagram has 3 tasks'],
+    ['unknown-number', 10, 'Line 10: @do focus: "#4..#9" is past the last task: this diagram has 3 tasks'],
     ['ambiguous-text', 11, 'Line 11: @do focus: "Make  tea" is the text of 2 tasks (#1 and #2): name the one you mean by its number'],
+  ]);
+  await at(page, 1);
+  expect(shownKeys(await seen(page), (p) => p.outlined)).toEqual(['task:2', 'task:3']);
+});
+
+test('when a text in quotes is shown by parts of two roles (a node and a subgraph), it is ambiguous-text, and the message lists both', async ({ page, site }) => {
+  const source = ['flowchart LR', '  subgraph box[Kitchen]', '    k[Kitchen] --> s[Stove]', '  end', '  %% @step s', '  %% @do focus "Kitchen"'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.text]))).toEqual([
+    ['ambiguous-text', 'Line 6: @do focus: "Kitchen" is the text of 2 parts (the node "k" and the group "box"): name the one you mean by its ID, or give it another text in Mermaid'],
   ]);
 });
 
-test('when a Gantt chart shares rows between tasks (displayMode compact), naming a task by number is unknown-number, and says why', async ({ page, site }) => {
+test('when a Gantt chart shares rows between tasks (displayMode compact), naming a task by number is number-unavailable, and says why', async ({ page, site }) => {
   const source = ['---', 'displayMode: compact', '---', 'gantt', '  dateFormat YYYY-MM-DD', '  section A', '    one :a, 2024-01-01, 2d', '    two :b, 2024-01-01, 3d', '    three :c, 2024-01-04, 1d', '  %% @step s', '  %% @do focus #1', '  %% @do focus a "two"'].join('\n');
   await open(page, site, source);
   const errors = await page.evaluate(() => window.__T.shownErrors('d1'));
-  expect(errors.map((e) => [e.kind, e.line])).toEqual([['unknown-number', 11]]);
-  expect(errors[0]!.text).toContain('tasks share rows in this Gantt chart (displayMode compact)');
+  expect(errors.map((e) => [e.kind, e.line])).toEqual([['number-unavailable', 11]]);
+  expect(errors[0]!.text).toContain('displayMode compact');
 });
 
 test('when quoted text holds HTML, a huge range is written, or a line names many parts, they are matched as text and numbers, and nothing is made of the HTML', async ({ page, site }) => {
@@ -174,9 +184,11 @@ test('when quoted text holds HTML, a huge range is written, or a line names many
   expect(errors.map((e) => [e.kind, e.line])).toEqual([['unknown-text', 4], ['unknown-text', 5], ['unknown-node', 6]]);
   expect(errors[0]!.text).toContain('"<img src=x onerror=window.hacked=1>"');
   expect(await page.evaluate(() => [document.querySelectorAll('#d1 img').length, (window as unknown as { hacked?: number }).hacked])).toEqual([0, undefined]);
-  const gantt = ['gantt', '  dateFormat YYYY-MM-DD', '  One :a, 2024-01-01, 1d', '  %% @step s', '  %% @do focus #1..#999999'].join('\n');
+  const gantt = ['gantt', '  dateFormat YYYY-MM-DD', '  One :a, 2024-01-01, 1d', '  Two :b, after a, 1d', '  %% @step s', '  %% @do focus #1..#999999'].join('\n');
   await open(page, site, gantt);
-  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.text))).toEqual(['Line 5: @do focus: "#1..#999999" is past the last task: this diagram has 1 task']);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 1);
+  expect(shownKeys(await seen(page), (p) => p.outlined)).toEqual(['task:1', 'task:2']);
 });
 
 test('when the legend of a kind without items is opened, it has no row for items, and says that lit parts are outlined; a diagram that hides parts has the row for parts that appear', async ({ page, site }) => {
@@ -331,4 +343,13 @@ test('when an ER diagram names an entity whose name has a space by its text in q
   await at(page, 3);
   const where = await page.evaluate(() => window.__T.itemNodes('#d1'));
   expect(where).toEqual({ Q: 'ORDER LINE' });
+});
+
+test('when a drawing says it is of another kind than its source starts (its aria-roledescription), it is not read', async ({ page, site }) => {
+  await open(page, site, kindExample('gantt'), 'none');
+  const read = await page.evaluate(() => {
+    const svg = document.querySelector('#d1 svg') as SVGSVGElement;
+    return [window.__T.readableAs(svg, 'gantt'), window.__T.readableAs(svg, 'timeline'), window.__T.readableAs(svg, 'flowchart'), window.__T.readableAs(svg, 'kanban')];
+  });
+  expect(read).toEqual([true, false, false, false]);
 });

@@ -16,7 +16,7 @@ description: Animating Mermaid timelines with mermaid-stepper - time points as p
 - Time points have no IDs. Name one by its text in quotes (`"2023"`) or by a number. A time point named by a word without quotes is an `unsupported-name`.
 - `#n` counts the time points in the order written. Events and sections are not counted.
 - An event is drawn only while its time point is, and a time point only while its section is.
-- Time points written before the first section are not drawn by Mermaid, so `#n` cannot be used in such a timeline (`unknown-number`). Name the parts by their text instead.
+- Time points written before the first section are not drawn by Mermaid, so `#n` cannot be used in such a timeline (`number-unavailable`). Name the parts by their text instead.
 - Items wait above a time point, or on another side where they would cover something.
 - `spacing wide` does not change a timeline.
 

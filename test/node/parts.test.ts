@@ -154,11 +154,27 @@ describe('numbers', () => {
     expect(event('focus #1..#999999', 'gantt')).toEqual({ type: 'focus', parts: ['#1..#999999'], line: 1 });
   });
 
-  test('when a timeline has time points before its first section (which Mermaid does not draw), naming one by number is unknown-number', () => {
+  test('when a timeline has time points before its first section (which Mermaid does not draw), naming one by number is number-unavailable', () => {
     const { errors, script } = parse(['timeline', '  2019 : Before', '  section A', '    2020 : One', '  %% @step s', '  %% @do focus #1', '  %% @do focus "2020"'].join('\n'));
-    expect(errors).toEqual([{ kind: 'unknown-number', line: 6, message: expect.stringContaining('Mermaid does not draw the time points written before the first section') }]);
+    expect(errors).toEqual([{ kind: 'number-unavailable', line: 6, message: expect.stringContaining('Mermaid does not draw the time points written before the first section') }]);
     expect(script?.steps[0]?.events).toEqual([{ type: 'focus', parts: ['"2020"'], line: 7 }]);
     expect(parse(['timeline', '  section A', '    2020 : One', '  %% @step s', '  %% @do focus #1'].join('\n')).errors).toEqual([]);
+  });
+
+  test('when a Gantt chart is drawn with displayMode compact, or has a section with no task, naming a task by number is number-unavailable, in every directive and event, and the other names are kept', () => {
+    const compact = parse(['---', 'displayMode: compact', '---', 'gantt', '  dateFormat YYYY-MM-DD', '  One :a, 2024-01-01, 2d', '  %% @hide #1', '  %% @step s', '  %% @do focus #1 a', '  %% @do note a late'].join('\n'));
+    expect(compact.errors.map((e) => [e.kind, e.line])).toEqual([['number-unavailable', 7], ['number-unavailable', 9]]);
+    expect(compact.errors[0]?.message).toContain('displayMode compact');
+    expect(compact.script?.steps[0]?.events).toEqual([{ type: 'note', node: 'a', text: 'late', line: 10 }]);
+    const init = parse(['%%{init: {"gantt": {"displayMode": "compact"}}}%%', 'gantt', '  One :a, 2024-01-01, 2d', '  %% @step s', '  %% @do focus #1'].join('\n'));
+    expect(init.errors.map((e) => e.kind)).toEqual(['number-unavailable']);
+    const empty = parse(['gantt', '  dateFormat YYYY-MM-DD', '  section Empty', '  section Full', '    One :a, 2024-01-01, 1d', '  %% @step s', '  %% @do focus #1'].join('\n'));
+    expect(empty.errors).toEqual([{ kind: 'number-unavailable', line: 7, message: expect.stringContaining('a section of a Gantt chart that has no task') }]);
+    expect(parse(gantt('  section Ship', '    Release :t3, after t2, 1d', '%% @step s', '%% @do focus #3')).errors).toEqual([]);
+  });
+
+  test('when a git graph puts its branches in another order with order:, numbers are read: they count commits, which keep the order written', () => {
+    expect(parse(['gitGraph', '  commit id: "a"', '  branch zz order: 1', '  checkout zz', '  commit id: "b"', '  %% @step s', '  %% @do focus #2'].join('\n')).errors).toEqual([]);
   });
 });
 
