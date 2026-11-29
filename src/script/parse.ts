@@ -236,36 +236,21 @@ function readHeader(lines: string[]): Header {
 
 /**
  * Why the numbers of a drawing will not be those of the order its source writes its parts in,
- * read from the source, with what to name the parts by instead, or `null`:
- *
- * - a timeline with time points written before its first section, which Mermaid does not draw;
- * - a Gantt chart drawn with `displayMode: compact`, where tasks share rows;
- * - a Gantt chart with a section that has no task, which Mermaid does not draw.
+ * read from the source, with what to name the parts by instead, or `null`: a timeline with time
+ * points written before its first section, which Mermaid does not draw. (A Gantt chart is told by
+ * its drawing: its tasks are matched with the source by their IDs, and `#n` cannot be used where
+ * tasks share rows or the drawing does not match the source.)
  */
 function numberDoubt(kind: DiagramKind, lines: string[], from: number): string | null {
+  if (kind !== 'timeline') return null;
   const body = lines.slice(from).map((l) => l.trim()).filter((t) => t !== '' && !t.startsWith('%%'));
-  if (kind === 'timeline') {
-    let points = 0;
-    for (const t of body) {
-      if (t.startsWith(':') || /^(title|accTitle|accDescr)\b/.test(t)) continue;
-      if (/^section\b/.test(t)) return points > 0 ? 'Mermaid does not draw the time points written before the first section, so the numbers would not match the order they are written in; name it by its text in quotes' : null;
-      points++;
-    }
-    return null;
-  }
-  if (kind !== 'gantt') return null;
-  const settings = lines.slice(0, from).concat(lines.filter((l) => /^\s*%%\{/.test(l)));
-  if (settings.some((l) => /displayMode["']?\s*:\s*["']?compact/.test(l))) {
-    return 'tasks share rows in a Gantt chart drawn with displayMode compact, so the drawing does not keep the order they are written in; name it by its ID or its text in quotes';
-  }
-  let section: boolean | null = null;
+  let points = 0;
   for (const t of body) {
-    if (/^section\b/.test(t)) {
-      if (section === false) break;
-      section = false;
-    } else if (section === false && t.includes(':') && !/^(title|dateFormat|axisFormat|tickInterval|excludes|includes|todayMarker|weekday|weekend|accTitle|accDescr|displayMode|inclusiveEndDates|topAxis)\b/.test(t)) section = true;
+    if (t.startsWith(':') || /^(title|accTitle|accDescr)\b/.test(t)) continue;
+    if (/^section\b/.test(t)) return points > 0 ? 'Mermaid does not draw the time points written before the first section, so the numbers would not match the order they are written in; name it by its text in quotes' : null;
+    points++;
   }
-  return section === false ? 'Mermaid does not draw a section of a Gantt chart that has no task, so the numbers would not match the order the parts are written in; name it by its ID or its text in quotes' : null;
+  return null;
 }
 
 /** Leaves out the directives and events that name a part by number, with a mistake for each, when the numbers cannot be trusted. */
