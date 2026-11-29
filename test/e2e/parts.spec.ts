@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { test, expect, waitForDiagrams, waitForDone } from './support/fixtures';
-import { scriptPage, type AddOn } from './support/pages';
+import { modulePage, scriptPage, type AddOn } from './support/pages';
 import { kindExample } from './support/examples';
 import type { PartSeen } from './support/harness';
 
@@ -307,9 +307,27 @@ test('when the git graph example is played, the item follows the arrows between 
 });
 
 test('when a sequence diagram is drawn by a page that loads Mermaid as a module, focus, show and hide work there too', async ({ page, site }) => {
-  await open(page, site, kindExample('sequence'));
-  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
-  await at(page, 6);
+  await site.open(modulePage({
+    diagrams: [kindExample('sequence')],
+    harness: true,
+    module: `
+      import mermaid from 'mermaid-stepper/mermaid';
+      import * as library from 'mermaid-stepper';
+      window.library = library;
+      mermaid.initialize({ startOnLoad: false, deterministicIds: true });
+      await mermaid.run();
+      window.done = true;`,
+  }));
+  await waitForDone(page);
+  type Library = typeof window.mermaidStepper;
+  const goto = (step: number) => page.evaluate((s) => (window as unknown as { library: Library }).library.players[0]!.goto(s, 1), step);
+  expect(await page.evaluate(() => [(window as unknown as { library: Library }).library.players.length, typeof window.mermaidStepper])).toEqual([1, 'undefined']);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await goto(1);
+  const first = await seen(page);
+  expect(shownKeys(first, (p) => p.outlined)).toEqual(['message:1']);
+  expect(shownKeys(first, (p) => p.hidden)).toEqual(['message:2', 'message:3', 'message:4', 'message:5', 'message:6', 'message:7']);
+  await goto(6);
   expect(Object.values(await seen(page)).every((p) => p.seen)).toBe(true);
   void waitForDiagrams;
 });
@@ -365,6 +383,20 @@ test('when a drawing says it is of another kind than its source starts (its aria
     return [window.__T.readableAs(svg, 'gantt'), window.__T.readableAs(svg, 'timeline'), window.__T.readableAs(svg, 'flowchart'), window.__T.readableAs(svg, 'kanban')];
   });
   expect(read).toEqual([true, false, false, false]);
+  // A flowchart has nodes the readers of the other kinds of nodes and edges could take: its role keeps them from it.
+  await open(page, site, CACHE, 'none');
+  const asGraph = await page.evaluate(() => {
+    const svg = document.querySelector('#d1 svg') as SVGSVGElement;
+    return (['flowchart', 'stateDiagram', 'classDiagram', 'block', 'requirementDiagram'] as const).map((k) => window.__T.readableAs(svg, k));
+  });
+  expect(asGraph).toEqual([true, false, false, false, false]);
+});
+
+test('when a label written with HTML breaks its text with <br>, the text is named with a space where it breaks', async ({ page, site }) => {
+  const source = ['flowchart LR', '  a["Make<br>tea"] --> b["Pour<br/>it"]', '  %% @step One', '  %% @do focus "Make tea" "Pour it"'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => document.querySelectorAll('#d1 svg foreignObject br').length)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
 });
 
 /** The edges Mermaid drew and the text on them, and the groups, as the page shows them (read from the page, not by the library). */
@@ -464,6 +496,24 @@ test('when a state is hidden, its note is hidden too, with the line to it', asyn
   await at(page, 1);
   expect(await notes()).toEqual([['waits here', 'hidden'], ['works', 'visible']]);
   expect(await noteLines()).toEqual(['hidden', 'visible']);
+});
+
+test('when a node with a note, a flag and free places is hidden, they are not drawn either', async ({ page, site }) => {
+  const source = ['flowchart LR', '  a[One] --> b[Two] --> c[Three]', '  %% @cap b 2', '  %% @note b waiting', '  %% @step One', '  %% @do flag b ok', '  %% @step Two', '  %% @do flag b ok', '  %% @do hide b'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  const marks = () => page.evaluate(() => {
+    const drawn = (e: Element | null) => !!e && !e.closest('[display="none"]') && (e as SVGGraphicsElement).getBBox().width > 0;
+    return {
+      note: document.querySelector('#d1 [data-ms-note="b"]')?.textContent ?? null,
+      flag: drawn(document.querySelector('#d1 [data-ms-flag="b"]')),
+      places: Array.from(document.querySelectorAll('#d1 .ms-cell')).filter(drawn).length,
+    };
+  });
+  await at(page, 1);
+  expect(await marks()).toEqual({ note: 'waiting', flag: true, places: 2 });
+  await at(page, 2);
+  expect(await marks()).toEqual({ note: '', flag: false, places: 0 });
 });
 
 test('when a class is named like a part that is not a node (a name in backquotes), the script names that class, not the namespace around it', async ({ page, site }) => {

@@ -56,11 +56,24 @@ test('when the script file of 0.2.0 kept to compare with is hashed, it is the on
   expect(release).toContain(hash);
 });
 
-for (const [where, source, kind] of sources()) {
+/** Scripts 0.2.0 animates with mistakes it lists: what they draw, and the mistakes, are the same. */
+const WITH_MISTAKES: [string, string, string][] = [
+  ['a flowchart that names a node it does not have and writes an event 0.2.0 does not know', ['flowchart LR', '  a[One] --> b[Two] --> c[Three]', '  %% @item A at=a', '  %% @cap zz 2', '  %% @step One', '  %% @do A a -> zz', '  %% @step Two', '  %% @do A a -> b', '  %% @do wobble b', '  %% @step Three', '  %% @do A -> c'].join('\n'), 'flowchart'],
+  ['a state diagram with an item that goes to a state it does not have', ['stateDiagram-v2', '  [*] --> Idle', '  Idle --> Busy', '  Busy --> Idle', '  %% @step Go', '  %% @do T Idle -> Nowhere', '  %% @step Back', '  %% @do T Idle -> Busy -> Idle'].join('\n'), 'stateDiagram'],
+];
+
+const CASES: { where: string; source: string; kind: string; init: Record<string, unknown> }[] = [
+  ...sources().map(([where, source, kind]) => ({ where, source, kind, init: {} })),
+  // The tones of the dark theme, on the examples.
+  ...sources().filter(([where]) => where.startsWith('examples/')).map(([where, source, kind]) => ({ where: `${where} in the dark theme`, source, kind, init: { theme: 'dark' } })),
+  ...WITH_MISTAKES.map(([where, source, kind]) => ({ where, source, kind, init: {} })),
+];
+
+for (const { where, source, kind, init } of CASES) {
   test(`when ${where} is shown at every step and at several points of each step, the SVG is the same as with 0.2.0`, async ({ page, site, mermaid }) => {
     test.skip(MERMAID_12.has(kind) && mermaid.startsWith('mermaid-11'), 'Mermaid 11 does not have this kind of diagram');
     const pictures = async (addOn: AddOn) => {
-      await site.open(scriptPage({ diagrams: [source], addOn, init: { startOnLoad: true, deterministicIds: true, handDrawnSeed: 1 } }));
+      await site.open(scriptPage({ diagrams: [source], addOn, init: { startOnLoad: true, deterministicIds: true, handDrawnSeed: 1, ...init } }));
       await waitForDiagrams(page);
       return page.evaluate(() => {
         const player = window.mermaidStepper.players[0]!;
@@ -77,6 +90,7 @@ for (const [where, source, kind] of sources()) {
     const before = await pictures('baseline');
     const after = await pictures('sync');
     expect(after.errors).toEqual(before.errors);
+    if (WITH_MISTAKES.some(([w]) => w === where)) expect(after.errors.length, 'the mistakes listed').toBeGreaterThan(0);
     expect(after.pictures.length).toBe(before.pictures.length);
     after.pictures.forEach((svg, k) => expect(svg, `picture ${k}`).toBe(before.pictures[k]));
   });
