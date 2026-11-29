@@ -235,19 +235,31 @@ test('when an item goes along a flow of a Sankey diagram, it follows the flow, a
   expect(await page.evaluate(() => window.__T.itemNodes('#d1'))).toEqual({ M: '@node:2' });
 });
 
-test('when a drawing does not match its source in the order the parts are written (a point drawn elsewhere than written), it stays static and says it cannot be read', async ({ page, site }) => {
-  // The drawing is of another source than the one the script is read with: the points are swapped
-  // in the source the library is given.
-  const drawn = ['quadrantChart', '  A: [0.2, 0.2]', '  B: [0.8, 0.8]', '  %% @step s', '  %% @do focus #1'].join('\n');
-  const said = drawn.replace('A: [0.2, 0.2]', 'A: [0.8, 0.8]').replace('B: [0.8, 0.8]', 'B: [0.2, 0.2]');
+/** Draws `drawn` without its script, and attaches the library to the drawing with the source `said`. */
+const attachOther = async (page: Page, site: { open(html: string): Promise<void> }, drawn: string, said: string) => {
   await site.open(scriptPage({ diagrams: [], harness: true, init: { startOnLoad: false }, script: `mermaid.render('q', ${JSON.stringify(withoutScript(drawn))}).then((r) => { document.body.insertAdjacentHTML('beforeend', '<div id="host">' + r.svg + '</div>'); window.done = true; });` }));
   await waitForDone(page);
-  const r = await page.evaluate((source) => {
+  return page.evaluate((source) => {
     const host = document.getElementById('host')!;
     const player = window.mermaidStepper.attach(host, source);
-    return { player: player !== null, errors: window.__T.shownErrors('host').map((e) => e.kind) };
+    return { player: player !== null, errors: window.__T.shownErrors('host').map((e) => [e.kind, e.line]) };
   }, said);
-  expect(r).toEqual({ player: false, errors: ['unreadable-diagram'] });
+};
+
+test('when the points of a quadrant chart are not drawn where its source puts them, it is animated, and only #n cannot be used, as their order is not known', async ({ page, site }) => {
+  // The drawing is of another source than the one the script is read with: the points are swapped
+  // in the source the library is given.
+  const drawn = ['quadrantChart', '  A: [0.2, 0.2]', '  B: [0.8, 0.8]', '  %% @step s', '  %% @do focus #1', '  %% @do focus "B"'].join('\n');
+  const said = drawn.replace('A: [0.2, 0.2]', 'A: [0.8, 0.8]').replace('B: [0.8, 0.8]', 'B: [0.2, 0.2]');
+  expect(await attachOther(page, site, drawn, said)).toEqual({ player: true, errors: [['number-unavailable', 5]] });
+  await at(page, 1);
+  expect(Object.values(await page.evaluate(() => window.__T.partsSeen('#host'))).filter((p) => p.outlined).map((p) => p.text)).toEqual(['B']);
+});
+
+test('when the parts of a treemap are not those its source writes, so what is in what is not known, it stays static and says it cannot be read', async ({ page, site }) => {
+  const drawn = ['treemap-beta', '"S"', '    "a": 1', '    "b": 9', '  %% @step s', '  %% @do focus "a"'].join('\n');
+  const said = drawn.replace('"a": 1', '"x": 1');
+  expect(await attachOther(page, site, drawn, said)).toEqual({ player: false, errors: [['unreadable-diagram', null]] });
   site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not find the nodes/)]);
 });
 
