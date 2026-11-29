@@ -36,9 +36,9 @@ function sourceOf(svg: SVGSVGElement): string {
   return '';
 }
 
-/** Reads a drawing as the kind Mermaid says it is, with the source it was drawn from. */
-export function readDiagram(svg: SVGSVGElement) {
-  return readAs(svg, kindOf(svg), sourceOf(svg));
+/** Reads a drawing as the kind Mermaid says it is, with the source it was drawn from (or `source`). */
+export function readDiagram(svg: SVGSVGElement, source = sourceOf(svg)) {
+  return readAs(svg, kindOf(svg), source);
 }
 
 /** Node IDs (sorted) and edges as "a|b" (sorted) read from a drawing as a diagram of `kind`. */
@@ -249,11 +249,11 @@ export interface Reading {
   same: boolean;
 }
 
-/** What reading a drawing as the kind it says it is gives, as plain data. */
-export function reading(target: Element | string): Reading {
+/** What reading a drawing as the kind it says it is gives, as plain data; with `source`, read with that source instead of the one it was drawn from. */
+export function reading(target: Element | string, source?: string): Reading {
   const svg = svgIn(target);
   const before = svg.outerHTML;
-  const map = readDiagram(svg);
+  const map = readDiagram(svg, source);
   const same = svg.outerHTML === before;
   if (!map) return { readable: false, byRole: {}, within: {}, with: {}, numbers: [], links: [], doubt: null, same };
   const keys = roleKeys(map.parts);
