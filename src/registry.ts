@@ -273,13 +273,20 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
   const snapshot = { parent: svg.parentNode, next: svg.nextSibling, attrs: svg.getAttributeNames().map((n) => [n, svg.getAttribute(n) as string] as const) };
   let player: Player;
   try {
-    const map = readDiagram(svg, result.script.kind, source);
+    // The first thing a reader says did not match is the reason: what it says after follows from it.
+    let reason: string | null = null;
+    const map = readDiagram(svg, result.script.kind, source, (said) => {
+      reason ??= said;
+      return null;
+    });
     if (!map) {
       if (!warnedUnreadable) {
         warnedUnreadable = true;
-        console.warn(`mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static. The likely reasons: ${UNREADABLE_REASONS}.`);
+        console.warn(reason === null
+          ? `mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static. The likely reasons: ${UNREADABLE_REASONS}.`
+          : `mermaid-stepper: could not match a diagram Mermaid drew with its source, so it stays static: ${reason}.`);
       }
-      showStaticErrors(host, [...result.errors, unreadableDiagram()], svg);
+      showStaticErrors(host, [...result.errors, unreadableDiagram(reason)], svg);
       return null;
     }
     if (!hasSize(map) && typeof ResizeObserver !== 'function') {

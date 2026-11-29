@@ -857,9 +857,16 @@ export class Overlay {
         this.drawUntaken(rules, m, itemTone, decided);
       }
     }
-    if (this.hides) this.mark(shownAt, clamp01(t / FADE_IN), 1 - clamp01((t - FADE_OUT[0]) / (FADE_OUT[1] - FADE_OUT[0])));
+    const fadeIn = clamp01(t / FADE_IN);
+    const fadeOut = 1 - clamp01((t - FADE_OUT[0]) / (FADE_OUT[1] - FADE_OUT[0]));
+    if (this.hides) this.mark(shownAt, fadeIn, fadeOut);
     this.setHighlight(rules.join('\n'));
-    this.lightParts(plan ? plan.active : [], tone);
+    // A part hidden at this point is not outlined; one that fades in or out is, as much as it is drawn.
+    const drawnAs = (key: string): number => {
+      const how = shownAt === null ? 'shown' : shownAt(key);
+      return how === 'hidden' ? 0 : how === 'in' ? fadeIn : how === 'out' ? fadeOut : 1;
+    };
+    this.lightParts(plan ? plan.active.filter((key) => drawnAs(key) > 0) : [], tone, drawnAs);
 
     this.drawCells(before, after, e);
     if (this.hides) for (const [id, cells] of this.cells) for (const r of cells.rects) show(r, shows(id));
@@ -994,8 +1001,9 @@ export class Overlay {
    * Outlines the lit parts that are not nodes of the kinds of nodes and edges (those are lit by
    * restyling their own shapes): a copy of each of their shapes, in the tone over a line in the
    * colour of the surface, drawn in the overlay, so that a fill that shows a value keeps its colour.
+   * Each is drawn as much as its part is (`drawnAs`, from 0 to 1), so it fades with a part that does.
    */
-  private lightParts(keys: string[], tone: number): void {
+  private lightParts(keys: string[], tone: number, drawnAs: (key: string) => number): void {
     for (const g of this.outlines.values()) show(g, false);
     const lit = keys.map((key) => this.parts.get(key)).filter((p): p is Part => p !== undefined && p.outline.length > 0);
     const missing = lit.filter((p) => !this.outlines.has(p.key));
@@ -1014,6 +1022,7 @@ export class Overlay {
       const g = this.outlines.get(part.key) as SVGGElement;
       show(g, true);
       g.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
+      g.setAttribute('opacity', drawnAs(part.key).toFixed(3));
     }
   }
 

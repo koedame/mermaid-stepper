@@ -101,6 +101,8 @@ export interface DiagramMap {
    * parts in, or `null` when they can (or the kind has none).
    */
   doubt: string | null;
+  /** The shape Mermaid paints behind the whole diagram, when it paints one: what the overlay draws on, rather than the page. */
+  background?: SVGGraphicsElement;
 }
 
 /** The elements matching `selector` that Mermaid drew itself, not ones inside a label. */
@@ -273,15 +275,28 @@ export function shapesIn(el: Element, selector = ':scope > rect, :scope > path, 
   return Array.from(el.querySelectorAll<SVGGraphicsElement>(selector)).filter((s) => !s.closest('foreignObject'));
 }
 
-/** What a reader returns: the drawing read, or why it could not be. */
+/** What a reader returns: the drawing read, or `null` when it could not be. */
 export type Reading = DiagramMap | null;
+
+/**
+ * How a reader says why it does not read a drawing its source should give: it is called with what
+ * did not match, in words an author can act on (the reason follows "because" in the mistake shown
+ * with the diagram), and returns the `null` the reader returns.
+ */
+export type Why = (reason: string) => null;
+
+/** For a reading nobody asks the reason of. */
+export const unasked: Why = () => null;
+
+/** A text as a mistake quotes it: in quotes, cut after 40 characters. */
+export const quoted = (text: string): string => `"${text.length > 40 ? `${text.slice(0, 40)}…` : text}"`;
 
 /**
  * Builds the map of a kind whose parts are not nodes and edges: the parts the overlay draws at are
  * the places and the parts that are not in another (`containers` are left out: their boxes hold
  * other parts, and items beside a part would always cover them).
  */
-export function partsMap(parts: Part[], options: { edges?: DiagramEdge[]; links?: Link[]; titles?: Box[]; labels?: Box[]; containers?: Set<string>; doubt?: string | null; paint?: DiagramMap['paint'] } = {}): DiagramMap {
+export function partsMap(parts: Part[], options: { edges?: DiagramEdge[]; links?: Link[]; titles?: Box[]; labels?: Box[]; containers?: Set<string>; doubt?: string | null; paint?: DiagramMap['paint']; background?: SVGGraphicsElement } = {}): DiagramMap {
   const nodes = new Map<string, DiagramNode>();
   for (const p of parts) {
     if (options.containers?.has(p.role) && !p.place) continue;
@@ -298,5 +313,6 @@ export function partsMap(parts: Part[], options: { edges?: DiagramEdge[]; links?
     parts,
     links: options.links ?? [],
     doubt: options.doubt ?? null,
+    ...(options.background ? { background: options.background } : {}),
   };
 }

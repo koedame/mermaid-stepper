@@ -11,7 +11,10 @@
  *   g.main > g.legend (from 11.17) the titles of the series
  *
  * The categories (x-axis [a, b, c]) are on the bottom axis, or on the left one when the chart is
- * horizontal: the axis whose labels are as many as the values, each where its values are.
+ * horizontal: the axis whose labels are as many as the values, each where its values are. Which
+ * way the chart goes is read from the drawing (the source's first line says so, and so can the
+ * configuration, which the reader does not see): the bars of a series start at one x in a
+ * horizontal chart, and where there are none, the axis the categories fit says.
  *
  * `#n` counts the columns: the n-th value of every series, the category it is drawn at. A column
  * is named by the category's text as drawn (Mermaid drops the spaces of a category written
@@ -20,11 +23,13 @@
  */
 
 import { boxer, centre, drawnText, keyOf, ownElements, partsMap, rootTransform, union, type Box, type DiagramMap, type Part, type Point } from './common.js';
-import { sourceLines } from './drawn.js';
 
-/** The vertices of a path of straight lines ("M x,y L x,y …"), in its own coordinates, or `null` for another shape. */
+/**
+ * The vertices of a path of straight lines ("M x,y L x,y …"; a line of one value is "M x,y Z"), in
+ * its own coordinates, or `null` for another shape.
+ */
 function vertices(d: string): Point[] | null {
-  const t = d.trim();
+  const t = d.trim().replace(/\s*Z$/i, '');
   if (!/^M/i.test(t) || /[CcQqSsTtAaHhVvZz]/.test(t)) return null;
   const out: Point[] = [];
   for (const m of t.matchAll(/[ML]\s*(-?[\d.]+(?:e[-+]?\d+)?)\s*[, ]\s*(-?[\d.]+(?:e[-+]?\d+)?)/gi)) out.push([Number(m[1]), Number(m[2])]);
@@ -43,18 +48,7 @@ interface Series {
   pointTexts: (SVGTextElement | null)[];
 }
 
-/** What an XY chart's source writes that its reader needs: whether the chart is horizontal. */
-export interface XyWritten {
-  horizontal: boolean;
-}
-
-/** Whether an XY chart's source makes it horizontal, or `null` when it is not an XY chart. */
-export function xychartWritten(source: string): XyWritten | null {
-  if (sourceLines(source, /^xychart(?:-beta)?\b/) === null) return null;
-  return { horizontal: sourceLines(source, /^xychart(?:-beta)?\s+horizontal\b/) !== null };
-}
-
-export function readXychart(svg: SVGSVGElement, written: XyWritten | null): DiagramMap | null {
+export function readXychart(svg: SVGSVGElement): DiagramMap | null {
   const plot = ownElements<SVGGElement>(svg, 'g.main > g.plot')[0];
   if (!plot) return null;
   const box = boxer(svg);
@@ -97,39 +91,46 @@ export function readXychart(svg: SVGSVGElement, written: XyWritten | null): Diag
   if (series.length === 0) return null;
   series.sort((a, b) => a.index - b.index);
 
-  // Along which axis the values go: across (x) unless the source says the chart is horizontal,
-  // or, without it, bars of one series stand at the same x.
-  const horizontal = written ? written.horizontal : series.some((s) => s.bars.length > 1 && s.bars.every((r) => r.getAttribute('x') === s.bars[0]?.getAttribute('x')));
-  const along = (p: Point) => (horizontal ? p[1] : p[0]);
   const count = Math.max(...series.map((s) => Math.max(s.bars.length, s.at.length)));
   const barBox = new Map<SVGRectElement, Box>();
   for (const s of series) for (const r of s.bars) barBox.set(r, box(r));
-  const valueAt = (i: number): number | null => {
-    for (const s of series) {
-      const r = s.bars[i];
-      if (r) return along(centre(barBox.get(r) as Box));
-      const p = s.at[i];
-      if (p) return along(p);
+  /** A bar Mermaid drew with a size: one for a value the series does not have (fewer values than categories) has none. */
+  const sizedBar = (r: SVGRectElement | undefined): r is SVGRectElement => {
+    const b = r ? barBox.get(r) : undefined;
+    return !!b && b.x1 - b.x0 > 0 && b.y1 - b.y0 > 0;
+  };
+
+  // The axis of the categories of a chart that goes one way: as many labels as values, each where its values are.
+  const categories = (horizontal: boolean): { labels: SVGTextElement[]; ticks: SVGPathElement[] } | null => {
+    const along = (p: Point) => (horizontal ? p[1] : p[0]);
+    const valueAt = (i: number): number | null => {
+      for (const s of series) {
+        const r = s.bars[i];
+        if (sizedBar(r)) return along(centre(barBox.get(r) as Box));
+        const p = s.at[i];
+        if (p) return along(p);
+      }
+      return null;
+    };
+    for (const side of horizontal ? ['left', 'right'] : ['bottom', 'top']) {
+      const g = ownElements<SVGGElement>(svg, `g.main > g.${side}-axis`)[0];
+      const texts = g ? Array.from(g.querySelectorAll<SVGTextElement>(':scope > g.label > text')) : [];
+      if (texts.length !== count) continue;
+      const fits = texts.every((t, i) => {
+        const v = valueAt(i);
+        return v !== null && Math.abs(along(centre(box(t))) - v) < 2;
+      });
+      if (fits) return { labels: texts, ticks: Array.from(g?.querySelectorAll<SVGPathElement>(':scope > g.ticks > path') ?? []) };
     }
     return null;
   };
-
-  // The axis of the categories: as many labels as values, each where its values are.
-  let labels: SVGTextElement[] = [];
-  let ticks: SVGPathElement[] = [];
-  for (const side of horizontal ? ['left', 'right'] : ['bottom', 'top']) {
-    const g = ownElements<SVGGElement>(svg, `g.main > g.${side}-axis`)[0];
-    const texts = g ? Array.from(g.querySelectorAll<SVGTextElement>(':scope > g.label > text')) : [];
-    if (texts.length !== count) continue;
-    const fits = texts.every((t, i) => {
-      const v = valueAt(i);
-      return v !== null && Math.abs(along(centre(box(t))) - v) < 2;
-    });
-    if (!fits) continue;
-    labels = texts;
-    ticks = Array.from(g?.querySelectorAll<SVGPathElement>(':scope > g.ticks > path') ?? []);
-    break;
-  }
+  // Which way the chart goes, from the drawing: the bars of a series start at one x in a horizontal
+  // chart, and stand at different ones in a vertical one. Without two bars of a series, the way
+  // whose axis the categories fit (neither, with numbers along both axes: a column then has no name).
+  const barred = series.find((s) => s.bars.length > 1);
+  const ways = barred ? [barred.bars.every((r) => r.getAttribute('x') === barred.bars[0]?.getAttribute('x'))] : [false, true];
+  const found = ways.map((way) => categories(way));
+  const { labels, ticks } = found.find((f) => f !== null) ?? { labels: [], ticks: [] };
 
   const parts: Part[] = [];
   for (let i = 0; i < count; i++) {
@@ -154,12 +155,14 @@ export function readXychart(svg: SVGSVGElement, written: XyWritten | null): Diag
     }
     if (label) boxes.push(box(label));
     const tick = ticks[i];
-    const element = bars[0] ?? label ?? (series[0]?.path as SVGGraphicsElement);
+    // A bar with no size outlines nothing: the column is then outlined as one of points is.
+    const sized = bars.filter(sizedBar);
+    const element = sized[0] ?? label ?? bars[0] ?? (series[0]?.path as SVGGraphicsElement);
     parts.push({
       key: keyOf('column', i + 1), role: 'column', id: null, text: label ? drawnText(label) || null : null, number: i + 1, place: false,
       element, box: union(boxes),
       // A column of bars is outlined by its bars; one of points only, by a box around them and its category.
-      outline: bars.length > 0 ? bars : [label ?? plot],
+      outline: sized.length > 0 ? sized : [label ?? plot],
       with: [...bars, ...texts, ...(label ? [label] : []), ...(tick ? [tick] : [])], within: [],
     });
   }

@@ -65,8 +65,13 @@ export function internalError(error: unknown, context: { phase: Phase; element?:
 /** Why no node may be found in a drawing, most likely first. */
 export const UNREADABLE_REASONS = `the diagram has no nodes; it uses the hand-drawn look (look: handDrawn), which is not supported; an element with the same id was on the page while Mermaid drew it; the drawing says it is another type of diagram than the source starts (its aria-roledescription); or the Mermaid version is not supported (supported: ${__MERMAID_RANGE__})`;
 
-/** The mistake for a drawing in which no node could be read. */
-export function unreadableDiagram(): ScriptError {
+/**
+ * The mistake for a drawing that could not be read: with what its reader says did not match
+ * between the source and the drawing, or, when it found nothing of the kind to match, the likely
+ * reasons.
+ */
+export function unreadableDiagram(reason: string | null = null): ScriptError {
+  if (reason !== null) return { kind: 'unreadable-diagram', line: null, message: `What Mermaid drew could not be matched with the source, because ${reason}` };
   return { kind: 'unreadable-diagram', line: null, message: `No node could be read from what Mermaid drew. The likely reasons: ${UNREADABLE_REASONS}` };
 }
 

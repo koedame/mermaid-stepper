@@ -13,7 +13,7 @@ description: Animating Mermaid Ishikawa (fishbone) diagrams with mermaid-stepper
 ## Parts
 
 - The **effect** (the first line) and the **causes** under it, at every depth, are the parts.
-- They have no IDs: name them by their text in quotes or by a number. The text is compared as drawn, with its lines joined by one space; Mermaid draws `&` as `&amp;`.
+- They have no IDs: name them by their text in quotes or by a number. The text is compared as drawn, with its lines joined by one space.
 - `#n` counts the causes in the order written, at every depth; the effect is named by its text. Mermaid draws the causes above the spine in another order; the numbers follow the source.
 - A cause is drawn only while the cause it is under is, and every cause only while the effect is. The spine is hidden with the effect, and the bone of a cause with the cause.
 - Items cannot be used: `@item`, `@cap`, `busy` and the item events are listed as `unsupported-event`. `note` and `flag` can be put on any part.

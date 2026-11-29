@@ -122,8 +122,11 @@ function placesWithText(map: DiagramMap): { node: DiagramNode; label: Element }[
 
 /**
  * Takes the colours of the overlay from what Mermaid drew: the fill most places with a label
- * have (surface), the colour of their label (ink) and the colour of an edge (line). Items use a
- * lighter set of tones on a dark surface.
+ * have (surface; without one, the background Mermaid paints behind the diagram, or else the
+ * page's), the colour of their label (ink) and the colour of an edge (line). Items use a lighter
+ * set of tones on a dark surface. Where no place gives the surface, an ink that cannot be read
+ * on it (Mermaid keeps some texts black on a dark theme) gives way to the page's text colour, or
+ * to black or white.
  */
 export function diagramColors(svg: SVGSVGElement, map: DiagramMap): DiagramColors {
   const places = placesWithText(map);
@@ -148,15 +151,30 @@ export function diagramColors(svg: SVGSVGElement, map: DiagramMap): DiagramColor
     surface = fill;
     label = seen.label;
   }
+  if (surface === null && map.background) {
+    const painted = parse(getComputedStyle(map.background).fill);
+    if (painted && painted[3] > 0.5) surface = rgb(painted);
+  }
   surface ??= pageBackground(svg);
   const edge = map.edges[0]?.element;
   const labelStyle = label ? getComputedStyle(label) : null;
-  const ink = labelStyle ? (label instanceof SVGElement && label.tagName.toLowerCase() === 'text' ? labelStyle.fill : labelStyle.color) : '';
+  const drawn = labelStyle ? (label instanceof SVGElement && label.tagName.toLowerCase() === 'text' ? labelStyle.fill : labelStyle.color) : '';
   const line = edge ? getComputedStyle(edge).stroke : '';
   const surfaceRgba = parse(surface) as Rgba;
+  const page = getComputedStyle(svg).color;
+  let ink = parse(drawn) ? drawn : page;
+  if (most === 0) {
+    // No place gave the surface, so the colour of a label was not chosen for it: the first of that
+    // colour, the page's text colour, and black or white that can be read on the surface.
+    const readable = (c: string): boolean => {
+      const v = parse(c);
+      return !!v && contrast(v, surfaceRgba) >= 4.5;
+    };
+    ink = [drawn, page].find(readable) ?? (luminance(surfaceRgba) < 0.18 ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)');
+  }
   return {
     surface,
-    ink: parse(ink) ? ink : getComputedStyle(svg).color,
+    ink,
     line: parse(line) ? line : getComputedStyle(svg).color,
     dark: luminance(surfaceRgba) < 0.25,
     nodes,

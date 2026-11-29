@@ -52,7 +52,8 @@ const STEPS: Record<(typeof EXAMPLES)[number], Want[]> = {
     { hidden: [], outlined: [] },
     { hidden: [], outlined: ['quadrant:2'] },
     { hidden: [], outlined: ['point:2'] },
-    { hidden: ['point:2'], outlined: ['point:2', 'quadrant:2'] },
+    // The point the item leaves is hidden in the same step: its outline goes with it.
+    { hidden: ['point:2'], outlined: ['quadrant:2'] },
   ],
   radar: [
     { hidden: ['curve:2'], outlined: [] },
@@ -262,7 +263,10 @@ test('when the parts of a treemap are not those its source writes, so what is in
   const drawn = ['treemap-beta', '"S"', '    "a": 1', '    "b": 9', '  %% @step s', '  %% @do focus "a"'].join('\n');
   const said = drawn.replace('"a": 1', '"x": 1');
   expect(await attachOther(page, site, drawn, said)).toEqual({ player: false, errors: [['unreadable-diagram', null]] });
-  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not find the nodes/)]);
+  // The mistake says what did not match, not the reasons a drawing with no parts may have.
+  const why = 'the leaf "x" of the source is drawn where Mermaid shows "a"';
+  expect(await page.evaluate(() => window.__T.shownErrors('host').map((e) => e.text))).toEqual([`What Mermaid drew could not be matched with the source, because ${why}`]);
+  site.expectProblems([`warning: mermaid-stepper: could not match a diagram Mermaid drew with its source, so it stays static: ${why}.`]);
 });
 
 test('when a label of these kinds holds HTML, or a text in quotes does, nothing is made of the HTML, and it is matched as text', async ({ page, site }) => {
@@ -337,7 +341,7 @@ test('when a Venn diagram with a script uses the hand-drawn look, whose circles 
   expect(shown.map((e) => e.kind)).toEqual(['unreadable-diagram']);
   expect(shown[0]!.text).toContain('the hand-drawn look (look: handDrawn), which is not supported');
   expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
-  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static[^]*hand-drawn look/)]);
+  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not match a diagram Mermaid drew with its source, so it stays static: [^]*hand-drawn look/)]);
 });
 
 /**

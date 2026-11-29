@@ -2,6 +2,9 @@
  * Reads a Wardley map. In Mermaid 11.16 to 12.4, in g.wardley-map:
  *
  *   g.wardley-pipelines > rect.wardley-pipeline-box   around the components of a pipeline
+ *   g.wardley-pipeline-links > line.wardley-pipeline-evolution-link
+ *                                                    the dashed line between two components of a
+ *                                                    pipeline, inside its box
  *   g.wardley-links > line.wardley-link              a link, in the order written, for each link
  *                                                    drawn; then text.wardley-link-label for each
  *                                                    of those that has a label, in the same order
@@ -233,6 +236,11 @@ export function readWardley(svg: SVGSVGElement, read: WardleyWritten | null): Di
     if (owner.index < 0 || owner.distance >= 40) continue;
     const holder = parts[owner.index] as Part;
     holder.with.push(r);
+    // The dashed lines between the components of the pipeline are drawn in its box, and go with it.
+    for (const l of ownElements<SVGLineElement>(svg, 'g.wardley-pipeline-links > line.wardley-pipeline-evolution-link')) {
+      const [a, z] = endsOf(svg, l);
+      if (a && z && inside(b, [(a[0] + z[0]) / 2, (a[1] + z[1]) / 2])) holder.with.push(l);
+    }
     // Without the source, a pipeline's components are those drawn in its box.
     if (!written) drawn.forEach((d, i) => { if (d.kind === 'pipeline-component' && inside(b, centre(d.coreBox))) (parts[i] as Part).within = [holder.key]; });
   }
@@ -306,7 +314,10 @@ export function readWardley(svg: SVGSVGElement, read: WardleyWritten | null): Di
   }
   // The anchors as drawn, then the components by number.
   const ordered = [...parts.filter((p) => p.number === null), ...parts.filter((p) => p.number !== null).sort((a, b) => (a.number as number) - (b.number as number))];
-  const map = partsMap(ordered, { edges, links, doubt: written ? null : 'the source does not give the components drawn, in the order Mermaid draws them, so their numbers would not be those of the order they are written in' });
+  // Items keep off the names of the nodes, which Mermaid writes beside them.
+  const names = drawn.map((d) => d.g.querySelector<SVGTextElement>(':scope > text.wardley-node-label')).filter((t): t is SVGTextElement => t !== null).map(box);
+  const background = ownElements<SVGRectElement>(svg, 'rect.wardley-background')[0];
+  const map = partsMap(ordered, { edges, links, titles: names, ...(background ? { background } : {}), doubt: written ? null : 'the source does not give the components drawn, in the order Mermaid draws them, so their numbers would not be those of the order they are written in' });
   map.unmatched = unmatched;
   return map;
 }

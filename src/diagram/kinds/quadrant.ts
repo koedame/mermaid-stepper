@@ -12,11 +12,12 @@
  * order drawn, backwards, and `#n` cannot be used (their texts and places are still those drawn).
  *
  * `#n` counts the points in the order written. Points and quadrants are both places (items wait by
- * a quadrant's name); a quadrant is the chart's background, and cannot be hidden.
+ * a quadrant's name, inside it: Mermaid writes the name at the top of a quadrant when the chart has
+ * points, and then they wait under it); a quadrant is the chart's background, and cannot be hidden.
  */
 
 import { boxer, centre, drawnText, keyOf, ownElements, partsMap, union, type DiagramMap, type Part } from './common.js';
-import { sourceLines } from './drawn.js';
+import { entities, sourceLines } from './drawn.js';
 
 /** A point a quadrant chart's source writes: its text and its place in the square, from 0 to 1. */
 export interface QuadrantPoint {
@@ -40,10 +41,13 @@ export function quadrantWritten(source: string): QuadrantPoint[] | null {
     name = name.trim();
     const quoted = /^"`?([^"`]*)`?"$/.exec(name);
     if (!quoted && (name.includes(':') || name.includes('"'))) continue;
-    out.push({ text: (quoted ? (quoted[1] as string) : name).replace(/\s+/g, ' ').trim(), x: Number(at[1]), y: Number(at[2]) });
+    out.push({ text: entities(quoted ? (quoted[1] as string) : name).replace(/\s+/g, ' ').trim(), x: Number(at[1]), y: Number(at[2]) });
   }
   return out;
 }
+
+/** The room a row of items takes over a part: their height and the gaps around them. */
+const ITEM_ROOM = 34;
 
 /** For each point written, the index of the point drawn at its place with its text; `null` when one is not drawn. */
 function matched(written: QuadrantPoint[], drawn: { text: string; at: number[] | null }[]): number[] | null {
@@ -78,10 +82,16 @@ export function readQuadrant(svg: SVGSVGElement, written: QuadrantPoint[] | null
     const label = q.querySelector<SVGTextElement>(':scope > text');
     const text = drawnText(label) || null;
     if (!rect) return null;
-    // Items wait by its name, inside it, rather than around the whole quadrant (over the next one or the title).
+    // Items wait by its name, inside it, rather than around the whole quadrant (over the next one or
+    // the title). Over a name written at the top of its quadrant is the quadrant above, or the title:
+    // there the place is a line under the name, a row of items below it, so that the items are between the two.
+    const whole = box(rect);
+    const name = text && label ? box(label) : null;
+    const under = name !== null && name.y0 - whole.y0 < ITEM_ROOM;
     parts.push({
       key: keyOf('quadrant', i + 1), role: 'quadrant', id: null, text, number: null, place: true,
-      element: rect, box: box(text && label ? label : rect), outline: [rect], with: [], within: [],
+      element: rect, box: name === null ? whole : under ? { x0: name.x0, x1: name.x1, y0: name.y1 + ITEM_ROOM, y1: name.y1 + ITEM_ROOM + 1 } : name,
+      outline: [rect], with: [], within: [],
     });
   }
   const square = union(parts.map((p) => box(p.element)));

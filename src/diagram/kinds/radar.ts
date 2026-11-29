@@ -8,17 +8,19 @@
  *   g > rect.radarLegendBox-<k>, text          a legend row per curve, drawn or not (none with
  *                                              `showLegend false`)
  *
- * The IDs are in the source only (`axis m["Math"], s` and `curve a["Alice"]{…}`; one without a
- * label shows its ID), so the axes and curves the source writes must be those drawn, with the
- * same texts; otherwise the chart is not read.
+ * The IDs are in the source only (`axis m["Math"], s` and `curve a["Alice"]{…}`, the label in
+ * double or single quotes; one without a label shows its ID), so the axes and curves the source
+ * writes must be those drawn, with the same texts; otherwise the chart is not read. Nor is it when
+ * an axis or a curve of the source cannot be read: leaving one out would give its place, and its
+ * number, to the next.
  *
  * Parts: an "axis" per axis and a "curve" per curve, named by ID or text; `#n` counts the curves
  * in the order written. A curve drawn as a legend row only (its values do not match the axes) is
  * that row. Items cannot be used.
  */
 
-import { boxer, drawnText, keyOf, ownElements, partsMap, union, type DiagramMap, type Part } from './common.js';
-import { sourceLines } from './drawn.js';
+import { boxer, drawnText, keyOf, ownElements, partsMap, quoted, unasked, union, type DiagramMap, type Part, type Why } from './common.js';
+import { entities, sourceLines } from './drawn.js';
 
 /** What a radar chart's source writes: its axes and curves, in order. */
 export interface RadarWritten {
@@ -35,14 +37,14 @@ export interface Named {
 function pieces(list: string): string[] {
   const out: string[] = [];
   let depth = 0;
-  let quoted = false;
+  let quote = '';
   let from = 0;
   for (let k = 0; k < list.length; k++) {
     const c = list[k];
-    if (quoted) {
+    if (quote !== '') {
       if (c === '\\') k++;
-      else if (c === '"') quoted = false;
-    } else if (c === '"') quoted = true;
+      else if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
     else if (c === '[' || c === '{') depth++;
     else if (c === ']' || c === '}') depth = Math.max(0, depth - 1);
     else if (c === ',' && depth === 0) {
@@ -54,33 +56,38 @@ function pieces(list: string): string[] {
   return out;
 }
 
-/** An axis or a curve: its ID, and the label in brackets after it (`m["Math"]`), with what follows. */
-const NAMED = /^\s*([^\s,[\]{}"]+)(?:\s*\[\s*"((?:[^"\\]|\\.)*)"\s*\])?(.*)$/s;
+/** An axis or a curve: its ID, and the label in brackets after it (`m["Math"]`, `m['Math']`), with what follows. */
+const NAMED = /^\s*([^\s,[\]{}"']+)(?:\s*\[\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')\s*\])?(.*)$/s;
 
-/** The axes and curves a radar chart's source writes, in order, or `null` when it cannot be read. */
-export function radarWritten(source: string): RadarWritten | null {
-  const lines = sourceLines(source, /^radar-beta\b/);
+/**
+ * The axes and curves a radar chart's source writes, in order, or `null` when it is not a radar
+ * chart, or when one of them cannot be read.
+ */
+export function radarWritten(source: string, why: Why = unasked): RadarWritten | null {
+  const lines = sourceLines(source, /^radar-beta\b/, { comments: true, descriptions: true, inline: true });
   if (!lines) return null;
   const axes: Named[] = [];
   const curves: Named[] = [];
-  for (const { text } of lines) {
+  for (const { text, line: at } of lines) {
     const line = /^\s*(axis|curve)\b(.*)$/s.exec(text);
     if (!line) continue;
     for (const piece of pieces(line[2] as string)) {
       const m = NAMED.exec(piece);
-      if (!m) continue;
-      const rest = (m[3] as string).trim();
-      const named = { id: m[1] as string, label: m[2] === undefined ? null : m[2].replace(/\\(.)/g, '$1') };
-      if (line[1] === 'axis' && rest === '') axes.push(named);
-      else if (line[1] === 'curve' && rest.startsWith('{')) curves.push(named);
+      const rest = (m?.[4] ?? '').trim();
+      const label = m?.[2] ?? m?.[3];
+      const named = { id: m?.[1] ?? '', label: label === undefined ? null : label.replace(/\\(.)/g, '$1') };
+      if (m && line[1] === 'axis' && rest === '') axes.push(named);
+      else if (m && line[1] === 'curve' && rest.startsWith('{')) curves.push(named);
+      else return why(`${line[1] === 'axis' ? 'an axis' : 'a curve'} on line ${at} of the source is not read (${quoted(piece.trim())}): write its ID, then maybe its label in brackets and quotes${line[1] === 'curve' ? ', then its values in braces' : ''}`);
     }
   }
   return { axes, curves };
 }
 
-const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b;
+/** True when a label of the source is the text drawn, as written or with the characters it writes by their codes (`#quot;`). */
+const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b || entities(a).replace(/\s+/g, ' ').trim() === b;
 
-export function readRadar(svg: SVGSVGElement, written: RadarWritten | null): DiagramMap | null {
+export function readRadar(svg: SVGSVGElement, written: RadarWritten | null, why: Why = unasked): DiagramMap | null {
   const lines = ownElements<SVGLineElement>(svg, 'line.radarAxisLine');
   const labels = ownElements<SVGTextElement>(svg, 'text.radarAxisLabel');
   if (lines.length === 0 || labels.length !== lines.length) return null;
@@ -99,12 +106,15 @@ export function readRadar(svg: SVGSVGElement, written: RadarWritten | null): Dia
   }
 
   const read = written;
-  if (!read || read.axes.length !== lines.length) return null;
-  if (!read.axes.every((a, i) => same(a.label ?? a.id, drawnText(labels[i])))) return null;
-  if ([...curveOf.keys()].some((k) => k >= read.curves.length)) return null;
+  if (!read) return null;
+  if (read.axes.length !== lines.length) return why(`the source writes ${read.axes.length} axes, and Mermaid drew ${lines.length}`);
+  for (const [i, a] of read.axes.entries()) {
+    if (!same(a.label ?? a.id, drawnText(labels[i]))) return why(`the axis ${quoted(a.id)} of the source (${quoted(a.label ?? a.id)}) is drawn where Mermaid shows ${quoted(drawnText(labels[i]))}`);
+  }
+  if ([...curveOf.keys(), ...rowOf.keys()].some((k) => k >= read.curves.length)) return why(`the source writes ${read.curves.length} curves, and Mermaid drew more`);
   for (const [k, row] of rowOf) {
-    const c = read.curves[k];
-    if (!c || !same(c.label ?? c.id, drawnText(row.querySelector('text')))) return null;
+    const c = read.curves[k] as Named;
+    if (!same(c.label ?? c.id, drawnText(row.querySelector('text')))) return why(`the curve ${quoted(c.id)} of the source (${quoted(c.label ?? c.id)}) is drawn where the legend shows ${quoted(drawnText(row.querySelector('text')))}`);
   }
 
   const box = boxer(svg);
@@ -122,12 +132,15 @@ export function readRadar(svg: SVGSVGElement, written: RadarWritten | null): Dia
     // A curve of zeros is drawn as a point: its legend row stands for it.
     const drawn = curve ? box(curve) : null;
     const flat = drawn !== null && drawn.x1 - drawn.x0 < 1 && drawn.y1 - drawn.y0 < 1;
-    const element = (flat ? row : null) ?? curve ?? row;
+    const shown = (flat ? row : null) ?? curve ?? row;
+    // The mark of a legend row stands for a curve drawn as its row only (not the row: it holds the
+    // label, and a part that holds its label is taken for a place with that fill).
+    const element = shown === row ? row?.querySelector<SVGRectElement>(':scope > rect') ?? row : shown;
     // A curve drawn nowhere (its values do not match the axes, with no legend) would leave a gap in the numbers.
-    if (!element) return null;
+    if (!element) return why(`Mermaid drew nothing for the curve ${quoted(c.id)}: it needs as many values as there are axes, or a legend to stand for it`);
     parts.push({
       key: keyOf('curve', k + 1), role: 'curve', id: c.id, text: row ? drawnText(row.querySelector('text')) || null : null, number: k + 1, place: false,
-      element, box: box(element), outline: [element], with: [...(curve ? [curve] : []), ...(row ? [row] : [])], within: [],
+      element, box: box(shown as SVGGraphicsElement), outline: [shown as SVGGraphicsElement], with: [...(curve ? [curve] : []), ...(row ? [row] : [])], within: [],
     });
   }
   return partsMap(parts);

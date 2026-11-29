@@ -13,6 +13,22 @@ export interface SourceLine {
   line: number;
 }
 
+/** How the lines of a kind are read, where its grammar differs from the others'. */
+export interface SourceOptions {
+  /**
+   * The grammar of the kind takes "%%" and all after it on a line for a comment, wherever it is
+   * outside quotes and brackets: the lines are given without it.
+   */
+  comments?: boolean;
+  /** The kind takes `accDescr { … }` over several lines: the lines of the block are left out. */
+  descriptions?: boolean;
+  /**
+   * The kind takes a statement on its first line, after the word it starts with: `header` matches
+   * that word at the start of the line, and what follows it is given as a line of its own.
+   */
+  inline?: boolean;
+}
+
 /**
  * The lines of a source that Mermaid reads as the diagram, after its first line: without the
  * front matter, `%%{…}%%` directives (over several lines too) and comment lines (Mermaid takes out
@@ -20,7 +36,7 @@ export interface SourceLine {
  * diagram). `header` must match the first line; when it does not, the source is not one of the
  * kind, and `null` is returned. In time in proportion to the length of the source.
  */
-export function sourceLines(source: string, header: RegExp): SourceLine[] | null {
+export function sourceLines(source: string, header: RegExp, options: SourceOptions = {}): SourceLine[] | null {
   const all = source.replace(/\r\n?/g, '\n').split('\n');
   let start = 0;
   if (/^---\s*$/.test(all[0] ?? '')) {
@@ -37,7 +53,73 @@ export function sourceLines(source: string, header: RegExp): SourceLine[] | null
   });
   while (out.length > 0 && (out[0] as SourceLine).text.trim() === '') out.shift();
   const first = out.shift();
-  return first && header.test(first.text.trim()) ? out : null;
+  if (!first) return null;
+  const head = options.comments ? withoutComment(first.text).trim() : first.text.trim();
+  const m = header.exec(head);
+  if (!m) return null;
+  let body = out;
+  if (options.comments) body = body.map((l) => ({ text: withoutComment(l.text), line: l.line }));
+  if (options.inline && m.index === 0 && head.length > m[0].length) body = [{ text: head.slice(m[0].length), line: first.line }, ...body];
+  return options.descriptions ? withoutDescriptions(body) : body;
+}
+
+/**
+ * A line without the comment at its end: "%%" and all after it, where it is outside quotes
+ * ("…", '…', with "\\" before a character that is kept) and square brackets. Read once from end to end.
+ */
+export function withoutComment(line: string): string {
+  if (!line.includes('%%')) return line;
+  let quote = '';
+  let depth = 0;
+  for (let k = 0; k < line.length; k++) {
+    const c = line[k];
+    if (quote !== '') {
+      if (c === '\\') k++;
+      else if (c === quote) quote = '';
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === '[') depth++;
+    else if (c === ']') depth = Math.max(0, depth - 1);
+    else if (c === '%' && line[k + 1] === '%' && depth === 0) return line.slice(0, k);
+  }
+  return line;
+}
+
+/** The characters sources most often write by name (`#quot;`, `#amp;`). */
+const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
+
+/**
+ * A text of the source as Mermaid draws it where it writes characters by their codes, in Mermaid's
+ * own form: `#35;` and `#quot;`. With `html`, HTML's form too (`&#35;`, `&amp;`), which some kinds
+ * draw as the characters. A name that is not known, or a code that is no character, stays as written.
+ */
+export function entities(text: string, html = false): string {
+  if (!text.includes(';')) return text;
+  return text.replace(html ? /(?:#|&#?)(?:(\d{1,7})|([a-z]{2,8}));/gi : /#(?:(\d{1,7})|([a-z]{2,8}));/gi, (whole, code: string | undefined, name: string | undefined) => {
+    if (name !== undefined) return NAMED[name.toLowerCase()] ?? whole;
+    const n = Number(code);
+    return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : whole;
+  });
+}
+
+/**
+ * Lines without those of each `accDescr { … }` block: from the line that opens one to the line
+ * that holds the "}" that closes it. What a block holds is a description, whatever it looks like.
+ */
+function withoutDescriptions(lines: SourceLine[]): SourceLine[] {
+  const out: SourceLine[] = [];
+  let inside = false;
+  for (const l of lines) {
+    if (inside) {
+      inside = !l.text.includes('}');
+      continue;
+    }
+    if (/^\s*accDescr\s*\{/.test(l.text)) {
+      inside = !l.text.includes('}');
+      continue;
+    }
+    out.push(l);
+  }
+  return out;
 }
 
 /**

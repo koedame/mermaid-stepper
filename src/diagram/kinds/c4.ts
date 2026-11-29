@@ -15,7 +15,9 @@
  *
  * Mermaid draws, from the top: the elements of a boundary in the order written, then each
  * boundary in it the same way, then the boundary itself; and two relations between the same two
- * parts in the same direction as one (the later label, where the first was written). The source
+ * parts in the same direction as one (the later label, where the first was written). An alias
+ * written again keeps its place among the others and takes the label and the boundary of the last
+ * line that writes it; a boundary opens at "{", on its own line or on the next. The source
  * is read to know the alias and the boundary of each element and boundary in that order, and the
  * ends of each relation; when it does not give what is drawn (the same labels, and in 11.17 on
  * the same aliases, in the same order, and as many relations), the drawing is not read.
@@ -25,8 +27,8 @@
  * ends are. Items follow the relations.
  */
 
-import { afterSvgId, boxer, distanceToBox, drawnText, endsOf, keyOf, partsMap, pointsAlong, union, type DiagramEdge, type DiagramMap, type Part, type Point } from './common.js';
-import { outlineOf, sourceLines } from './drawn.js';
+import { afterSvgId, boxer, distanceToBox, drawnText, endsOf, keyOf, partsMap, pointsAlong, quoted, unasked, union, type DiagramEdge, type DiagramMap, type Part, type Point, type Why } from './common.js';
+import { entities, outlineOf, sourceLines } from './drawn.js';
 
 const ELEMENT = /^(Person|System|SystemDb|SystemQueue|Container|ContainerDb|ContainerQueue|Component|ComponentDb|ComponentQueue)(_Ext)?$/;
 const BOUNDARY = /^(Boundary|Enterprise_Boundary|System_Boundary|Container_Boundary|Deployment_Node|Node|Node_L|Node_R)$/;
@@ -92,8 +94,17 @@ export function c4Written(source: string): C4Written | null {
   const things = new Map<string, Written>();
   const relations: [string, string][] = [];
   const stack = [''];
+  /** The boundary written last, while the "{" that opens it may still come on the next line. */
+  let pending: string | null = null;
   for (const { text } of lines) {
     const t = text.trim();
+    if (t === '') continue;
+    if (t === '{' && pending !== null) {
+      stack.push(pending);
+      pending = null;
+      continue;
+    }
+    pending = null;
     if (t === '}') {
       if (stack.length > 1) stack.pop();
       continue;
@@ -104,10 +115,16 @@ export function c4Written(source: string): C4Written | null {
     const a = args(m.args);
     if (ELEMENT.test(name) || BOUNDARY.test(name)) {
       const alias = a[0] ?? '';
+      const parent = stack[stack.length - 1] as string;
       const old = things.get(alias);
-      if (old) old.label = a[1] ?? '';
-      else things.set(alias, { alias, label: a[1] ?? '', boundary: BOUNDARY.test(name), parent: stack[stack.length - 1] as string, index: things.size });
+      // Written again, it keeps its place and takes the label and the boundary of this line, as in Mermaid.
+      if (old) {
+        old.label = a[1] ?? '';
+        old.parent = parent;
+      } else things.set(alias, { alias, label: a[1] ?? '', boundary: BOUNDARY.test(name), parent, index: things.size });
+      if (!BOUNDARY.test(name)) continue;
       if (m.opens) stack.push(alias);
+      else pending = alias;
     } else if (RELATION.test(name)) {
       const [from, to] = name === 'RelIndex' ? [a[1], a[2]] : [a[0], a[1]];
       if (from !== undefined && to !== undefined && !relations.some(([f, x]) => f === from && x === to)) relations.push([from, to]);
@@ -129,8 +146,21 @@ export function c4Written(source: string): C4Written | null {
   return { things: order, relations };
 }
 
-/** Words compared without white space: Mermaid 11.17 on breaks a long label into words on lines. */
-const squash = (s: string): string => s.replace(/\s+/g, '');
+/**
+ * Words compared without white space: Mermaid 11.17 on breaks a long label into words on lines,
+ * and every version draws a `<br>` written in a label as a line break.
+ */
+const squash = (s: string): string => s.replace(/<br\s*\/?>/gi, '').replace(/\s+/g, '');
+
+/**
+ * True when a label of the source is the text drawn: as written, or with the characters it writes
+ * by their codes (`&amp;`, `#35;`), which Mermaid 11.17 on draws as the characters; or, in Mermaid
+ * 11.16, which draws each line of a label as a text of its own, its first line.
+ */
+function drawnAs(label: string, text: string): boolean {
+  const drawn = squash(text);
+  return squash(label) === drawn || squash(entities(label, true)) === drawn || squash(label.split(/<br\s*\/?>/i)[0] as string) === drawn;
+}
 
 /**
  * The shapes that outline an element: its g.label-container when that is a shape, else each shape
@@ -144,7 +174,7 @@ function shapesOf(container: Element | null): SVGGraphicsElement[] {
   return kids.filter((c) => ['rect', 'path', 'circle', 'ellipse', 'g'].includes(c.localName)).flatMap((c) => outlineOf(c));
 }
 
-export function readC4(svg: SVGSVGElement, read: C4Written | null): DiagramMap | null {
+export function readC4(svg: SVGSVGElement, read: C4Written | null, why: Why = unasked): DiagramMap | null {
   const box = boxer(svg);
   type Drawn = { g: SVGGElement; boundary: boolean; text: string; alias: string | null; outline: SVGGraphicsElement[] };
   const drawn: Drawn[] = [];
@@ -168,12 +198,14 @@ export function readC4(svg: SVGSVGElement, read: C4Written | null): DiagramMap |
   if (!drawn.some((d) => !d.boundary)) return null;
 
   // The source must give what is drawn, in the order drawn.
-  if (!read || read.things.length !== drawn.length) return null;
-  const same = read.things.every((t, i) => {
+  if (!read) return null;
+  if (read.things.length !== drawn.length) return why(`the source writes ${read.things.length} elements and boundaries, and Mermaid drew ${drawn.length}`);
+  const kind = (boundary: boolean) => (boundary ? 'boundary' : 'element');
+  for (const [i, t] of read.things.entries()) {
     const d = drawn[i] as Drawn;
-    return t.boundary === d.boundary && squash(t.label) === squash(d.text) && (d.alias === null || d.alias === t.alias);
-  });
-  if (!same) return null;
+    if (t.boundary === d.boundary && drawnAs(t.label, d.text) && (d.alias === null || d.alias === t.alias)) continue;
+    return why(`Mermaid drew the ${kind(d.boundary)} ${quoted(d.alias ?? d.text)} where the source, read in the order Mermaid draws, has the ${kind(t.boundary)} ${quoted(t.alias)} (${quoted(t.label)})`);
+  }
 
   // Elements and boundaries in the order written.
   const counts = { element: 0, boundary: 0 };
@@ -199,14 +231,14 @@ export function readC4(svg: SVGSVGElement, read: C4Written | null): DiagramMap |
       else if (k instanceof SVGTextElement && lines.length > 0) (lines[lines.length - 1] as { texts: SVGTextElement[] }).texts.push(k);
     }
   }
-  if (lines.length !== read.relations.length) return null;
+  if (lines.length !== read.relations.length) return why(`the source writes ${read.relations.length} relations between different pairs of parts, and Mermaid drew ${lines.length}`);
   const relations: Part[] = [];
   const edges: DiagramEdge[] = [];
   for (const [k, { line, texts }] of lines.entries()) {
     const [fromAlias, toAlias] = read.relations[k] as [string, string];
     const from = byAlias.get(fromAlias);
     const to = byAlias.get(toAlias);
-    if (!from || !to) return null;
+    if (!from || !to) return why(`a relation of the source ends at ${quoted(from ? toAlias : fromAlias)}, which is not an element or a boundary Mermaid drew`);
     const key = keyOf('relation', k + 1);
     relations.push({
       key, role: 'relation', id: null, text: drawnText(texts[0]) || null, number: k + 1, place: false,

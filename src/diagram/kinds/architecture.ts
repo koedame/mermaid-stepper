@@ -13,7 +13,9 @@
  * An ID may hold "_", so the ends of an edge are found by trying each "_" of its id as the place
  * between two IDs; where more than one way reads two IDs, the way whose parts are nearest the ends
  * of the path is taken. A service, a junction or a group is in the group the source writes after
- * `in`; one the source does not write is in the smallest group whose box holds it.
+ * `in` (a comment at the end of the line and the lines of an `accDescr { … }` block left out, as
+ * Mermaid leaves them out); one the source does not write, or writes in a way that is not read, is
+ * in the smallest group whose box holds it.
  *
  * Parts are named by their IDs or texts, not numbers. A service is drawn only while its group is;
  * an edge, while both its ends are. Items follow the edges.
@@ -26,17 +28,23 @@ import { sourceLines } from './drawn.js';
 const DECLARED = /^\s*(?:service|junction|group)\s+([\w-]+)/;
 
 /**
- * The group the source puts each service, junction or group in (`null` for none), by ID: the
- * line ends with `in <group>`. Each line is read once from end to end, however long it is.
+ * The group the source puts each service, junction or group in (`null` for none), by ID: what
+ * follows its icon and title is `in <group>`, or nothing. A line that ends another way is not
+ * known, and its ID is left out. Each line is read once from end to end, however long it is.
  */
 export function writtenGroups(source: string): Map<string, string | null> {
   const out = new Map<string, string | null>();
-  for (const { text } of sourceLines(source, /^architecture-beta$/) ?? []) {
+  for (const { text } of sourceLines(source, /^architecture-beta$/, { comments: true, descriptions: true }) ?? []) {
     const m = DECLARED.exec(text);
     if (!m) continue;
-    const words = text.slice(m[0].length).trim().split(/\s+/);
+    const rest = text.slice(m[0].length).trimEnd();
+    // The icon and the title end with ")" or "]"; a junction has neither.
+    const closed = (upTo: string): boolean => upTo === '' || upTo.endsWith(')') || upTo.endsWith(']');
+    const words = rest.split(/\s+/);
     const n = words.length;
-    out.set(m[1] as string, n >= 2 && words[n - 2] === 'in' && /^[\w-]+$/.test(words[n - 1] as string) ? (words[n - 1] as string) : null);
+    const group = words[n - 1] as string;
+    if (n >= 2 && words[n - 2] === 'in' && /^[\w-]+$/.test(group) && closed(words[n - 3] ?? '')) out.set(m[1] as string, group);
+    else if (closed(rest)) out.set(m[1] as string, null);
   }
   return out;
 }
