@@ -57,11 +57,6 @@ export const DEPART = 0.1;
 export const DECIDE = 0.32;
 export const ARRIVE = 0.8;
 
-/** Adds the parts not in a list yet, in their order: a part named twice in a step is read out once. */
-function addOnce(list: string[], parts: string[]): void {
-  for (const p of parts) if (!list.includes(p)) list.push(p);
-}
-
 function touchOf(touches: Map<string, Touch>, id: string): Touch {
   let t = touches.get(id);
   if (!t) {
@@ -85,9 +80,9 @@ export function planSteps(script: Script, worlds: World[]): { plans: StepPlan[];
     const touches = new Map<string, Touch>();
     const flags = new Map<string, Mark>();
     const active = new Set<string>();
-    const focused: string[] = [];
-    const shown: string[] = [];
-    const hidden: string[] = [];
+    const focused = new Set<string>();
+    const shown = new Set<string>();
+    const hidden = new Set<string>();
     let hasAlt = false;
     for (const e of step.events) {
       switch (e.type) {
@@ -136,10 +131,11 @@ export function planSteps(script: Script, worlds: World[]): { plans: StepPlan[];
         case 'focus':
         case 'show':
           for (const p of e.parts) active.add(p);
-          addOnce(e.type === 'focus' ? focused : shown, e.parts);
+          // A part named twice in a step is read out once.
+          for (const p of e.parts) (e.type === 'focus' ? focused : shown).add(p);
           break;
         case 'hide':
-          addOnce(hidden, e.parts);
+          for (const p of e.parts) hidden.add(p);
           break;
       }
     }
@@ -159,7 +155,7 @@ export function planSteps(script: Script, worlds: World[]): { plans: StepPlan[];
         if (source) moves.push({ item: id, from: source, to, via: null, not: [], copy: true });
       }
     }
-    return { step, touches, moves, active: [...active], focused, shown, hidden, flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
+    return { step, touches, moves, active: [...active], focused: [...focused], shown: [...shown], hidden: [...hidden], flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
   });
   return { plans, busy };
 }

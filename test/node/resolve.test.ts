@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { parse } from '../../src/script/parse.js';
-import { resolveParts } from '../../src/player/resolve.js';
+import { resolveParts, structureOf } from '../../src/player/resolve.js';
+import { buildTimeline } from '../../src/script/timeline.js';
+import { planSteps } from '../../src/player/plan.js';
 import type { DiagramMap, Part } from '../../src/diagram/read.js';
 import type { Script, ScriptError } from '../../src/script/types.js';
 
@@ -60,6 +62,22 @@ describe('lists of parts', () => {
     const took = cpu(() => { out = resolveParts(s, map, []); });
     expect((out as Script | null)?.steps.map((st) => (st.events[0] as { parts: string[] }).parts.length)).toEqual(Array(10).fill(2000));
     expect(took, 'CPU milliseconds to match the names').toBeLessThan(1000);
+  });
+});
+
+describe('what a step lights', () => {
+  test('when one step lights all of 3,000 messages on each of 30 lines, the plan of the step lists each once, in time in proportion to the parts', () => {
+    const source = ['sequenceDiagram', '  %% @step s', ...Array.from({ length: 30 }, () => '  %% @do focus #1..')].join('\n');
+    const map = drawing(messages(3000));
+    const resolved = resolveParts(script(source), map, []);
+    let focused: string[] = [];
+    const took = cpu(() => {
+      const timeline = buildTimeline(resolved, structureOf(map));
+      focused = planSteps(timeline.script, timeline.worlds).plans[0]!.focused;
+    });
+    expect(focused.length).toBe(3000);
+    expect(new Set(focused).size).toBe(3000);
+    expect(took, 'CPU milliseconds to plan the step').toBeLessThan(100);
   });
 });
 
