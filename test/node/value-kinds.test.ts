@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { parse } from '../../src/script/parse.js';
 import { KIND_WORDS, KINDS } from '../../src/script/kinds.js';
 import { sourceReaderOf } from '../../src/diagram/read.js';
-import { longLines, slowLines } from '../support/long-lines.js';
+import { slowGrowth } from '../support/long-lines.js';
 import type { DiagramKind } from '../../src/script/types.js';
 
 /*
@@ -96,7 +96,7 @@ describe('the kinds that show values and regions', () => {
     expect(cynefin.script?.steps[0]?.events).toEqual([{ type: 'hide', parts: ['"Probe"'], line: 6 }]);
   });
 
-  test('when the source of one of these kinds has a line of 40,000 hostile characters after each word its lines start with, its script and what its reader reads from the source are read in under half a second', () => {
+  test('when the source of one of these kinds has a long line of hostile characters after each word its lines start with, the time to read its script and what its reader reads from the source grows no faster than the line', () => {
     const heads: Record<string, string[]> = {
       pie: ['  "a" : ', '  "a" :', '  title '],
       xychart: ['  x-axis [', '  x-axis "a" [', '  bar [', '  line "a" ['],
@@ -112,9 +112,8 @@ describe('the kinds that show values and regions', () => {
       const syntax = KINDS.find((k) => k.kind === kind)!;
       const read = sourceReaderOf(syntax.kind)!;
       const source = (line: string) => `${syntax.words[0]}\n${line}\n  %% @step s\n  %% @do focus "a"`;
-      const lines = longLines(...words);
-      expect(slowLines((line) => parse(source(line)), lines), `${kind}: the script`).toEqual([]);
-      expect(slowLines((line) => read(source(line)), lines), `${kind}: the source`).toEqual([]);
+      expect(slowGrowth((line) => parse(source(line)), words), `${kind}: the script`).toEqual([]);
+      expect(slowGrowth((line) => read(source(line)), words), `${kind}: the source`).toEqual([]);
     }
-  });
+  }, 120_000);
 });

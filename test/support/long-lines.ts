@@ -1,6 +1,7 @@
 // Long lines of hostile shapes, for the tests that check that reading a source takes time in
 // proportion to its length: a pattern that can match a line in many ways (a run of spaces that two
-// parts of it can share, say) takes seconds on one of these.
+// parts of it can share, say) takes seconds on one of these. Every such test reads them with
+// `slowGrowth`, which looks at how the time grows with the length of the line.
 
 /** How long each line is. */
 export const LONG = 40_000;
@@ -44,26 +45,6 @@ export function lineShapes(n: number): string[] {
     "+'".repeat(n / 2),
     '<br>'.repeat(n / 4),
   ];
-}
-
-/** Lines of 40,000 characters, of each shape. */
-export const LONG_LINES: readonly string[] = lineShapes(LONG);
-
-/** Each long line after each of `heads`: the words a reader looks for at the start of a line. */
-export function longLines(...heads: string[]): string[] {
-  return heads.flatMap((h) => LONG_LINES.map((l) => `${h}${l}`));
-}
-
-/** The lines `read` takes half a second or more on, each with the time it took and how it starts. */
-export function slowLines(read: (line: string) => unknown, lines: readonly string[], limit = 500): string[] {
-  const slow: string[] = [];
-  for (const line of lines) {
-    const t0 = performance.now();
-    read(line);
-    const ms = performance.now() - t0;
-    if (ms >= limit) slow.push(`${Math.round(ms)} ms: ${JSON.stringify(line.slice(0, 24))}…`);
-  }
-  return slow;
 }
 
 /** The CPU time `read(line)` takes, in milliseconds, the best of `tries`. */

@@ -5,7 +5,7 @@ import { writtenNodes } from '../../src/diagram/kinds/mindmap.js';
 import { writtenGroups } from '../../src/diagram/kinds/architecture.js';
 import { c4Written } from '../../src/diagram/kinds/c4.js';
 import { wardleyWritten } from '../../src/diagram/kinds/wardley.js';
-import { longLines, slowLines } from '../support/long-lines.js';
+import { slowGrowth } from '../support/long-lines.js';
 
 /*
  * The scripts of mindmaps, tree views, Ishikawa diagrams, architecture diagrams, C4 diagrams,
@@ -132,15 +132,15 @@ describe('long lines', () => {
    * start of a line (the test of every kind puts them after the words most grammars start with).
    */
   const READERS: [string, string, (source: string) => unknown, string[]][] = [
-    ['a mindmap', 'mindmap\n  root', writtenNodes, longLines('    ', '    a', '    a[', '    a((', '    ::icon(')],
-    ['an architecture diagram', 'architecture-beta\n  service a(server)[A]', writtenGroups, longLines('  service ', '  service a ', '  service a in ', '  group g(cloud)[', '  junction j ')],
-    ['a C4 diagram', 'C4Context\n  Person(a, "A")', c4Written, longLines('  ', '  Rel(', '  Rel(a)', '  Person(a, "', '  System_Boundary(b, "B") ')],
-    ['a Wardley map', 'wardley-beta\nanchor U [0.9, 0.5]', wardleyWritten, longLines('anchor ', 'component ', 'pipeline ', 'a', 'a -> ', 'a +\'', '"a" -> ')],
+    ['a mindmap', 'mindmap\n  root', writtenNodes, ['    ', '    a', '    a[', '    a((', '    ::icon(']],
+    ['an architecture diagram', 'architecture-beta\n  service a(server)[A]', writtenGroups, ['  service ', '  service a ', '  service a in ', '  group g(cloud)[', '  junction j ']],
+    ['a C4 diagram', 'C4Context\n  Person(a, "A")', c4Written, ['  ', '  Rel(', '  Rel(a)', '  Person(a, "', '  System_Boundary(b, "B") ']],
+    ['a Wardley map', 'wardley-beta\nanchor U [0.9, 0.5]', wardleyWritten, ['anchor ', 'component ', 'pipeline ', 'a', 'a -> ', 'a +\'', '"a" -> ']],
   ];
 
-  for (const [name, head, read, lines] of READERS) {
-    test(`when the source of ${name} has a line of 40,000 hostile characters after each word its reader looks for at the start of a line, the reader reads each in under half a second`, () => {
-      expect(slowLines((line) => read(`${head}\n${line}`), lines)).toEqual([]);
-    });
+  for (const [name, head, read, heads] of READERS) {
+    test(`when the source of ${name} has a long line of hostile characters after each word its reader looks for at the start of a line, the time to read it grows no faster than the line`, () => {
+      expect(slowGrowth((line) => read(`${head}\n${line}`), heads)).toEqual([]);
+    }, 60_000);
   }
 });
