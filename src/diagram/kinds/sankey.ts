@@ -48,18 +48,28 @@ function csv(line: string): string[] | null {
   }
 }
 
-/** The rows of a Sankey diagram's source, as the names at their ends, or `null` when it cannot be read. */
-function rows(source: string): [string, string][] | null {
+/**
+ * The rows of a Sankey diagram's source, as the places of their two nodes in the order the nodes
+ * are first named (the order Mermaid draws them in, whatever it makes of their names), with how
+ * many nodes there are; `null` when the source cannot be read.
+ */
+function rows(source: string): { ends: [number, number][]; nodes: number } | null {
   const body = sourceLines(source, /^sankey(?:-beta)?$/);
   if (!body) return null;
-  const out: [string, string][] = [];
+  const names = new Map<string, number>();
+  const node = (name: string) => {
+    const n = name.trim();
+    if (!names.has(n)) names.set(n, names.size);
+    return names.get(n) as number;
+  };
+  const ends: [number, number][] = [];
   for (const { text } of body) {
     if (text.trim() === '') continue;
     const f = csv(text.trim());
     if (!f || f.length !== 3) return null;
-    out.push([(f[0] as string).replace(/\s+/g, ' ').trim(), (f[1] as string).replace(/\s+/g, ' ').trim()]);
+    ends.push([node(f[0] as string), node(f[1] as string)]);
   }
-  return out;
+  return { ends, nodes: names.size };
 }
 
 /** The middle line of a flow: one cubic curve "M x0,y0 C x1,y1 x2,y2 x3,y3", or `null` for another shape. */
@@ -120,7 +130,7 @@ export function readSankey(svg: SVGSVGElement, source: string): DiagramMap | nul
   };
   const written = rows(source);
   const links = ownElements<SVGGElement>(svg, 'g.links > g.link');
-  if (written && written.length !== links.length) return null;
+  if (written && (written.ends.length !== links.length || written.nodes !== nodes.length)) return null;
   const flows: Part[] = [];
   const edges: DiagramEdge[] = [];
   for (const [k, g] of links.entries()) {
@@ -132,8 +142,8 @@ export function readSankey(svg: SVGSVGElement, source: string): DiagramMap | nul
     const from = at(q[0]);
     const to = at(q[3]);
     if (!from || !to) return null;
-    const row = written?.[k];
-    if (row && (row[0] !== from.text || row[1] !== to.text)) return null;
+    const row = written?.ends[k];
+    if (row && (nodes[row[0]] !== from || nodes[row[1]] !== to)) return null;
     const xs = q.map((p) => p[0]);
     const ys = q.map((p) => p[1]);
     const b = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
