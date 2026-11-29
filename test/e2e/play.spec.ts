@@ -284,5 +284,7 @@ test('when play() is called again while the diagram is playing, each call change
   // frames (about 17 ms) are the only difference allowed.
   expect(repeated.at.length).toBe(once.at.length);
   once.at.forEach((t, k) => expect(Math.abs((repeated.at[k] as number) - (repeated.at[0] as number) - (t - (once.at[0] as number))), `step ${k}: how far its time differs`).toBeLessThan(20));
-  expect(repeated.state).toEqual(once.state);
+  expect({ ...repeated.state, t: 0 }).toEqual({ ...once.state, t: 0 });
+  // The same frame is allowed in how far the step has gone: 20 ms of the 1000 ms step.
+  expect(Math.abs(repeated.state.t - once.state.t), 'how far into the step it differs').toBeLessThan(20 / 1000);
 });
