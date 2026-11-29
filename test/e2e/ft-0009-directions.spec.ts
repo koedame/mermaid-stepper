@@ -422,15 +422,17 @@ test('FT-0009: when the queue example is shown at every step, during the step an
   for (let step = 0; step <= total; step++) {
     for (const t of [0.45, 1]) {
       const seen = await page.evaluate(([k, tt]) => {
-        window.mermaidStepper.players[0]!.goto(k!, tt);
+        window.mermaidStepper.players[0]!.goto(k, tt);
         const unit = window.__T.unitsPerPixel('#d1');
-        const size = (el: Element) => { const b = el.getBoundingClientRect(); return [b.width * unit, b.height * unit]; };
-        const items = Object.fromEntries(Array.from(document.querySelectorAll('#d1 [data-ms-item]'))
-          .filter((g) => window.__T.isSeen(g.querySelector('rect')!))
-          .map((g) => [g.getAttribute('data-ms-item'), size(g.querySelector('rect')!)]));
+        const size = (el: Element): [number, number] => { const b = el.getBoundingClientRect(); return [b.width * unit, b.height * unit]; };
+        const items: Record<string, [number, number]> = {};
+        for (const g of Array.from(document.querySelectorAll('#d1 [data-ms-item]'))) {
+          const rect = g.querySelector('rect')!;
+          if (window.__T.isSeen(rect)) items[g.getAttribute('data-ms-item')!] = size(rect);
+        }
         const cells = Array.from(document.querySelectorAll('#d1 .ms-cell')).filter((c) => window.__T.isSeen(c)).map(size);
         return { items, cells };
-      }, [step, t]);
+      }, [step, t] as const);
       for (const [id, [w, h]] of Object.entries(seen.items)) {
         expect(w, `step ${step} at ${t}: the width of ${id}`).toBeCloseTo(60, 0);
         expect(h, `step ${step} at ${t}: the height of ${id}`).toBeCloseTo(24, 0);
