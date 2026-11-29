@@ -408,6 +408,19 @@ export function attachCost(target: Element | string, source: string): { ms: numb
   return { ms, work, points, parts, errors };
 }
 
+/** The best time of three to read the parts of the drawing in `target` with `source`, without attaching. */
+export function readCost(target: Element | string, source: string): { ms: number; parts: number } {
+  const svg = svgIn(target);
+  let ms = Infinity;
+  let parts = 0;
+  for (let k = 0; k < 3; k++) {
+    const t0 = performance.now();
+    parts = readDiagram(svg, source)?.parts.length ?? 0;
+    ms = Math.min(ms, performance.now() - t0);
+  }
+  return { ms, parts };
+}
+
 /** The edges read from the drawing in `target` with `source`, and the points along all of them. */
 export function edgePoints(target: Element | string, source?: string): { edges: number; points: number } {
   const edges = readDiagram(svgIn(target), source)?.edges ?? [];

@@ -96,6 +96,13 @@ export const VALUE_CASES: ValueCase[] = [
   },
   {
     kind: 'xychart',
+    name: 'horizontal, with labels on the points of a line',
+    source: lines('xychart horizontal', '  x-axis [a, b, c, d]', '  line [1 "one", 2, 3 "three", 4]', '  line [4, 3 "three", 2, 1]'),
+    expect: { column: texts('a', 'b', 'c', 'd') },
+    with: { 'column:1': 3, 'column:2': 3, 'column:3': 3, 'column:4': 2 },
+  },
+  {
+    kind: 'xychart',
     name: 'a numeric x-axis: the columns have no text',
     source: lines('xychart-beta', '  x-axis 0 --> 50', '  y-axis 0 --> 30', '  line [10, 20, 30]', '  bar [5, 5, 5]'),
     expect: { column: none(3) },
