@@ -35,12 +35,12 @@ let checked = 0;
 const external = new Set();
 
 function check(from, link) {
-  if (/^(mailto|tel|data|javascript):/i.test(link)) return;
-  if (/^https?:\/\//.test(link) && !link.startsWith(SITE)) {
+  const url = new URL(link, `${SITE}/${from}`);
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return;
+  if (url.origin !== SITE) {
     external.add(link);
     return;
   }
-  const url = new URL(link, `${SITE}/${from}`);
   const [address, hash] = [url.pathname, decodeURIComponent(url.hash.slice(1))];
   const file = fileFor(address);
   checked++;

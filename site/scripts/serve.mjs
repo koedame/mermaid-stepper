@@ -1,6 +1,7 @@
 // Serves the built site the way the host does: the headers of _headers, /page from page.html,
-// /folder/ from folder/index.html (/folder and /page.html redirect there), and 404.html with
-// status 404 for an address with no file.
+// /folder/ from folder/index.html, and 404.html with status 404 for an address with no file. (The
+// host also redirects /page.html to /page and /folder to /folder/; the pages never link there, so
+// this server answers those with the same files.)
 // Used by the page checks; `node scripts/serve.mjs [port]` serves it by hand.
 import { createServer } from 'node:http';
 import { existsSync, readFileSync, statSync } from 'node:fs';
@@ -43,7 +44,7 @@ function matches(pattern, url) {
 /** The file for an address, or null. */
 function fileFor(url) {
   const clean = decodeURIComponent(url.split('?')[0]);
-  const candidates = clean.endsWith('/') ? [`${clean}index.html`] : [clean, `${clean}.html`];
+  const candidates = clean.endsWith('/') ? [`${clean}index.html`] : [clean, `${clean}.html`, `${clean}/index.html`];
   for (const c of candidates) {
     const file = path.join(DIST, c);
     if (!file.startsWith(DIST)) return null;
@@ -56,19 +57,7 @@ export function serve(port = 0) {
   const rules = readHeaders(readFileSync(path.join(DIST, '_headers'), 'utf8'));
   const server = createServer((req, res) => {
     const url = (req.url ?? '/').split('?')[0];
-    // /page.html goes to /page, as the host does with clean addresses.
-    if (url.endsWith('.html') && url !== '/404.html') {
-      res.writeHead(307, { Location: url.replace(/(index)?\.html$/, '') });
-      res.end();
-      return;
-    }
     let file = fileFor(url);
-    // /folder goes on to /folder/, as the host does.
-    if (!file && !url.endsWith('/') && fileFor(`${url}/`)) {
-      res.writeHead(307, { Location: `${url}/` });
-      res.end();
-      return;
-    }
     let status = 200;
     if (!file) {
       file = path.join(DIST, '404.html');
