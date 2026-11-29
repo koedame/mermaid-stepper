@@ -1,11 +1,29 @@
+<div align="center">
+
 # mermaid-stepper
 
-Step-by-step animation for [Mermaid](https://mermaid.js.org/) flowcharts and state diagrams, written as plain Mermaid comments.
+**Step-by-step animation for [Mermaid](https://mermaid.js.org/) flowcharts and state diagrams, written as plain Mermaid comments.**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/hero-dark.gif">
+  <img alt="A flowchart of a queue in front of a worker, stepped through: requests move along the arrows into a queue with three places, one is turned away when the queue is full, and finished work moves on to Done" src="docs/images/hero-light.gif">
+</picture>
+
+[![CI](https://github.com/koedame/mermaid-stepper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/koedame/mermaid-stepper/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/mermaid-stepper?color=2c6cb0)](https://www.npmjs.com/package/mermaid-stepper)
+![Mermaid 11 | 12](https://img.shields.io/badge/mermaid-11%20%7C%2012-2c6cb0)
+[![License: MIT](https://img.shields.io/badge/license-MIT-2c6cb0)](./LICENSE)
+
+[Getting started](#getting-started) · [The script](#the-script) · [Controls](#controls) · [API](#api) · [For AI agents](#for-ai-agents) · [Limitations](#limitations)
+
+</div>
 
 You write an ordinary Mermaid `flowchart` or `stateDiagram-v2`, then add a script for the animation in comment lines that start with `%% @`. Because the script lives in comments:
 
 - Any tool that renders Mermaid (GitHub, GitLab, editors) still shows the diagram as a normal static diagram, with no errors.
 - With mermaid-stepper loaded, the same source becomes a diagram you can step through: items move along the arrows, queue up, get turned away, take one path and not the other.
+
+GitHub draws the source below with Mermaid alone, so on GitHub it shows as a plain static diagram; the animation at the top is [`examples/queue.mmd`](./examples/queue.mmd) with mermaid-stepper loaded.
 
 ```mermaid
 flowchart LR
@@ -25,6 +43,15 @@ flowchart LR
 Remove every `%% @` line and what is left is still valid Mermaid. Diagrams without any `%% @` line are left exactly as Mermaid draws them.
 
 More examples are in [`examples/`](./examples/).
+
+## Highlights
+
+- **Still plain Mermaid.** The script is comment lines, so GitHub, GitLab and editors draw the same source as an ordinary static diagram, with no errors.
+- **One line to add.** Put one `<script>` tag after Mermaid, or change one import with npm; diagrams Mermaid draws from then on get the controls.
+- **Mistakes listed, not hidden.** A wrong script line is listed under its diagram with its line number, and a diagram that cannot be animated is left as Mermaid drew it.
+- **Keyboard and reduced motion.** The arrow keys, Space and Home step through a focused diagram, and with reduced motion each step is shown finished, without the movement.
+- **Mermaid 11 and 12.** Tested against the lowest supported and the newest release of each series.
+- **No network requests, no dependencies.** It sends nothing anywhere, and Mermaid is its only peer dependency.
 
 ## Getting started
 
