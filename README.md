@@ -262,7 +262,7 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `unknown-node` | A directive or event names an ID no part of the diagram has, or a part that cannot be used there | The directive or event is ignored |
 | `unknown-text` | A text in quotes that no part shows | The directive or event is ignored |
 | `ambiguous-text` | A text in quotes that two or more parts show | The directive or event is ignored |
-| `ambiguous-id` | An ID two or more parts have (two tasks of a Gantt chart given one ID) | The directive or event is ignored |
+| `ambiguous-id` | An ID two or more parts have (two tasks of a Gantt chart, cards of a kanban board, nodes of a mindmap, curves of a radar chart or sets of a Venn diagram given one ID) | The directive or event is ignored |
 | `unknown-number` | A number past the last part | The directive or event is ignored |
 | `number-unavailable` | `#n` where the drawing does not keep the order written (a timeline with time points before its first section, a Gantt chart whose tasks share rows with `displayMode: compact` or whose drawing does not match its source, a Wardley map whose source does not give the components drawn, a quadrant chart whose points are not drawn where its source puts them) | The directive or event is ignored |
 | `unsupported-name` | A part of a type whose parts have no IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a Wardley map, a pie chart…) named without quotes | The directive or event is ignored |

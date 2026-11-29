@@ -13,7 +13,7 @@ description: Animating Mermaid radar charts with mermaid-stepper - curves and ax
 ## Parts
 
 - **Curves** (with their rows in the legend) and **axes** are the parts.
-- Name a curve or an axis by the ID written in the source (`pg` in `curve pg["Postgres"]{…}`, `scale` in `axis scale["Scale"]`), by its text in quotes or, a curve, by a number. An axis and a curve that show the same text are told apart by their IDs.
+- Name a curve or an axis by the ID written in the source (`pg` in `curve pg["Postgres"]{…}`, `scale` in `axis scale["Scale"]`), by its text in quotes or, a curve, by a number. An axis and a curve that show the same text are told apart by their IDs. Two curves given one ID cannot be named by it (`ambiguous-id`): name them by number.
 - `#n` counts the curves in the order written. Axes are not counted.
 - A lit curve is outlined around its own shape, so its fill stays as it is. A curve of zeros, drawn as a point, is lit by its row in the legend.
 - A curve whose values do not match the axes is drawn as its row in the legend only.

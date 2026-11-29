@@ -640,10 +640,11 @@ test('when a Gantt source has a section with no title to show and a section whos
   expect((await drawnGantt(page)).bars).toEqual({ a: true, b: false });
 });
 
-test('when two cards of a kanban board or two nodes of a mindmap are given one ID, naming that ID is ambiguous-id, and they are named by number', async ({ page, site }) => {
+test('when two cards of a kanban board, two nodes of a mindmap or two curves of a radar chart are given one ID, naming that ID is ambiguous-id, and they are named by number', async ({ page, site }) => {
   const sources: [string, string][] = [
     [['kanban', '  todo[To do]', '    x[One]', '    x[Two]', '  %% @step s', '  %% @do focus x', '  %% @do focus #2'].join('\n'), 'Line 6: @do focus: "x" is the ID of 2 cards (#1 and #2): name the one you mean by its number or its text in quotes, or give it another ID in Mermaid'],
     [['mindmap', '  root', '    x[One]', '    x[Two]', '  %% @step s', '  %% @do focus x', '  %% @do focus #3'].join('\n'), 'Line 6: @do focus: "x" is the ID of 2 nodes (#2 and #3): name the one you mean by its number or its text in quotes, or give it another ID in Mermaid'],
+    [['radar-beta', '  axis a["A"], b["B"], c["C"]', '  curve x["One"]{1, 2, 3}', '  curve x["Two"]{3, 2, 1}', '  %% @step s', '  %% @do focus x', '  %% @do focus #2'].join('\n'), 'Line 6: @do focus: "x" is the ID of 2 curves (#1 and #2): name the one you mean by its number or its text in quotes, or give it another ID in Mermaid'],
   ];
   for (const [source, message] of sources) {
     await open(page, site, source);

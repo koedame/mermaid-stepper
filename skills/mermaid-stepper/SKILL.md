@@ -305,7 +305,7 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `unknown-node` | Use the part's Mermaid ID, or its text in quotes. Items go only on places (nodes, not subgraphs) |
 | `unknown-text` | Copy the text as the diagram shows it, in quotes; case counts |
 | `ambiguous-text` | Two parts show that text: name the one you mean by its number or ID, or change one text |
-| `ambiguous-id` | Two parts have that ID (two Gantt tasks given one ID): name the one you mean by its number or its text in quotes, or give one another ID |
+| `ambiguous-id` | Two parts have that ID (two Gantt tasks, kanban cards, mindmap nodes, radar curves or Venn sets given one ID): name the one you mean by its number or its text in quotes, or give one another ID |
 | `unknown-number` | Count the parts the type numbers (messages, tasks, time points, commits, cards) in the order written |
 | `number-unavailable` | Name the part by its ID or its text in quotes: `#n` cannot be used in a timeline with time points before its first section, nor in a Gantt chart whose tasks share rows (`displayMode: compact`) or whose drawing does not match its source, nor in a Wardley map whose source does not give the components drawn, nor in a quadrant chart whose points are not drawn where its source puts them |
 | `unsupported-name` | Name parts of a type without IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a pie chart…) in quotes or by number, and the parts of a Wardley map in quotes |
