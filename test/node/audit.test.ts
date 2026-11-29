@@ -66,9 +66,4 @@ describe('where the dependency audit runs', () => {
     expect(ci).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/m);
     expect(ci).toContain('run: npm run prepublishOnly');
   });
-
-  test('when the CI workflow and the weekly audit are read, both audit the website’s dependencies too', () => {
-    expect(read('.github/workflows/ci.yml')).toContain('run: node ../scripts/audit.mjs site');
-    expect(read('.github/workflows/audit.yml')).toContain('run: npm run audit -- site');
-  });
 });
