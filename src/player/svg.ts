@@ -20,10 +20,23 @@ export function htmlEl<K extends keyof HTMLElementTagNameMap>(name: K, attrs: At
   return el;
 }
 
-/** Shows or hides an element. `display` is used because a child's `visibility` can override its parent's. */
+/**
+ * Shows or hides an element. `display` is used because a child's `visibility` can override its
+ * parent's. An element already so is not written: a frame then changes only what it must.
+ */
 export function show(el: Element, visible: boolean): void {
   if (visible) el.removeAttribute('display');
-  else el.setAttribute('display', 'none');
+  else if (el.getAttribute('display') !== 'none') el.setAttribute('display', 'none');
+}
+
+/** Sets an attribute, unless it already has that value (writing the same value still makes the browser work the style out again). */
+export function setAttr(el: Element, name: string, value: string): void {
+  if (el.getAttribute(name) !== value) el.setAttribute(name, value);
+}
+
+/** Sets the text of an element, unless it already has that text. */
+export function setText(el: Element, text: string): void {
+  if (el.textContent !== text) el.textContent = text;
 }
 
 export const toneVar = (tone: number): string => `var(--ms-t${tone})`;
