@@ -14,12 +14,23 @@ interface Case {
   what: string;
   /** The source at size `n`, with a script. */
   make: (n: number) => string;
+  /** The source Mermaid draws, when it is not the one the library is given. */
+  drawn?: (n: number) => string;
   sizes: [number, number];
   /** How many times the time may grow; twice the ratio of the sizes when not given. */
   limit?: number;
 }
 
 const step = (target: string) => `  %% @step s\n  %% @do focus ${target}`;
+
+/** A Wardley map of `n` components spread over the map, each linked to the next with a label, and `more` lines. */
+const wardley = (n: number, more: string[]) => [
+  'wardley-beta',
+  ...Array.from({ length: n }, (_, i) => `component c${i} [${(0.05 + (0.9 * ((i * 37) % n)) / n).toFixed(3)}, ${(0.05 + (0.9 * i) / n).toFixed(3)}]`),
+  ...Array.from({ length: n - 1 }, (_, i) => `c${i}+'l${i}'>c${i + 1}`),
+  ...more,
+  step('"c0"'),
+].join('\n');
 
 const CASES: Case[] = [
   {
@@ -38,14 +49,20 @@ const CASES: Case[] = [
     make: (n) => ['wardley-beta', 'component a [0.10, 0.10]', 'component b [0.90, 0.90]', "a+''>b", ...Array.from({ length: n }, () => "a+'x'>b"), step('"a"')].join('\n'),
     sizes: [100, 800],
   },
+  {
+    what: 'a Wardley map has many labelled links, and its drawing a link more than the source it is given',
+    make: (n) => wardley(n, []),
+    drawn: (n) => wardley(n, ['c0->c2']),
+    sizes: [100, 800],
+  },
 ];
 
-for (const { what, make, sizes, limit } of CASES) {
+for (const { what, make, drawn = make, sizes, limit } of CASES) {
   test(`when ${what}, the time to read it grows no faster than the source`, async ({ page, site }) => {
     test.setTimeout(240_000);
     const [small, large] = sizes;
     // Drawn without the library, so that nothing attaches before the library is timed attaching it.
-    const plain = (n: number) => make(n).split('\n').filter((l) => !/^\s*%%\s*@/.test(l)).join('\n');
+    const plain = (n: number) => drawn(n).split('\n').filter((l) => !/^\s*%%\s*@/.test(l)).join('\n');
     await site.open(scriptPage({
       diagrams: [],
       harness: true,

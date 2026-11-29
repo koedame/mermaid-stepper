@@ -83,14 +83,14 @@ function pipelineName(t: string): string | null {
   return plain(r) ? clean(r) : null;
 }
 
-/** The arrow at `i`: how long it is, and whether it carries a label; or `null`. */
-function arrowAt(t: string, i: number): { length: number; labelled: boolean } | null {
-  for (const a of ARROWS) if (t.startsWith(a, i)) return { length: a.length, labelled: false };
+/** The arrow at `i`: how long it is, and the label written in it (`null` for an arrow without one); or `null`. */
+function arrowAt(t: string, i: number): { length: number; label: string | null } | null {
+  for (const a of ARROWS) if (t.startsWith(a, i)) return { length: a.length, label: null };
   if (!t.startsWith("+'", i)) return null;
   const close = t.indexOf("'", i + 2);
   if (close < 0) return null;
   const end = LABEL_ENDS.find((e) => t.startsWith(e, close + 1));
-  return end === undefined ? null : { length: close + 1 + end.length - i, labelled: true };
+  return end === undefined ? null : { length: close + 1 + end.length - i, label: t.slice(i + 2, close) };
 }
 
 /** The two names of `<name> <arrow> <name> [; label]`, the first arrow after the first name, or `null`. */
@@ -118,21 +118,22 @@ function linkOf(t: string): { from: string; to: string; labelled: boolean } | nu
   if (!arrow) return null;
   const r = t.slice(at + arrow.length).trimStart();
   let to: string;
-  let labelled = arrow.labelled;
+  let annotated: boolean;
   if (r.startsWith('"')) {
     const end = r.indexOf('"', 1);
     if (end < 0) return null;
     const rest = r.slice(end + 1).trimStart();
     if (rest !== '' && !rest.startsWith(';')) return null;
     to = r.slice(1, end);
-    labelled ||= rest !== '';
+    annotated = rest !== '';
   } else {
     const semi = r.indexOf(';');
     to = semi < 0 ? r : r.slice(0, semi);
     if (!plain(to)) return null;
-    labelled ||= semi >= 0;
+    annotated = semi >= 0;
   }
-  return { from: clean(from), to: clean(to), labelled };
+  // A label in the arrow wins over one after `;`, and Mermaid draws no text for an empty one.
+  return { from: clean(from), to: clean(to), labelled: arrow.label !== null ? arrow.label !== '' : annotated };
 }
 
 /** The nodes of a Wardley map in the order Mermaid draws them, and its links as Mermaid draws them, or `null`. */
@@ -217,9 +218,11 @@ export function readWardley(svg: SVGSVGElement, read: WardleyWritten | null): Di
     };
   });
   // A pipeline's components are in the component holding it.
+  const holders = new Map<string, number>();
+  written?.nodes.forEach((h, i) => { if (h.kind === 'component' && !holders.has(h.id)) holders.set(h.id, i); });
   written?.nodes.forEach((n, i) => {
     if (n.kind !== 'pipeline-component') return;
-    const holder = written.nodes.findIndex((h) => h.kind === 'component' && h.id === n.pipeline);
+    const holder = n.pipeline === null ? -1 : holders.get(n.pipeline) ?? -1;
     if (holder >= 0) (parts[i] as Part).within = [(parts[holder] as Part).key];
   });
   // An `evolve` goes with its component, and a pipeline's box with the component holding it.
@@ -254,8 +257,11 @@ export function readWardley(svg: SVGSVGElement, read: WardleyWritten | null): Di
   const links: Link[] = [];
   const linkOf = new Map<number, Link>();
   let unmatched = 0;
+  const ends = lines.map((line) => endsOf(svg, line));
+  const indexOf = new Map<string, number>();
+  written?.nodes.forEach((n, i) => { if (!indexOf.has(n.id)) indexOf.set(n.id, i); });
   lines.forEach((line, k) => {
-    const [start, end] = endsOf(svg, line);
+    const [start, end] = ends[k] as [Point | null, Point | null];
     // A link from a node to itself is drawn with no coordinates.
     if (!start || !end || ![...start, ...end].every(Number.isFinite)) {
       unmatched++;
@@ -265,8 +271,8 @@ export function readWardley(svg: SVGSVGElement, read: WardleyWritten | null): Di
     let to: number;
     if (byOrder) {
       const l = (written as WardleyWritten).links[k] as { from: string; to: string };
-      from = (written as WardleyWritten).nodes.findIndex((n) => n.id === l.from);
-      to = (written as WardleyWritten).nodes.findIndex((n) => n.id === l.to);
+      from = indexOf.get(l.from) ?? -1;
+      to = indexOf.get(l.to) ?? -1;
     } else {
       const a = nearest(cores, start);
       const b = nearest(cores, end);
@@ -293,23 +299,42 @@ export function readWardley(svg: SVGSVGElement, read: WardleyWritten | null): Di
   if (labelled && labelled.length === labels.length) {
     labels.forEach((label, i) => linkOf.get(labelled[i] as number)?.with.push(label));
   } else {
+    // Each line's ends are read once. A label goes with the first of the closest places closer than
+    // 20 units, so only the places in the 20-unit squares around it count, and of the links with
+    // the same place only the first.
+    const cell = (v: number) => Math.floor(v / 20);
+    const squares = new Map<string, { at: Point; link: Link; order: number }[]>();
+    const seen = new Set<string>();
+    let order = 0;
+    for (const [k, link] of linkOf) {
+      const [a, b] = ends[k] as [Point | null, Point | null];
+      if (!a || !b) continue;
+      const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (!(d > 0)) continue;
+      const at: Point = [(a[0] + b[0]) / 2 + ((b[1] - a[1]) / d) * 8, (a[1] + b[1]) / 2 - ((b[0] - a[0]) / d) * 8];
+      if (seen.has(`${at[0]},${at[1]}`)) continue;
+      seen.add(`${at[0]},${at[1]}`);
+      const square = `${cell(at[0])},${cell(at[1])}`;
+      const list = squares.get(square) ?? [];
+      if (list.length === 0) squares.set(square, list);
+      list.push({ at, link, order: order++ });
+    }
     for (const label of labels) {
       const c = centre(box(label));
-      let best: Link | null = null;
-      let bestD = Infinity;
-      for (const [k, l] of linkOf) {
-        const [a, b] = endsOf(svg, lines[k] as SVGLineElement);
-        if (!a || !b) continue;
-        const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        if (!(d > 0)) continue;
-        const at: Point = [(a[0] + b[0]) / 2 + ((b[1] - a[1]) / d) * 8, (a[1] + b[1]) / 2 - ((b[0] - a[0]) / d) * 8];
-        const dist = Math.hypot(at[0] - c[0], at[1] - c[1]);
-        if (dist < bestD) {
-          bestD = dist;
-          best = l;
+      let best: { link: Link; order: number } | null = null;
+      let bestD = 20;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (const place of squares.get(`${cell(c[0]) + dx},${cell(c[1]) + dy}`) ?? []) {
+            const dist = Math.hypot(place.at[0] - c[0], place.at[1] - c[1]);
+            if (dist < bestD || (best && dist === bestD && place.order < best.order)) {
+              bestD = dist;
+              best = place;
+            }
+          }
         }
       }
-      if (best && bestD < 20) best.with.push(label);
+      best?.link.with.push(label);
     }
   }
   // The anchors as drawn, then the components by number.

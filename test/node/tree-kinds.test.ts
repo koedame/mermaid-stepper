@@ -119,6 +119,13 @@ describe('items', () => {
   });
 });
 
+describe('the links of a Wardley map', () => {
+  test('when a link has a label in its arrow, it is labelled unless the label is empty (Mermaid draws no text for it, even with one after a semicolon); a link without one is labelled by a label after a semicolon', () => {
+    const source = ['wardley-beta', 'component A [0.2, 0.2]', 'component B [0.3, 0.8]', "A+''>B", "A+'x'>B", "A+' '>B", "A+''>B; after", 'A -> B; after', '"A" -> "B"; after', 'A -> B'].join('\n');
+    expect(wardleyWritten(source)?.links.map((l) => l.labelled)).toEqual([false, true, true, false, true, true, false]);
+  });
+});
+
 describe('lines that break Mermaid', () => {
   test('when a script line is inside a data block of an event model, it is script-in-data, and the diagram stays static; outside the block, it is read', () => {
     expect(kinds(['eventmodeling', 'tf 01 cmd A [[D]]', 'data D {', '  %% @step s', '  id: string', '}', '%% @step t'].join('\n'))).toEqual([['script-in-data', 4]]);
