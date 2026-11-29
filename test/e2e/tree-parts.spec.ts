@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect, waitForDone } from './support/fixtures';
 import { scriptPage, type AddOn } from './support/pages';
 import { kindExample, withoutScript } from './support/examples';
-import type { PartSeen } from './support/harness';
+import type { PartSeen, TextShown } from './support/harness';
 
 /*
  * The examples of the kinds with trees, maps and shapes of their own, played: what is hidden and
@@ -22,6 +22,23 @@ const seen = (page: Page) => page.evaluate(() => window.__T.partsSeen('#d1'));
 const at = (page: Page, step: number, t = 1) => page.evaluate(([s, p]) => window.mermaidStepper.players[0]!.goto(s!, p), [step, t]);
 const keys = (parts: Record<string, PartSeen>, test: (p: PartSeen) => boolean) => Object.values(parts).filter(test).map((p) => p.key).sort();
 const errors = (page: Page) => page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line, e.text]));
+/** The texts the page shows (whether each can be seen, as Mermaid drew it and as styled now), and those shown in one way. */
+const texts = (page: Page) => page.evaluate(() => window.__T.drawnTexts('#d1'));
+const textsShown = (page: Page, how: TextShown) => page.evaluate((h) => window.__T.textsShown('#d1', h), how);
+/** The texts of some parts, by their role and number. */
+const textsOf = (parts: Record<string, PartSeen>, list: string[]) => list.map((k) => parts[k]?.text).filter((t): t is string => !!t).sort();
+/**
+ * What can be seen of the parts of a drawing, by the page: the names of the parts hidden must be
+ * hidden texts, and no other part's name may be; every text is hidden or shown, none half way.
+ */
+async function expectHidden(page: Page, parts: Record<string, PartSeen>, hidden: string[], what: string): Promise<void> {
+  const drawn = await texts(page);
+  const others = Object.keys(parts).filter((k) => !hidden.includes(k));
+  expect(textsOf(parts, hidden).filter((t) => drawn[t] !== 'hidden'), `${what}: names of hidden parts that are not hidden`).toEqual([]);
+  expect(textsOf(parts, others).filter((t) => drawn[t] !== 'shown' && !textsOf(parts, hidden).includes(t)), `${what}: names of the other parts that are not shown`).toEqual([]);
+  expect(Object.entries(drawn).filter(([, s]) => s !== 'hidden' && s !== 'shown'), `${what}: texts neither hidden nor shown`).toEqual([]);
+}
+
 
 /** For each example: the parts that are hidden, and those outlined, after each step. */
 const STEPS: Record<(typeof EXAMPLES)[number], { hidden: string[]; outlined: string[] }[]> = {
@@ -88,8 +105,8 @@ for (const [name, steps] of Object.entries(STEPS)) for (const handDrawn of [fals
     for (const [step, want] of steps.entries()) {
       await at(page, step);
       const parts = await seen(page);
-      expect(keys(parts, (p) => p.hidden), `step ${step}: hidden`).toEqual(want.hidden);
-      expect(keys(parts, (p) => !p.hidden && !p.seen), `step ${step}: neither hidden nor seen`).toEqual([]);
+      // The texts of the parts it hides are hidden, and those of the other parts shown, as the page shows them.
+      await expectHidden(page, parts, want.hidden, `step ${step}`);
       expect(keys(parts, (p) => p.outlined), `step ${step}: outlined`).toEqual(want.outlined);
       expect(await page.evaluate(() => document.querySelectorAll('#d1 .ms-outline:not([display="none"])').length), `step ${step}: outlines drawn`).toBe(want.outlined.length);
       // An outline copies the border of a hand-drawn shape, not the strokes of its hatching: such a
@@ -113,7 +130,7 @@ for (const [name, steps] of Object.entries(STEPS)) for (const handDrawn of [fals
       }
     }
     await page.evaluate(() => window.mermaidStepper.players[0]!.view('mermaid'));
-    expect(keys(await seen(page), (p) => !p.seen), 'Mermaid view').toEqual([]);
+    expect(Object.entries(await texts(page)).filter(([, s]) => s !== 'shown'), 'Mermaid view').toEqual([]);
   });
 }
 
@@ -123,18 +140,15 @@ test('when a part is hidden, every element drawn for it is visibility: hidden, w
   const r = await page.evaluate(() => {
     const svg = document.querySelector('#d1 svg') as SVGSVGElement;
     const cache = svg.querySelector('[id$="-service-cache"]') as SVGGElement;
-    const edge = svg.querySelector('[id$="-L_api_cache_0"]') as SVGPathElement;
+    const edges = Array.from(svg.querySelectorAll('g.architecture-edges path.edge'));
     return {
       cache: [getComputedStyle(cache).visibility, Array.from(cache.querySelectorAll('*')).every((e) => getComputedStyle(e).visibility === 'hidden')],
-      edge: getComputedStyle(edge).visibility,
-      arrow: Array.from(edge.parentElement!.querySelectorAll('polygon')).map((a) => getComputedStyle(a).visibility),
-      links: window.__T.linksSeen('#d1'),
+      edges: edges.map((e) => [e.id.replace(/^.*-L_/, ''), getComputedStyle(e).visibility, ...Array.from(e.parentElement!.querySelectorAll('polygon')).map((a) => getComputedStyle(a).visibility)]),
     };
   });
   expect(r.cache).toEqual(['hidden', true]);
-  expect(r.edge).toBe('hidden');
-  expect(r.arrow).toEqual(['hidden']);
-  expect(r.links.filter((l) => !l.seen).map((l) => l.link)).toEqual(['service:2>service:4']);
+  expect(r.edges).toEqual([['web_api_0', 'visible', 'visible'], ['api_db_0', 'visible', 'visible'], ['api_cache_0', 'hidden', 'hidden']]);
+  expect(await textsShown(page, 'hidden')).toEqual(['Cache']);
 });
 
 test('when a mindmap node is hidden, its branch and every node under it are hidden; shown again, the nodes under it that were not hidden on their own come back', async ({ page, site }) => {
@@ -142,22 +156,33 @@ test('when a mindmap node is hidden, its branch and every node under it are hidd
   await open(page, site, source);
   expect(await errors(page)).toEqual([]);
   await at(page, 1);
-  expect(keys(await seen(page), (p) => p.hidden)).toEqual(['node:5', 'node:6', 'node:7']);
-  expect((await page.evaluate(() => window.__T.linksSeen('#d1'))).filter((l) => !l.seen).map((l) => l.link).sort()).toEqual(['node:1>node:5', 'node:5>node:6', 'node:5>node:7']);
+  expect(await textsShown(page, 'hidden')).toEqual(['Guests', 'Planning', 'Topics']);
+  // The branches to Planning, Topics and Guests (edge_0_4, edge_4_5, edge_4_6), and no other.
+  const branches = () => page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg g.edgePaths > path[data-id]')).map((e) => [e.getAttribute('data-id'), getComputedStyle(e).visibility]));
+  expect((await branches()).filter(([, v]) => v === 'hidden').map(([id]) => id).sort()).toEqual(['edge_0_4', 'edge_4_5', 'edge_4_6']);
   await at(page, 2);
-  expect(keys(await seen(page), (p) => p.hidden)).toEqual([]);
+  expect(await textsShown(page, 'hidden')).toEqual([]);
+  expect((await branches()).every(([, v]) => v === 'visible')).toBe(true);
 });
 
 test('when a C4 relation is named by its number, it is hidden and shown alone, and hiding an element hides the relations that end at it', async ({ page, site }) => {
   const source = withoutScript(kindExample('c4')).trimEnd() + '\n  %% @hide #2\n  %% @step Show\n  %% @do show #2\n  %% @step Hide\n  %% @do hide db';
   await open(page, site, source);
   expect(await errors(page)).toEqual([]);
+  // The line of each relation, in the order drawn (#1 to #4): those of the <g> that holds only lines, paths and texts.
+  const lines = () => page.evaluate(() => {
+    const g = Array.from(document.querySelectorAll('#d1 svg > g')).find((x) => x.querySelector(':scope > line') && Array.from(x.children).every((c) => ['line', 'path', 'text'].includes(c.localName)));
+    return g ? Array.from(g.children).filter((c) => c.localName !== 'text').map((c) => getComputedStyle(c).visibility) : [];
+  });
   await at(page, 0);
-  expect(keys(await seen(page), (p) => p.hidden)).toEqual(['relation:2']);
+  expect((await textsShown(page, 'hidden')).filter((t) => !t.startsWith('['))).toEqual(['Sends the password']);
+  expect(await lines()).toEqual(['visible', 'hidden', 'visible', 'visible']);
   await at(page, 1);
-  expect(keys(await seen(page), (p) => p.hidden)).toEqual([]);
+  expect(await textsShown(page, 'hidden')).toEqual([]);
+  expect(await lines()).toEqual(['visible', 'visible', 'visible', 'visible']);
   await at(page, 2);
-  expect(keys(await seen(page), (p) => p.hidden)).toEqual(['element:4', 'relation:3']);
+  expect((await textsShown(page, 'hidden')).filter((t) => !t.startsWith('[') && !t.startsWith('<<'))).toEqual(['Accounts', 'Checks the password hash']);
+  expect(await lines()).toEqual(['visible', 'visible', 'hidden', 'visible']);
 });
 
 for (const name of ['architecture', 'c4', 'eventmodeling', 'wardley']) {
@@ -276,7 +301,7 @@ test('when an Ishikawa diagram uses items, they are unsupported-event and say th
   await at(page, 1);
   const parts = await seen(page);
   expect(keys(parts, (p) => p.outlined)).toEqual(['cause:1', 'cause:2', 'cause:3', 'effect:1']);
-  expect(keys(parts, (p) => p.hidden)).toEqual([]);
+  expect(await textsShown(page, 'hidden')).toEqual([]);
   expect(await page.evaluate(() => [document.querySelector('#d1 .ms-note:not(:empty)')?.textContent, document.querySelectorAll('#d1 .ms-flag:not([display="none"])').length])).toEqual(['old', 1]);
 });
 
