@@ -69,7 +69,7 @@ const FLOOR = 2;
  * `heads`, read at 1,000, 4,000, 16,000 and 40,000 characters. A shape is slow when its time grows
  * by more than twice the ratio of the lengths from one length to the next, when 1,000 characters
  * take 25 ms or more, or when 40,000 take half a second or more (CPU time; a time that looks slow
- * is measured twice more, and the best is kept). Each is listed with its times and how it starts.
+ * is measured three times more, with the time before it, and the best is kept). Each is listed with its times and how it starts.
  * A slow shape is not read at the longer lengths, so that one that grows as a cube does not run
  * for minutes.
  */
@@ -83,7 +83,12 @@ export function slowGrowth(read: (line: string) => unknown, heads: readonly stri
         const line = `${head}${(shapes[i] as string[])[j] as string}`;
         const tooSlow = (ms: number) => (i === 0 ? ms >= 25 : (ms + FLOOR) / ((times[i - 1] as number) + FLOOR) > 2 * ((LENGTHS[i] as number) / (LENGTHS[i - 1] as number))) || ms >= 500;
         let ms = cpuMs(read, line, 1);
-        if (tooSlow(ms)) ms = cpuMs(read, line, 2);
+        if (tooSlow(ms)) {
+          // A pause of the machine (another job, the collector) can make one time long: both times
+          // of the ratio are measured again, three times each, and the best kept.
+          if (i > 0) times[i - 1] = Math.min(times[i - 1] as number, cpuMs(read, `${head}${(shapes[i - 1] as string[])[j] as string}`, 3));
+          ms = Math.min(ms, cpuMs(read, line, 3));
+        }
         times.push(ms);
         if (tooSlow(ms)) {
           slow.push(`${times.map((t) => `${t.toFixed(1)} ms`).join(', ')} at ${LENGTHS.slice(0, times.length).join(', ')} characters: ${JSON.stringify(line.slice(0, 24))}…`);

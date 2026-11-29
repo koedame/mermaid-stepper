@@ -4,6 +4,8 @@ import { hasScript, parse } from './script/parse.js';
 import { resolveOptions } from './script/options.js';
 import { hasSize, readDiagram } from './diagram/read.js';
 import { Player } from './player/player.js';
+import { namedParts, tooManyNamed } from './player/resolve.js';
+import { LIMITS } from './script/types.js';
 import { internalError, SANDBOXED, showStaticErrors, UNREADABLE_REASONS, unreadableDiagram } from './report.js';
 import { dedent } from './intercept/source.js';
 
@@ -292,6 +294,12 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
     if (!hasSize(map) && typeof ResizeObserver !== 'function') {
       // Drawn while hidden, in a browser that cannot say when it is shown: there is nothing to lay out.
       showStaticErrors(host, [...result.errors, { kind: 'unreadable-diagram', line: null, message: 'This diagram was drawn while hidden, and this browser cannot tell when it is shown' }], svg);
+      return null;
+    }
+    // What the script lights, shows and hides is counted once the drawing says how far its ranges reach.
+    const named = namedParts(result.script, map);
+    if (named > LIMITS.namedParts) {
+      showStaticErrors(host, [...result.errors, tooManyNamed(named)], svg);
       return null;
     }
     const options = pageOptions(result.script.options);

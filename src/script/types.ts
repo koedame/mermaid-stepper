@@ -224,4 +224,9 @@ export const LIMITS = {
   places: 1_000,
   /** Parts named in one `focus`, `show`, `hide` or `@hide` line (a range counts as one). */
   partsPerLine: 100,
+  /**
+   * Parts named in all the `focus`, `show`, `hide` and `@hide` lines of a script and the steps given
+   * to `push`, a range counting the parts it reaches: told once the diagram is drawn.
+   */
+  namedParts: 50_000,
 } as const;

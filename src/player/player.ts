@@ -7,7 +7,7 @@ import { buildTimeline, Notes } from '../script/timeline.js';
 import { isError, parseEvent } from '../script/event.js';
 import { syntaxOf } from '../script/kinds.js';
 import { isGraphKind } from '../diagram/kinds/graph.js';
-import { cut, partName, resolveParts, structureOf } from './resolve.js';
+import { cut, namedParts, partName, resolveParts, structureOf, tooManyNamed } from './resolve.js';
 import { dropUnavailableNumbers, sortErrors } from '../script/parse.js';
 import { Budget } from '../script/budget.js';
 import { toNumber } from '../script/options.js';
@@ -105,6 +105,8 @@ export class Player {
   private readonly budget = new Budget();
   /** Characters given to `push` so far. */
   private pushedText = 0;
+  /** How many parts the script and the pushed steps name in their focus, show, hide and @hide lines. */
+  private named = 0;
   /** Mistakes `push` has added to the list so far. */
   private pushMistakes = 0;
 
@@ -163,6 +165,7 @@ export class Player {
 
     this.budget.take(script.items.map((d) => d.id), script.notes.map((n) => n.node));
     for (const s of script.steps) this.budget.takeEvents(s.events);
+    this.named = namedParts(script, map);
     const checked = resolveParts(script, map, this.errorList);
     this.script = this.replay(checked);
     this.errorList = sortErrors(this.errorList);
@@ -361,8 +364,15 @@ export class Player {
 
   private add(input: PushStep): void {
     const before = this.errorList.length;
-    const step = this.readPushed(input);
+    let step = this.readPushed(input);
+    // A step that would name more parts than the player may light, show and hide is not added.
+    const more = step ? namedParts({ ...this.script, hidden: [], steps: [step] }, this.map) : 0;
+    if (step && this.named + more > LIMITS.namedParts) {
+      this.errorList.push({ ...tooManyNamed(this.named + more), message: `${tooManyNamed(this.named + more).message}; the pushed step was not added` });
+      step = null;
+    }
     if (step) {
+      this.named += more;
       const lines = this.errorList.length;
       // Numbers the source says cannot be trusted are refused as in the script written in it, then
       // the names are matched with the drawing, which refuses numbers it does not keep.

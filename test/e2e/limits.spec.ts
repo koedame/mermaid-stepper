@@ -284,3 +284,27 @@ for (const [what, source] of [
     expect(r.frames, 'milliseconds for twenty pictures').toBeLessThan(1000);
   });
 }
+
+test('when a script names more parts than the limit in its hide, show and @hide lines (a range counting the parts it reaches), the diagram stays static with one over-limit mistake; a pushed step that would go over it is not added', async ({ page, site }) => {
+  // A pie chart of 2,000 slices with 400 lines that each name every slice: 800,000 parts named.
+  const slices = Array.from({ length: 2000 }, (_, i) => `  "${i}" : 1`);
+  const over = ['pie', ...slices, ...Array.from({ length: 400 }, () => '  %% @hide #1..'), '  %% @step s', '  %% @do show #1..'].join('\n');
+  await site.open(scriptPage({ diagrams: [over], harness: true, init: { startOnLoad: false, maxTextSize: 1_000_000 }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.text]))).toEqual([
+    ['over-limit', 'The script names 802,000 parts in its focus, show, hide and @hide lines (a range counts the parts it reaches); at most 50,000 can be named'],
+  ]);
+  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
+  // Under the limit, the diagram plays; a step that would take it over the limit is refused.
+  const under = ['pie', ...slices, ...Array.from({ length: 24 }, () => '  %% @hide #1..'), '  %% @step s', '  %% @do show #1..'].join('\n');
+  await site.open(scriptPage({ diagrams: [under], harness: true, init: { startOnLoad: false, maxTextSize: 1_000_000 }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  const pushed = await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    const total = p.state.total;
+    p.push({ name: 'Once more', do: ['hide #1..'] });
+    return { added: p.state.total - total, errors: p.errors.map((e) => e.kind) };
+  });
+  expect(pushed).toEqual({ added: 0, errors: ['over-limit'] });
+});
