@@ -8,7 +8,7 @@ import { isError, parseEvent } from '../script/event.js';
 import { syntaxOf } from '../script/kinds.js';
 import { isGraphKind } from '../diagram/kinds/graph.js';
 import { cut, partName, resolveParts, structureOf } from './resolve.js';
-import { sortErrors } from '../script/parse.js';
+import { dropUnavailableNumbers, sortErrors } from '../script/parse.js';
 import { Budget } from '../script/budget.js';
 import { toNumber } from '../script/options.js';
 import { diagramColors, type NodeColors } from './colors.js';
@@ -364,7 +364,10 @@ export class Player {
     const step = this.readPushed(input);
     if (step) {
       const lines = this.errorList.length;
-      const checked = resolveParts({ ...this.script, items: [], caps: [], notes: [], hidden: [], steps: [step] }, this.map, this.errorList);
+      // Numbers the source says cannot be trusted are refused as in the script written in it, then
+      // the names are matched with the drawing, which refuses numbers it does not keep.
+      const read = dropUnavailableNumbers(this.source, { ...this.script, items: [], caps: [], notes: [], hidden: [], steps: [step] }, this.errorList);
+      const checked = resolveParts(read, this.map, this.errorList);
       const added = checked.steps[0] as Step;
       const atEnd = this.stepNo === this.total && this.progress >= 1;
       this.script = this.replay({ ...this.script, steps: [...this.script.steps, added] });

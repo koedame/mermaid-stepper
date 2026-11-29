@@ -13,7 +13,7 @@ description: Animating Mermaid Venn diagrams with mermaid-stepper - sets and the
 ## Parts
 
 - **Sets** and **overlaps** written with `union` are the places. Items wait by a set's or an overlap's name.
-- Name a set by its ID (`D` in `set D["Desirable"]`) or by its text in quotes; name an overlap by the text given to it (`union D,F["Buildable"]`). An overlap with no text cannot be named.
+- Name a set by its ID (`D` in `set D["Desirable"]`) or by its text in quotes; name an overlap by the text given to it (`union D,F["Buildable"]`). An overlap with no text cannot be named. Two sets given one ID cannot be named by it (`ambiguous-id`).
 - Sets and overlaps are not numbered: `#3` is an ID.
 - An overlap is drawn only while all its sets are: hiding a set hides the overlaps it is in, and the `text` items in them.
 - The overlaps Mermaid adds itself (a pair of sets in a `union` of three or more that the source does not write) are not parts; each is drawn while both its sets are.

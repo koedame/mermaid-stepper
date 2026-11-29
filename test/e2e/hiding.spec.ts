@@ -6,8 +6,8 @@ import { kindExample } from './support/examples';
 /*
  * How parts are hidden: with marks of fixed names on Mermaid's own elements, which stay inside the
  * diagram, come off in the Mermaid view and on removal, and cost work in proportion to the number
- * of parts they change: the same rules however many parts there are, and in a frame of a fade no
- * more changes to the drawing with more parts.
+ * of parts they change: the same rules however many parts there are, in a frame of a fade no more
+ * changes to the drawing with more parts, and times that grow with the parts no faster than they.
  */
 
 const open = async (page: Page, site: { open(html: string): Promise<void> }, sources: string[]) => {
@@ -69,46 +69,51 @@ const frame = (page: Page, host: string, from: [number, number], to: [number, nu
   return { ms, writes, rules };
 }, { host, from, to });
 
+/** How much more a time is with more parts: a few milliseconds are added to each, so that times too short to measure make no ratio. */
+const grows = (many: number, few: number, floor: number) => (many + floor) / (few + floor);
+
 for (const { name, source, step, shows } of LARGE) {
-  test(`when ${name}, with 300 parts, the library opens it within a second, and what a frame costs does not grow faster than the parts it changes`, async ({ page, site }) => {
+  test(`when ${name}, with 300 parts, what it costs to open and to draw a frame grows with the parts no faster than in proportion to them`, async ({ page, site }) => {
     const [small, large] = [30, 300];
-    await open(page, site, [source(large), source(small)]);
-    expect(await page.evaluate(() => [window.__T.shownErrors('d1'), window.__T.shownErrors('d2')])).toEqual([[], []]);
-    // The library's own part of opening (Mermaid's drawing is left out), with the style of the page
-    // worked out, as the browser must before it shows the picture. The best of three attempts.
-    const took = await page.evaluate((src) => {
-      const host = document.getElementById('d1') as HTMLElement;
-      let best = Infinity;
-      for (let k = 0; k < 3; k++) {
-        window.mermaidStepper.get(host)?.destroy();
-        const t0 = performance.now();
-        window.mermaidStepper.attach(host, src);
-        void document.documentElement.offsetHeight;
-        best = Math.min(best, performance.now() - t0);
-      }
-      return best;
-    }, source(large));
-    test.info().annotations.push({ type: 'opening', description: `${Math.round(took)} ms` });
-    expect(took, 'milliseconds to open').toBeLessThan(1000);
     // The step that shows the parts, a frame in the middle of their fade, and its end.
     const frames = (n: number): [string, [number, number], [number, number]][] => [
       ['the step begins', [step(n) - 1, 1], [step(n), 0.2]],
       ['a frame of the fade', [step(n), 0.2], [step(n), 0.25]],
       ['the step ends', [step(n), 0.25], [step(n), 1]],
     ];
-    const smallFrames = frames(small);
-    for (const [k, [what, from, to]] of frames(large).entries()) {
-      const big = await frame(page, 'd1', from, to);
-      const few = await frame(page, 'd2', smallFrames[k]![1], smallFrames[k]![2]);
-      test.info().annotations.push({ type: what, description: `${Math.round(big.ms)} ms, ${big.writes} changes, ${big.rules} characters of rules (with ${small} parts: ${few.writes} changes, ${few.rules} characters)` });
+    // Each size on a page of its own: the rules of one diagram cost time in another on the same page.
+    const measure = async (n: number) => {
+      await open(page, site, [source(n)]);
+      expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+      // The library's own part of opening (Mermaid's drawing is left out): its time, and its work, as
+      // the number of times it asks the browser where an element is and how large.
+      const opened = await page.evaluate((src) => window.__T.attachCost('#d1', src), source(n));
+      expect(opened.errors).toEqual([]);
+      const costs: Frame[] = [];
+      for (const [, from, to] of frames(n)) costs.push(await frame(page, 'd1', from, to));
+      return { took: opened.ms, work: opened.work, parts: opened.parts, costs };
+    };
+    const few = await measure(small);
+    const many = await measure(large);
+    test.info().annotations.push({ type: 'opening', description: `${Math.round(many.took)} ms and ${many.work} asks for ${many.parts} parts (${Math.round(few.took)} ms and ${few.work} asks for ${few.parts})` });
+    // The work for each part is about the same however many parts there are.
+    expect(many.work, 'asks of the browser to open').toBeLessThanOrEqual((many.parts / few.parts) * few.work * 1.5 + 50);
+    // Ten times the parts may cost at most twenty times as much; rules that name each element cost
+    // a hundred times as much. Under a heavy load both sizes are slower alike.
+    expect(grows(many.took, few.took, 20), 'how the time to open grows').toBeLessThanOrEqual(2 * (large / small));
+    expect(many.took, 'milliseconds to open').toBeLessThan(5000);
+    for (const [k, [what]] of frames(large).entries()) {
+      const big = many.costs[k] as Frame;
+      const small1 = few.costs[k] as Frame;
+      test.info().annotations.push({ type: what, description: `${Math.round(big.ms)} ms, ${big.writes} changes, ${big.rules} characters of rules (with ${small} parts: ${Math.round(small1.ms)} ms, ${small1.writes} changes, ${small1.rules} characters)` });
       // The rules are the same however many parts are hidden: no rule names the elements one by one.
-      expect(big.rules, `${what}: the length of the rules`).toBe(few.rules);
+      expect(big.rules, `${what}: the length of the rules`).toBe(small1.rules);
       // A frame in the middle of a fade changes nothing more with more parts; a step changes the
       // elements of the parts it shows or hides, and no more.
-      if (what === 'a frame of the fade') expect(big.writes, `${what}: the changes to the drawing`).toBe(few.writes);
-      else expect(big.writes, `${what}: the changes to the drawing`).toBeLessThanOrEqual((shows(large) / shows(small)) * few.writes + 10);
-      // Far longer than such a frame takes, and far shorter than with rules that name each element.
-      expect(big.ms, `${what}: milliseconds`).toBeLessThan(250);
+      if (what === 'a frame of the fade') expect(big.writes, `${what}: the changes to the drawing`).toBe(small1.writes);
+      else expect(big.writes, `${what}: the changes to the drawing`).toBeLessThanOrEqual((shows(large) / shows(small)) * small1.writes + 10);
+      expect(grows(big.ms, small1.ms, 10), `${what}: how the time grows`).toBeLessThanOrEqual(2 * (large / small));
+      expect(big.ms, `${what}: milliseconds`).toBeLessThan(2000);
     }
   });
 }
@@ -157,6 +162,33 @@ test('when two copies of the library are on one page (the script file and the mo
   });
   expect(await hiddenIn(page, 'd1')).toBeGreaterThan(0);
   expect(await hiddenIn(page, 'd2')).toBe(0);
+});
+
+test('when two copies of the library light bands and numbered messages on one page, every mask they draw outlines with has an id of its own', async ({ page, site }) => {
+  const numbered = ['sequenceDiagram', '  autonumber', '  A->>B: one', '  B->>A: two', '  %% @step s', '  %% @do focus #1..'].join('\n');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>test</title>
+<script type="importmap">${JSON.stringify({ imports: { mermaid: '/node_modules/mermaid/dist/mermaid.esm.min.mjs', 'mermaid-stepper': '/dist/index.js', 'mermaid-stepper/mermaid': '/dist/mermaid.js' } })}</script></head><body>
+<div id="wrap">${diagramsHtml([kindExample('sankey'), kindExample('sankey'), numbered, numbered])}</div>
+<script src="/node_modules/mermaid/dist/mermaid.min.js"></script>
+<script>mermaid.initialize({ startOnLoad: false });</script>
+<script src="/dist/mermaid-stepper.min.js"></script>
+<script type="module">
+  import other from 'mermaid-stepper/mermaid';
+  import * as library from 'mermaid-stepper';
+  window.other = library;
+  other.initialize({ startOnLoad: false });
+  await window.mermaid.run({ nodes: [document.getElementById('d1'), document.getElementById('d3')] });
+  await other.run({ nodes: [document.getElementById('d2'), document.getElementById('d4')] });
+  window.done = true;
+</script></body></html>`;
+  await site.open(html);
+  await waitForDone(page);
+  const ids = await page.evaluate(() => {
+    for (const p of [...window.mermaidStepper.players, ...(window as unknown as { other: typeof window.mermaidStepper }).other.players]) p.goto(1);
+    return Array.from(document.querySelectorAll('.ms-overlay mask')).map((m) => m.id);
+  });
+  expect(ids.length).toBeGreaterThan(4);
+  expect(new Set(ids).size).toBe(ids.length);
 });
 
 test('when parts are hidden and faded, only the elements of that drawing get the marks, of fixed names and of one value made at random for the drawing, and they come off in the Mermaid view, in the overview and when the player is destroyed', async ({ page, site }) => {

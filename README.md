@@ -20,7 +20,7 @@ Documentation and a playground: [mermaid-stepper.koeda.me](https://mermaid-stepp
 
 </div>
 
-You write an ordinary Mermaid diagram (a flowchart, a state, class, ER, requirement, block or sequence diagram, a Gantt chart, a git graph, and [more](#diagram-types)), then add a script for the animation in comment lines that start with `%% @`. Because the script lives in comments:
+You write an ordinary Mermaid diagram (of 31 types: every type Mermaid draws but info, ZenUML and railroad diagrams; see [Diagram types](#diagram-types)), then add a script for the animation in comment lines that start with `%% @`. Because the script lives in comments:
 
 - Any tool that renders Mermaid (GitHub, GitLab, editors) still shows the diagram as a normal static diagram, with no errors.
 - With mermaid-stepper loaded, the same source becomes a diagram you can step through: items move along the arrows, queue up, get turned away, take one path and not the other, and parts of the diagram are lit, or appear only when the story reaches them.
@@ -49,6 +49,7 @@ More examples are in [`examples/`](./examples/).
 ## Highlights
 
 - **Still plain Mermaid.** The script is comment lines, so GitHub, GitLab and editors draw the same source as an ordinary static diagram, with no errors.
+- **31 types of diagram.** Flowcharts and state diagrams, sequence diagrams and Gantt charts, mindmaps and C4 diagrams, pie charts and Sankey diagrams: every type Mermaid draws but info, ZenUML and railroad diagrams.
 - **One line to add.** Put one `<script>` tag after Mermaid, or change one import with npm; diagrams Mermaid draws from then on get the controls.
 - **Parts appear when they are needed.** `focus` lights parts for one step, `show` and `hide` bring them in and take them away, and `@hide` keeps them out of the first picture. Parts are named by their ID, their text in quotes (`"Make tea"`) or their number (`#3`).
 - **Mistakes listed, not hidden.** A wrong script line is listed under its diagram with its line number, and a diagram that cannot be animated is left as Mermaid drew it.
@@ -62,7 +63,7 @@ More examples are in [`examples/`](./examples/).
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.3.0/dist/mermaid-stepper.min.js" integrity="sha384-xyKi8apyLxc0b4xteVYoHgpj6l2ClSF40giYg8UeRiZLqeko/vARKS4S38uuiTUl" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.3.0/dist/mermaid-stepper.min.js" integrity="sha384-hw9s8dBC6PpNioIEyNYEmG2Rcv26EKXkVgo2iy2LDaffvDYAucbKP7A2NdgO6nzM" crossorigin="anonymous"></script>
 ```
 
 The second line may be plain, `async` or `defer`, as long as it comes after Mermaid. It attaches to `window.mermaid` when it loads, so diagrams Mermaid draws from then on (on page load, or when the page calls `mermaid.run()` or `mermaid.init()`) get the controls. If it loads after Mermaid has already drawn the page, it says so in the console and those diagrams stay static.
@@ -262,8 +263,9 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `unknown-node` | A directive or event names an ID no part of the diagram has, or a part that cannot be used there | The directive or event is ignored |
 | `unknown-text` | A text in quotes that no part shows | The directive or event is ignored |
 | `ambiguous-text` | A text in quotes that two or more parts show | The directive or event is ignored |
+| `ambiguous-id` | An ID two or more parts have (two tasks of a Gantt chart, cards of a kanban board, nodes of a mindmap, curves of a radar chart or sets of a Venn diagram given one ID) | The directive or event is ignored |
 | `unknown-number` | A number past the last part | The directive or event is ignored |
-| `number-unavailable` | `#n` where the drawing does not keep the order written (a Gantt chart with `displayMode: compact` or a section with no task, a timeline with time points before its first section, a Wardley map whose source does not give the components drawn, a quadrant chart whose points are not drawn where its source puts them) | The directive or event is ignored |
+| `number-unavailable` | `#n` where the drawing does not keep the order written (a timeline with time points before its first section, a Gantt chart whose tasks share rows with `displayMode: compact` or whose drawing does not match its source, a Wardley map whose source does not give the components drawn, a quadrant chart whose points are not drawn where its source puts them) | The directive or event is ignored |
 | `unsupported-name` | A part of a type whose parts have no IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a Wardley map, a pie chart…) named without quotes | The directive or event is ignored |
 | `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence, Ishikawa, pie, XY, radar, packet or treemap chart; showing or hiding a quadrant of a quadrant chart or a Cynefin domain (the background) | The directive or event is ignored |
 | `hidden-part` | An event that touches a hidden part; hiding a part an item is on | The event is ignored |
@@ -331,7 +333,7 @@ A player has:
 | `play()` / `pause()` | Starts or stops playing. `play()` works only in the *Animated* view |
 | `reset()` | Goes back to before the first step |
 | `view(name, group?)` | `'anim'`, `'mermaid'` or `'overview'`. Another name changes nothing, and the console says so |
-| `push(step)` | Adds a step at the end: `{ name, caption?, do: ['A -> y', …], dur?, beat? }`, where `dur` is a number or a decimal written as text. Its text is shown as text. Anything else, or a step over the limits, is not added and is listed as a mistake. The first 100 mistakes from `push()` are listed; after them, one `over-limit` entry says that later ones are not |
+| `push(step)` | Adds a step at the end: `{ name, caption?, do: ['A -> y', …], dur?, beat? }`, where `dur` is a number or a decimal written as text. Its text is shown as text. Its events name parts as script lines do, under the same rules: where `#n` cannot be used in the diagram (`number-unavailable`), an event that uses it is left out of the step. Anything else, or a step over the limits, is not added and is listed as a mistake. The first 100 mistakes from `push()` are listed; after them, one `over-limit` entry says that later ones are not |
 | `state` | `{ step, t, total, playing, view, group }` |
 | `errors` | The list of mistakes |
 | `element` | The element that holds the diagram |

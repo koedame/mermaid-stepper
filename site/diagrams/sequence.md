@@ -19,7 +19,7 @@ description: Animating Mermaid sequence diagrams with mermaid-stepper - particip
 - Activations, frames and boxes are not parts. They cannot be lit, shown or hidden.
 - `@item`, `@cap`, `busy` and items in events are mistakes here (`unsupported-event`).
 - `spacing wide` does not change a sequence diagram: it keeps Mermaid's spacing.
-- A lit part is outlined in the colour of the step, drawn over its own shape.
+- A lit part is outlined in the colour of the step, drawn over its own shape; the outline of a numbered message goes round its number.
 
 ## Example
 

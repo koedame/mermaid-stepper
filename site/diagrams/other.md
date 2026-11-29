@@ -4,7 +4,7 @@ description: Which Mermaid diagram types mermaid-stepper animates, what their pl
 
 # Diagram types
 
-mermaid-stepper animates these types of diagram, each with its own page:
+mermaid-stepper animates 31 types of diagram, every type Mermaid draws but info, ZenUML and railroad diagrams, each with its own page:
 
 - [Flowcharts](/diagrams/flowchart) and [state diagrams](/diagrams/state)
 - [Class diagrams](/diagrams/class), [ER diagrams](/diagrams/er) and [requirement diagrams](/diagrams/requirement)

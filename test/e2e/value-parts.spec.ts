@@ -109,6 +109,8 @@ for (const name of EXAMPLES) {
       expect(await textsShown(page, 'hidden'), `step ${step}: hidden`).toEqual(textsOf(parts, want.hidden, want.more));
       expect(Object.entries(await texts(page)).filter(([, s]) => s !== 'hidden' && s !== 'shown'), `step ${step}: neither hidden nor shown`).toEqual([]);
       if (want.elements) expect(await hiddenElements(page, want.elements[0]), `step ${step}: ${want.elements[0]} hidden`).toEqual(want.elements[1]);
+      // The shapes without text (wedges, bars, bands) are hidden and shown with the texts they go with.
+      expect(await page.evaluate(() => window.__T.shapesApart('#d1')), `step ${step}: shapes`).toEqual([]);
       expect(keys(parts, (p) => p.outlined), `step ${step}: outlined`).toEqual(want.outlined);
       expect(await page.evaluate(() => document.querySelectorAll('#d1 .ms-outline:not([display="none"])').length), `step ${step}: outlines drawn`).toBe(want.outlined.length);
       for (const p of Object.values(parts).filter((x) => x.outlined)) expect(p.inside, `step ${step}: ${p.key} is inside the drawing`).toBe(true);
@@ -338,51 +340,45 @@ test('when a Venn diagram with a script uses the hand-drawn look, whose circles 
   site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static[^]*hand-drawn look/)]);
 });
 
-/** For each kind, a source of about 500 elements a reader goes through, the part a script lights in it, and how many parts it has at least. */
-const LARGE: Record<string, { source: string; target: string; parts: number }> = {
-  pie: { source: ['pie', ...Array.from({ length: 500 }, (_, i) => `  "Section ${i + 1}" : ${1 + (i % 7)}`)].join('\n'), target: '#1', parts: 500 },
-  xychart: { source: ['xychart-beta', `  x-axis [${Array.from({ length: 500 }, (_, i) => `c${i + 1}`).join(', ')}]`, `  bar [${Array.from({ length: 500 }, (_, i) => 1 + (i % 9)).join(', ')}]`].join('\n'), target: '#1', parts: 500 },
-  quadrantChart: { source: ['quadrantChart', ...Array.from({ length: 496 }, (_, i) => `  P${i + 1}: [${((i * 37) % 100) / 100}, ${((i * 61) % 100) / 100}]`)].join('\n'), target: '#1', parts: 500 },
-  radar: { source: ['radar-beta', `  axis ${Array.from({ length: 10 }, (_, i) => `a${i}["Axis ${i + 1}"]`).join(', ')}`, ...Array.from({ length: 245 }, (_, k) => `  curve c${k}["Curve ${k + 1}"]{${Array.from({ length: 10 }, (_, i) => 1 + ((i + k) % 9)).join(', ')}}`)].join('\n'), target: '#1', parts: 255 },
-  packet: { source: ['packet-beta', ...Array.from({ length: 500 }, (_, i) => `  +${1 + (i % 5) * 3}: "Field ${i + 1}"`)].join('\n'), target: '#1', parts: 500 },
+/**
+ * For each kind, a source of about `n` elements a reader goes through (made at 50 and at 500), the
+ * part a script lights in it, and how many parts it has at least.
+ */
+const LARGE: Record<string, { source: (n: number) => string; target: string; parts: (n: number) => number }> = {
+  pie: { source: (n) => ['pie', ...Array.from({ length: n }, (_, i) => `  "Section ${i + 1}" : ${1 + (i % 7)}`)].join('\n'), target: '#1', parts: (n) => n },
+  xychart: { source: (n) => ['xychart-beta', `  x-axis [${Array.from({ length: n }, (_, i) => `c${i + 1}`).join(', ')}]`, `  bar [${Array.from({ length: n }, (_, i) => 1 + (i % 9)).join(', ')}]`].join('\n'), target: '#1', parts: (n) => n },
+  quadrantChart: { source: (n) => ['quadrantChart', ...Array.from({ length: n - 4 }, (_, i) => `  P${i + 1}: [${((i * 37) % 100) / 100}, ${((i * 61) % 100) / 100}]`)].join('\n'), target: '#1', parts: (n) => n },
+  radar: { source: (n) => ['radar-beta', `  axis ${Array.from({ length: 10 }, (_, i) => `a${i}["Axis ${i + 1}"]`).join(', ')}`, ...Array.from({ length: Math.round(n / 2) - 5 }, (_, k) => `  curve c${k}["Curve ${k + 1}"]{${Array.from({ length: 10 }, (_, i) => 1 + ((i + k) % 9)).join(', ')}}`)].join('\n'), target: '#1', parts: (n) => Math.round(n / 2) + 5 },
+  packet: { source: (n) => ['packet-beta', ...Array.from({ length: n }, (_, i) => `  +${1 + (i % 5) * 3}: "Field ${i + 1}"`)].join('\n'), target: '#1', parts: (n) => n },
   // The many elements of a Venn diagram are its text items, which go with the areas they are in.
-  venn: { source: ['venn-beta', ...[1, 2, 3, 4, 5].flatMap((s) => [`  set S${s}`, ...Array.from({ length: 55 }, (_, i) => `    text s${s}i${i}["S${s} item ${i}"]`)]), ...[1, 2, 3, 4].flatMap((s) => [`  union S${s},S${s + 1}`, ...Array.from({ length: 55 }, (_, i) => `    text u${s}i${i}["Both ${s} item ${i}"]`)])].join('\n'), target: 'S1', parts: 9 },
-  cynefin: { source: ['cynefin-beta', ...['complex', 'complicated', 'chaotic', 'clear'].flatMap((d, k) => [`  ${d}`, ...Array.from({ length: 125 }, (_, i) => `    "${d} item ${k * 125 + i + 1}"`)])].join('\n'), target: '"Complex"', parts: 505 },
-  sankey: { source: ['sankey-beta', '', ...[0, 1, 2, 3].flatMap((l) => Array.from({ length: 38 }, (_, k) => [`L${l}N${k},L${l + 1}N${k},${1 + (k % 5)}`, `L${l}N${k},L${l + 1}N${(k + 1) % 38},${1 + ((k + 2) % 3)}`]).flat())].join('\n'), target: '#1', parts: 494 },
-  treemap: { source: ['treemap-beta', ...Array.from({ length: 50 }, (_, s) => [`"Section ${s + 1}"`, ...Array.from({ length: 9 }, (_, l) => `    "Leaf ${s + 1}.${l + 1}": ${1 + ((s * 9 + l) % 13)}`)]).flat()].join('\n'), target: '"Section 1"', parts: 500 },
+  venn: { source: (n) => { const items = Math.round(n / 9); return ['venn-beta', ...[1, 2, 3, 4, 5].flatMap((s) => [`  set S${s}`, ...Array.from({ length: items }, (_, i) => `    text s${s}i${i}["S${s} item ${i}"]`)]), ...[1, 2, 3, 4].flatMap((s) => [`  union S${s},S${s + 1}`, ...Array.from({ length: items }, (_, i) => `    text u${s}i${i}["Both ${s} item ${i}"]`)])].join('\n'); }, target: 'S1', parts: () => 9 },
+  cynefin: { source: (n) => ['cynefin-beta', ...['complex', 'complicated', 'chaotic', 'clear'].flatMap((d, k) => [`  ${d}`, ...Array.from({ length: Math.round(n / 4) }, (_, i) => `    "${d} item ${k * Math.round(n / 4) + i + 1}"`)])].join('\n'), target: '"Complex"', parts: (n) => 4 * Math.round(n / 4) + 5 },
+  sankey: { source: (n) => { const k = Math.round(n / 13); return ['sankey-beta', '', ...[0, 1, 2, 3].flatMap((l) => Array.from({ length: k }, (_, j) => [`L${l}N${j},L${l + 1}N${j},${1 + (j % 5)}`, `L${l}N${j},L${l + 1}N${(j + 1) % k},${1 + ((j + 2) % 3)}`]).flat())].join('\n'); }, target: '#1', parts: (n) => 13 * Math.round(n / 13) },
+  treemap: { source: (n) => ['treemap-beta', ...Array.from({ length: Math.round(n / 10) }, (_, s) => [`"Section ${s + 1}"`, ...Array.from({ length: 9 }, (_, l) => `    "Leaf ${s + 1}.${l + 1}": ${1 + ((s * 9 + l) % 13)}`)]).flat()].join('\n'), target: '"Section 1"', parts: (n) => 10 * Math.round(n / 10) },
 };
 
 for (const [kind, big] of Object.entries(LARGE)) {
-  test(`when a ${kind} of about 500 elements is given a script, the library attaches to it within a second, and reads all its parts`, async ({ page, site }) => {
+  test(`when a ${kind} of about 500 elements is given a script, the library reads all its parts, and the work it does to attach grows no faster than they`, async ({ page, site }) => {
     test.setTimeout(120_000);
-    // Drawn without the script, so that nothing attaches before the library is timed attaching it.
-    const scripted = `${big.source}\n  %% @step s\n  %% @do focus ${big.target}`;
+    const [small, large] = [50, 500];
+    // Drawn without the script, so that nothing attaches before the library is measured attaching it.
     await site.open(scriptPage({
       diagrams: [],
       harness: true,
       init: { startOnLoad: false, maxTextSize: 1_000_000 },
-      script: `mermaid.render('big', ${JSON.stringify(big.source)}).then((r) => { document.body.insertAdjacentHTML('beforeend', '<div id="host">' + r.svg + '</div>'); window.done = true; });`,
+      script: `Promise.all([[${JSON.stringify(big.source(large))}, 'host'], [${JSON.stringify(big.source(small))}, 'few']].map(([src, id]) => mermaid.render(id + '-svg', src).then((r) => { document.body.insertAdjacentHTML('beforeend', '<div id="' + id + '">' + r.svg + '</div>'); }))).then(() => { window.done = true; });`,
     }));
     await waitForDone(page);
-    // The library's own part of opening, with the style of the page worked out, as the browser must
-    // before it shows the picture: the best of three attempts.
-    const r = await page.evaluate((s) => {
-      const host = document.getElementById('host')!;
-      let ms = Infinity;
-      let player = null;
-      for (let k = 0; k < 3; k++) {
-        window.mermaidStepper.get(host)?.destroy();
-        const t0 = performance.now();
-        player = window.mermaidStepper.attach(host, s);
-        void document.documentElement.offsetHeight;
-        ms = Math.min(ms, performance.now() - t0);
-      }
-      return { ms, player: player !== null, errors: player ? player.errors.map((e) => e.kind) : window.__T.shownErrors('host').map((e) => e.kind), parts: window.__T.readDiagram(host.querySelector('svg') as SVGSVGElement, s)?.parts.length ?? 0 };
-    }, scripted);
-    test.info().annotations.push({ type: 'attach', description: `${Math.round(r.ms)} ms` });
-    expect(r.player, JSON.stringify(r.errors)).toBe(true);
-    expect(r.errors).toEqual([]);
-    expect(r.parts).toBeGreaterThanOrEqual(big.parts);
-    expect(r.ms).toBeLessThan(1000);
+    const scripted = (n: number) => `${big.source(n)}\n  %% @step s\n  %% @do focus ${big.target}`;
+    const many = await page.evaluate((src) => window.__T.attachCost('#host', src), scripted(large));
+    const few = await page.evaluate((src) => window.__T.attachCost('#few', src), scripted(small));
+    const measured = `${many.ms.toFixed(1)} ms and ${many.work} asks for ${many.parts} parts; ${few.ms.toFixed(1)} ms and ${few.work} asks for ${few.parts} parts`;
+    test.info().annotations.push({ type: 'attach', description: measured });
+    expect([many.errors, few.errors]).toEqual([[], []]);
+    expect(many.parts).toBeGreaterThanOrEqual(big.parts(large));
+    // The work for each part is about the same however many parts there are.
+    expect(many.work, `asks of the browser, against the small drawing (${measured})`).toBeLessThanOrEqual((many.parts / Math.max(1, few.parts)) * few.work * 1.5 + 50);
+    // A loose limit on the time, far above what attaching takes, even on a machine that is overloaded.
+    expect(many.ms, `milliseconds to attach (${measured})`).toBeLessThan(5000);
   });
 }

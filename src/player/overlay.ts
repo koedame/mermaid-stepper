@@ -200,6 +200,8 @@ export class Overlay {
   private hideStyle: SVGStyleElement | null = null;
   /** The value of the attributes that hide and fade the elements of this overlay's drawing. */
   private readonly hideMark = randomMark();
+  /** How many outlines have areas left undrawn, which their masks are numbered by. */
+  private clears = 0;
   /** Whether the script hides any part at any step. */
   private hides = false;
   /** Set when a part was to be outlined while the drawing had no layout (it was hidden): the player draws again once it has. */
@@ -1050,7 +1052,8 @@ export class Overlay {
       if (band !== null && band * scale >= BAND && d !== null) {
         // A band: the line drawn wider than it, with the band itself masked out, leaves its two edges.
         for (const [cls, w] of [['ms-halo', HALO], ['ms-trace', TRACE]] as const) {
-          const id = `ms-band-${++bands}`;
+          // With the overlay's own random mark: another copy of the library on the page numbers its masks too.
+          const id = `ms-band-${this.hideMark}-${++bands}`;
           const mask = svgEl('mask', { id, maskUnits: 'userSpaceOnUse', x: -1e6, y: -1e6, width: 2e6, height: 2e6 }, g);
           svgEl('rect', { x: -1e6, y: -1e6, width: 2e6, height: 2e6, fill: 'white' }, mask);
           svgEl('path', { d, fill: 'none', stroke: 'black', 'stroke-width': band - w / scale }, mask);
@@ -1066,7 +1069,22 @@ export class Overlay {
         }
       }
     }
+    if (part.clear && part.clear.length > 0) this.clearOutline(g, part, part.clear);
     return g;
+  }
+
+  /** Leaves round areas of an outline undrawn (the number of a message), with a mask of numbers only. */
+  private clearOutline(g: SVGGElement, part: Part, areas: Box[]): void {
+    const id = `ms-clear-${this.hideMark}-${++this.clears}`;
+    const b = [part.box, ...areas].reduce((u, a) => ({ x0: Math.min(u.x0, a.x0), y0: Math.min(u.y0, a.y0), x1: Math.max(u.x1, a.x1), y1: Math.max(u.y1, a.y1) }));
+    const pad = 20;
+    const area = { x: b.x0 - pad, y: b.y0 - pad, width: b.x1 - b.x0 + 2 * pad, height: b.y1 - b.y0 + 2 * pad };
+    const mask = svgEl('mask', { id, maskUnits: 'userSpaceOnUse', ...area });
+    // First, so that the copies of the shapes stay the last children, as for every outline.
+    g.insertBefore(mask, g.firstChild);
+    svgEl('rect', { ...area, fill: 'white' }, mask);
+    for (const a of areas) svgEl('circle', { cx: (a.x0 + a.x1) / 2, cy: (a.y0 + a.y1) / 2, r: Math.max(a.x1 - a.x0, a.y1 - a.y0) / 2, fill: 'black' }, mask);
+    g.setAttribute('mask', `url(#${id})`);
   }
 
   /**

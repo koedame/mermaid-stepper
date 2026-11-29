@@ -119,8 +119,10 @@ describe('numbers that cannot be trusted, read without the drawing', () => {
     expect(errors[0]?.message).toMatch(/; name it by its text in quotes$/);
   });
 
-  test('when a Gantt chart cannot be numbered, the mistake suggests its ID or its text in quotes', () => {
-    const { errors } = parse(['%%{init: {"gantt": {"displayMode": "compact"}}}%%', 'gantt', '  One :a, 2024-01-01, 2d', '  %% @step s', '  %% @do focus #1'].join('\n'));
-    expect(errors[0]?.message).toMatch(/; name it by its ID or its text in quotes$/);
+  test('when the drawing of a Gantt chart does not keep the order written, #n is number-unavailable, and the mistake suggests its text in quotes or its ID', () => {
+    const errors: ScriptError[] = [];
+    const tasks = [part('task:1', 'task', { number: 1, id: 'a', text: 'One' }), part('task:2', 'task', { number: 2, id: 'b', text: 'Two' })];
+    resolveParts(script(['gantt', '  One :a, 2024-01-01, 2d', '  %% @step s', '  %% @do focus #1'].join('\n')), { ...drawing(tasks), doubt: 'tasks share rows' }, errors);
+    expect(errors).toEqual([{ kind: 'number-unavailable', line: 4, message: '@do focus: "#1" cannot be used: tasks share rows; name the task by its text in quotes or its ID' }]);
   });
 });

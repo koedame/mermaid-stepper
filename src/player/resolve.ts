@@ -90,7 +90,14 @@ class Resolver {
       case 'id': {
         const node = this.graph ? this.map.parts.find((p) => p.role === 'node' && p.key === read.id) : undefined;
         const found = node ? [node] : this.map.parts.filter((p) => p.id === read.id);
-        if (found.length > 0) return [found[0] as Part];
+        if (found.length === 1) return found;
+        if (found.length > 1) {
+          // Mermaid draws two tasks of a Gantt chart given one ID, say: the ID names neither.
+          const same = found.every((p) => p.role === one);
+          const which = found.map((p) => (p.number !== null ? `${same ? '' : `${p.role} `}#${p.number}` : p.text !== null ? `the ${p.role} "${cut(p.text, SHOWN_NAME)}"` : article(p.role)));
+          const by = [found.some((p) => p.number !== null) ? 'its number' : '', found.some((p) => p.text !== null) ? 'its text in quotes' : ''].filter((w) => w !== '').join(' or ');
+          return this.fail('ambiguous-id', line, `${what} "${cut(read.id, SHOWN_NAME)}" is the ID of ${found.length} ${same ? many : 'parts'} (${and(which, SHOWN_PARTS)}): ${by ? `name the one you mean by ${by}, or give it` : 'give the one you mean'} another ID in Mermaid`);
+        }
         if (this.graph) {
           const numbered = /^#\d/.test(read.id) ? `; the nodes of ${this.syntax.name} are not numbered, so name it by its ID or its text in quotes` : '';
           return this.fail('unknown-node', line, `${what} "${read.id}" is not a node of this diagram${numbered}`);

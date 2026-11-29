@@ -161,16 +161,12 @@ describe('numbers', () => {
     expect(parse(['timeline', '  section A', '    2020 : One', '  %% @step s', '  %% @do focus #1'].join('\n')).errors).toEqual([]);
   });
 
-  test('when a Gantt chart is drawn with displayMode compact, or has a section with no task, naming a task by number is number-unavailable, in every directive and event, and the other names are kept', () => {
-    const compact = parse(['---', 'displayMode: compact', '---', 'gantt', '  dateFormat YYYY-MM-DD', '  One :a, 2024-01-01, 2d', '  %% @hide #1', '  %% @step s', '  %% @do focus #1 a', '  %% @do note a late'].join('\n'));
-    expect(compact.errors.map((e) => [e.kind, e.line])).toEqual([['number-unavailable', 7], ['number-unavailable', 9]]);
-    expect(compact.errors[0]?.message).toContain('displayMode compact');
-    expect(compact.script?.steps[0]?.events).toEqual([{ type: 'note', node: 'a', text: 'late', line: 10 }]);
-    const init = parse(['%%{init: {"gantt": {"displayMode": "compact"}}}%%', 'gantt', '  One :a, 2024-01-01, 2d', '  %% @step s', '  %% @do focus #1'].join('\n'));
-    expect(init.errors.map((e) => e.kind)).toEqual(['number-unavailable']);
-    const empty = parse(['gantt', '  dateFormat YYYY-MM-DD', '  section Empty', '  section Full', '    One :a, 2024-01-01, 1d', '  %% @step s', '  %% @do focus #1'].join('\n'));
-    expect(empty.errors).toEqual([{ kind: 'number-unavailable', line: 7, message: expect.stringContaining('a section of a Gantt chart that has no task') }]);
-    expect(parse(gantt('  section Ship', '    Release :t3, after t2, 1d', '%% @step s', '%% @do focus #3')).errors).toEqual([]);
+  test('when a Gantt chart is drawn with displayMode compact or has a section with no task, #n is kept: the drawing tells whether its tasks keep the order written', () => {
+    const compact = parse(['---', 'displayMode: compact', '---', 'gantt', '  dateFormat YYYY-MM-DD', '  One :a, 2024-01-01, 2d', '  %% @hide #1', '  %% @step s', '  %% @do show #1', '  %% @do focus a'].join('\n'));
+    expect(compact.errors).toEqual([]);
+    expect(compact.script?.hidden).toEqual([{ parts: ['#1'], line: 7 }]);
+    expect(parse(['%%{init: {"gantt": {"displayMode": "compact"}}}%%', 'gantt', '  One :a, 2024-01-01, 2d', '  %% @step s', '  %% @do focus #1'].join('\n')).errors).toEqual([]);
+    expect(parse(['gantt', '  dateFormat YYYY-MM-DD', '  section Empty', '  section Full', '    One :a, 2024-01-01, 1d', '  %% @step s', '  %% @do focus #1'].join('\n')).errors).toEqual([]);
   });
 
   test('when a git graph puts its branches in another order with order:, numbers are read: they count commits, which keep the order written', () => {

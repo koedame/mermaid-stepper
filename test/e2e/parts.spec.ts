@@ -268,6 +268,8 @@ for (const [name, steps] of Object.entries(STEPS)) {
       // The texts of the parts it hides are hidden, and every other text is shown, as the page shows them.
       expect(await textsShown(page, 'hidden'), `step ${step}: hidden`).toEqual(textsOf(parts, want.hidden));
       expect(Object.entries(await texts(page)).filter(([, s]) => s !== 'hidden' && s !== 'shown'), `step ${step}: neither hidden nor shown`).toEqual([]);
+      // The shapes without text (boxes, bars, life lines) are hidden and shown with the texts they go with.
+      expect(await page.evaluate(() => window.__T.shapesApart('#d1')), `step ${step}: shapes`).toEqual([]);
       expect(shownKeys(parts, (p) => p.outlined), `step ${step}: outlined`).toEqual(want.outlined);
       expect(await page.evaluate(() => document.querySelectorAll('#d1 .ms-outline:not([display="none"])').length), `step ${step}: outlines drawn`).toBe(want.outlined.length);
       for (const p of Object.values(parts).filter((x) => x.outlined)) {
@@ -327,6 +329,39 @@ test('when a sequence diagram is drawn by a page that loads Mermaid as a module,
   await goto(6);
   expect(Object.values(await texts(page)).every((s) => s === 'shown')).toBe(true);
   void waitForDiagrams;
+});
+
+test('when a step with #n is pushed onto a diagram whose numbers cannot be used, it is number-unavailable and is not added, however the diagram was drawn and attached', async ({ page, site }) => {
+  // A timeline with a time point before its first section (Mermaid does not draw it), a Gantt chart
+  // whose tasks share rows, and a Gantt chart drawn from a source that does not match it.
+  const timeline = ['timeline', '  2019 : Before', '  section A', '    2020 : One', '    2021 : Two', '  %% @step s'].join('\n');
+  const shared = ['---', 'displayMode: compact', '---', 'gantt', '  dateFormat YYYY-MM-DD', '  One :a, 2024-01-01, 2d', '  Two :b, 2024-01-04, 2d', '  %% @step s'].join('\n');
+  const pushed = () => page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    const total = p.state.total;
+    p.push({ name: 'Pushed', do: ['focus #1'] });
+    return { added: p.state.total - total, errors: p.errors.filter((e) => e.kind === 'number-unavailable').map((e) => [e.kind, e.line]) };
+  });
+  for (const source of [timeline, shared]) {
+    await open(page, site, source);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+    expect(await pushed(), source.split('\n')[0]).toEqual({ added: 1, errors: [['number-unavailable', null]] });
+    expect(Object.values(await seen(page)).filter((p) => p.outlined)).toEqual([]);
+  }
+  // Drawn with no script and attached afterwards, with its source given.
+  await open(page, site, timeline.replace('\n  %% @step s', ''));
+  expect(await page.evaluate((src) => window.mermaidStepper.attach(document.getElementById('d1')!, src) !== null, timeline)).toBe(true);
+  expect(await pushed()).toEqual({ added: 1, errors: [['number-unavailable', null]] });
+  // Drawn from a string with mermaid.render() and put into the page.
+  await site.open(scriptPage({
+    diagrams: [],
+    harness: true,
+    init: { startOnLoad: false },
+    script: `mermaid.render('drawn', ${JSON.stringify(timeline)}).then((r) => { document.body.insertAdjacentHTML('beforeend', '<div id="host">' + r.svg + '</div>'); r.bindFunctions?.(document.getElementById('host')); }).then(() => new Promise((ok) => setTimeout(ok, 50))).then(() => { window.done = true; });`,
+  }));
+  await waitForDone(page);
+  await expect.poll(() => page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
+  expect(await pushed()).toEqual({ added: 1, errors: [['number-unavailable', null]] });
 });
 
 test('when steps that light, hide and show parts are pushed, their parts are named as in a script line, and the pictures follow', async ({ page, site }) => {
@@ -506,6 +541,27 @@ test('when a composite state is hidden, its note is hidden too', async ({ page, 
   expect(await notes()).toEqual([['A note', 'visible'], ['B note', 'hidden']]);
 });
 
+test('when a message of a sequence diagram with numbers is lit, its outline is not drawn over its number', async ({ page, site }) => {
+  const source = ['sequenceDiagram', '  autonumber 10 5', '  A->>B: one', '  B->>C: two', '  C-->>A: three', '  B->>B: itself', '  %% @step One', '  %% @do focus #1..'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  /** The inside of each round number mark, as the page shows it. */
+  const marks = async () => {
+    const boxes = await page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg text.sequenceNumber')).map((t) => {
+      const r = t.getBoundingClientRect();
+      return { x: r.x + r.width / 2 - 5, y: r.y + r.height / 2 - 5, width: 10, height: 10 };
+    }));
+    expect(boxes.length).toBe(4);
+    return Promise.all(boxes.map((clip) => page.screenshot({ clip, animations: 'disabled' })));
+  };
+  await at(page, 0);
+  const before = await marks();
+  await at(page, 1);
+  expect(Object.values(await seen(page)).filter((p) => p.outlined).length).toBe(4);
+  const lit = await marks();
+  expect(lit.map((shot, k) => shot.equals(before[k]!))).toEqual([true, true, true, true]);
+});
+
 test('when a node with a note, a flag and free places is hidden, they are not drawn either', async ({ page, site }) => {
   const source = ['flowchart LR', '  a[One] --> b[Two] --> c[Three]', '  %% @cap b 2', '  %% @note b waiting', '  %% @step One', '  %% @do flag b ok', '  %% @step Two', '  %% @do flag b ok', '  %% @do hide b'].join('\n');
   await open(page, site, source);
@@ -575,6 +631,94 @@ for (const [what, lines] of GANTT_LINES) {
   });
 }
 
+/**
+ * Gantt sources that Mermaid reads otherwise than line by line, in two places that make up for
+ * each other in the number of tasks: a word at the end of a line takes the next line as its value,
+ * a line holds two statements, a directive ends at a line separator.
+ */
+const GANTT_READ_OTHERWISE: [string, string[]][] = [
+  ['a title on the next line and two tasks on one line', ['  title', '  Fake :2024-01-01, 1d', '  section S', '  Named :a, 2024-01-02, 1d', '  Real :2024-01-03, 1d; Extra :2024-01-04, 1d']],
+  ['an accessible title on the next line and a task after "#"', ['  accTitle:', '  Fake :2024-01-01, 1d', '  section S', '  Named :a, 2024-01-02, 1d', '  Real :2024-01-03, 1d # Extra :2024-01-04, 1d']],
+  ['an accessible description on the next line and a task after a link', ['  accDescr:', '  Fake :2024-01-01, 1d', '  section S', '  Named :a, 2024-01-02, 1d', '  Real :2024-01-03, 1d', '  click a href "https://example.com/" Extra :2024-01-04, 1d']],
+  ['a title on the next line and a task after a description in braces', ['  title', '  Fake :2024-01-01, 1d', '  section S', '  Named :a, 2024-01-02, 1d', '  Real :2024-01-03, 1d', '  accDescr { d } Extra :2024-01-04, 1d']],
+  ['a directive ended by a line separator and a title on the next line', ['  %%{init: {}}\u2028', '  Extra :2024-01-01, 1d', '  %% }%%', '  section S', '  Named :a, 2024-01-02, 1d', '  title', '  Fake :2024-01-03, 1d']],
+];
+
+for (const [what, lines] of GANTT_READ_OTHERWISE) {
+  test(`when a Gantt source has ${what}, which make up for each other, #n is number-unavailable rather than naming another task`, async ({ page, site }) => {
+    const source = ['gantt', '  dateFormat YYYY-MM-DD', ...lines, '  %% @step s1', '  %% @do focus #1', '  %% @step s2', '  %% @do hide #2'].join('\n');
+    await open(page, site, source);
+    const steps = lines.length + 3;
+    expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line]))).toEqual([['number-unavailable', steps + 1], ['number-unavailable', steps + 3]]);
+    await at(page, 2);
+    expect(Object.values((await drawnGantt(page)).bars).every((shown) => shown)).toBe(true);
+  });
+}
+
+test('when a Gantt source has a section whose title is on the next line and a title that takes the next section, each section hides the tasks Mermaid drew in it', async ({ page, site }) => {
+  const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section X', '  A :a, 2024-01-01, 1d', '  section', '  Y', '  B :b, 2024-01-02, 1d', '  title', '  section Z', '  C :c, 2024-01-03, 1d', '  %% @step s1', '  %% @do hide "X"', '  %% @step s2', '  %% @do show "X"', '  %% @do hide "Y"', '  %% @step s3', '  %% @do show "Y"', '  %% @do hide "Z"'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line]))).toEqual([['unknown-text', 18]]);
+  await at(page, 1);
+  expect((await drawnGantt(page)).bars).toEqual({ a: false, b: true, c: true });
+  await at(page, 2);
+  expect((await drawnGantt(page)).bars).toEqual({ a: true, b: false, c: false });
+});
+
+test('when a Gantt source has a section with no title to show and a section whose title is on the next line, hiding that section hides its task only', async ({ page, site }) => {
+  const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section <br>', '  A :a, 2024-01-01, 1d', '  section', '  Y', '  B :b, 2024-01-02, 1d', '  %% @step s1', '  %% @do hide "Y"'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 1);
+  expect((await drawnGantt(page)).bars).toEqual({ a: true, b: false });
+});
+
+test('when two cards of a kanban board, two nodes of a mindmap or two curves of a radar chart are given one ID, naming that ID is ambiguous-id, and they are named by number', async ({ page, site }) => {
+  const sources: [string, string][] = [
+    [['kanban', '  todo[To do]', '    x[One]', '    x[Two]', '  %% @step s', '  %% @do focus x', '  %% @do focus #2'].join('\n'), 'Line 6: @do focus: "x" is the ID of 2 cards (#1 and #2): name the one you mean by its number or its text in quotes, or give it another ID in Mermaid'],
+    [['mindmap', '  root', '    x[One]', '    x[Two]', '  %% @step s', '  %% @do focus x', '  %% @do focus #3'].join('\n'), 'Line 6: @do focus: "x" is the ID of 2 nodes (#2 and #3): name the one you mean by its number or its text in quotes, or give it another ID in Mermaid'],
+    [['radar-beta', '  axis a["A"], b["B"], c["C"]', '  curve x["One"]{1, 2, 3}', '  curve x["Two"]{3, 2, 1}', '  %% @step s', '  %% @do focus x', '  %% @do focus #2'].join('\n'), 'Line 6: @do focus: "x" is the ID of 2 curves (#1 and #2): name the one you mean by its number or its text in quotes, or give it another ID in Mermaid'],
+  ];
+  for (const [source, message] of sources) {
+    await open(page, site, source);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.text]))).toEqual([['ambiguous-id', message]]);
+    await at(page, 1);
+    expect(Object.values(await seen(page)).filter((p) => p.outlined).map((p) => p.text)).toEqual(['Two']);
+  }
+});
+
+test('when a Gantt chart has a section with no task, or its source asks for a compact chart whose tasks do not share rows, #n names the task written n-th', async ({ page, site }) => {
+  const empty = ['gantt', '  dateFormat YYYY-MM-DD', '  section Empty', '  section Full', '    One :a, 2024-01-01, 1d', '    Two :b, 2024-01-02, 1d', '  %% @step s', '  %% @do hide #2'].join('\n');
+  const compact = ['---', 'displayMode: compact', '---', 'gantt', '  dateFormat YYYY-MM-DD', '  section S', '    Late :b, 2024-01-05, 5d', '    Early :a, 2024-01-01, 20d', '  %% @step s', '  %% @do hide #1'].join('\n');
+  for (const [source, hidden] of [[empty, 'b'], [compact, 'b']] as const) {
+    await open(page, site, source);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+    await at(page, 1);
+    const { bars } = await drawnGantt(page);
+    expect(Object.entries(bars).filter(([, shown]) => !shown).map(([id]) => id)).toEqual([hidden]);
+  }
+});
+
+test('when two Gantt tasks are given one ID, each bar is hidden with its own text, and naming that ID is ambiguous-id', async ({ page, site }) => {
+  const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section A', '    t1 :x, 2024-01-01, 1d', '  section B', '    t2 :x, 2024-01-02, 1d', '  %% @step One', '  %% @do hide #1', '  %% @step Two', '  %% @do show #1', '  %% @do hide #2', '  %% @step Three', '  %% @do focus x'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line, e.text]))).toEqual([
+    ['ambiguous-id', 13, 'Line 13: @do focus: "x" is the ID of 2 tasks (#1 and #2): name the one you mean by its number or its text in quotes, or give it another ID in Mermaid'],
+  ]);
+  /** Each bar, by its place from the top, and each text, with whether it can be seen. */
+  const bars = () => page.evaluate(() => {
+    const svg = document.querySelector('#d1 svg') as SVGSVGElement;
+    const seen = (e: Element) => getComputedStyle(e).visibility === 'visible';
+    const rects = Array.from(svg.querySelectorAll('rect.task')).sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y);
+    const texts = Array.from(svg.querySelectorAll('text[id$="-text"]'));
+    return { bars: rects.map(seen), texts: Object.fromEntries(texts.map((t) => [(t.textContent ?? '').trim(), seen(t)])) };
+  });
+  await at(page, 1);
+  expect(await bars()).toEqual({ bars: [false, true], texts: { t1: false, t2: true } });
+  await at(page, 2);
+  expect(await bars()).toEqual({ bars: [true, false], texts: { t1: true, t2: false } });
+});
+
 test('when two Gantt tasks of one name are drawn in another order than written (a compact chart), #n names each by the ID written for it', async ({ page, site }) => {
   const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section S', '    Build :b2, 2024-01-05, 10d', '    Build :b1, 2024-01-01, 10d', '  %% @step One', '  %% @do hide #1', '  %% @step Two', '  %% @do show #1', '  %% @do hide #2'].join('\n');
   await openWith(page, site, source, { gantt: { displayMode: 'compact' } });
@@ -585,12 +729,28 @@ test('when two Gantt tasks of one name are drawn in another order than written (
   expect((await drawnGantt(page)).bars).toEqual({ b1: false, b2: true });
 });
 
-test('when a Gantt chart writes two sections of one title, the tasks of both are hidden with it', async ({ page, site }) => {
+/** The bands behind the rows of a Gantt chart, from the top, and whether each can be seen (read from the page). */
+const drawnRows = (page: Page) => page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg rect.section')).sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y).map((r) => getComputedStyle(r).visibility === 'visible'));
+
+test('when a Gantt chart writes two sections of one title, the tasks of both are hidden with it, with the bands of their rows', async ({ page, site }) => {
   const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section A', '    a1 :2024-01-01, 2d', '  section B', '    b1 :2024-01-03, 2d', '  section A', '    a2 :2024-01-05, 2d', '  %% @step One', '  %% @do hide "A"'].join('\n');
   await open(page, site, source);
   expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  expect(await drawnRows(page)).toEqual([true, true, true]);
   await at(page, 1);
   expect(await drawnGantt(page)).toEqual({ bars: { task1: false, task2: true, task3: false }, texts: { A: false, B: true, a1: false, b1: true, a2: false } });
+  expect(await drawnRows(page)).toEqual([false, true, false]);
+});
+
+test('when a Gantt chart has a section with no title to show before a titled one, hiding the titled one hides its tasks only, and #n names the task written n-th', async ({ page, site }) => {
+  const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section <br>', '    a1 :a1, 2024-01-01, 2d', '  section B', '    b1 :b1, 2024-01-03, 2d', '  %% @step One', '  %% @do hide "B"', '  %% @step Two', '  %% @do show "B"', '  %% @do hide #1'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 1);
+  expect((await drawnGantt(page)).bars).toEqual({ a1: true, b1: false });
+  expect(await drawnRows(page)).toEqual([true, false]);
+  await at(page, 2);
+  expect((await drawnGantt(page)).bars).toEqual({ a1: false, b1: true });
 });
 
 test('when a class is named like a part that is not a node (a name in backquotes), the script names that class, not the namespace around it', async ({ page, site }) => {

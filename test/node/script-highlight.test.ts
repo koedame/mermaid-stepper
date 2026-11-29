@@ -96,7 +96,8 @@ describe('the colours of script lines', () => {
     }
     expect(wrong).toEqual([]);
     expect(events).toBeGreaterThan(1000);
-  });
+    // Tens of thousands of lines: a busy machine takes longer than the usual five seconds.
+  }, 60_000);
 
   test('when the forms are compared with the parser’s words, there is one for each directive, and the event forms name every event word', () => {
     expect(Object.keys(FORMS).sort()).toEqual([...DIRECTIVES].sort());
