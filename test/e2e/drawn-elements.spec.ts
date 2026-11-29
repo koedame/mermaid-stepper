@@ -6,9 +6,11 @@ import { kindExample } from './support/examples';
 /*
  * What a script lights and hides, told by Mermaid's own drawing: which of its shapes a lit outline
  * traces, and which of its shapes and texts the page stops showing. The harness reads these from
- * the page alone (`outlinesTrace`, `shapesDrawn`, `drawnTexts`), never through the library's
+ * the page alone (`outlinesTrace`, `shapesDrawn`, `drawnTexts`), not through the library's
  * reading of the drawing, and each expectation is written by hand from the source: a reader that
- * takes one part for another fails here even when it agrees with itself.
+ * takes one part for another fails here even when it agrees with itself. The tests of what a
+ * reader gives (the points of a line, a relation that ends nowhere, a source that does not match)
+ * ask the reader, and hold what it says against the page or against a source written by hand.
  */
 
 const RUN = 'mermaid.run().then(() => { window.done = true; }, (e) => { window.failure = String(e); window.done = true; });';
@@ -315,6 +317,7 @@ test('when a relation of an event model ends away from every frame, no item foll
  */
 const FORMS: { name: string; source: string; lit: string[]; notIn?: string[] }[] = [
   { name: 'a mindmap whose node has a text in quotes over two lines', source: lines('mindmap', '  root((Root))', '    a["`First line', '    second line`"]', '    b[Beta]', '  %% @step s', '  %% @do focus b'), lit: ['rect Beta'] },
+  { name: 'a mindmap with a comment after its first word', source: lines('mindmap %% the map', '  root((Root))', '    b[Beta]', '  %% @step s', '  %% @do focus b'), lit: ['rect Beta'] },
   { name: 'a mindmap whose first node is on its first line', source: lines('mindmap root((Root))', '    a[Alpha]', '    b[Beta]', '  %% @step s', '  %% @do focus b'), lit: ['rect Beta'] },
   { name: 'a treemap with an accDescr block, a value after a comma, a value with a thousands separator, a backslash and a character written by its code', source: lines('treemap-beta', 'accTitle: t', 'accDescr {', '  "Fake": 3', '}', '"S"', '    "A", 10', '    "B": 1,000', '    "C:\\Users": 20', '    "x #35; y": 30', '  %% @step s', '  %% @do focus "x # y"'), lit: ['rect x # y | 30'] },
   { name: 'a treemap of decimals whose sections tie when they are added in the order written', source: lines('treemap-beta', '"Fixed"', '    "Loan": 0.6', '"Variable"', '    "a": 0.1', '    "b": 0.2', '    "c": 0.3', '  %% @step s', '  %% @do focus "Loan"'), lit: ['rect Loan | 0.6'] },
@@ -441,4 +444,56 @@ test('when a pie or a radar chart has a part drawn as its legend row only, or a 
     expect(c.inkOnGround, `${name}: the text of a note on what is behind it`).toBeGreaterThanOrEqual(4.5);
     expect(c.inkOnHalo, `${name}: the text of a note on the line around it`).toBeGreaterThanOrEqual(4.5);
   }
+});
+
+for (const [way, head, numbers] of [['horizontal', 'xychart-beta horizontal', 'g.top-axis'], ['vertical', 'xychart-beta', 'g.left-axis']] as const) {
+  test(`when a ${way} XY chart has only a line, whose values are the numbers Mermaid writes along the other axis, a column is hidden with its category, not with a number of that axis`, async ({ page, site }) => {
+    const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'];
+    await open(page, site, lines(head, `  x-axis [${names.join(', ')}]`, `  line [${names.map((_, i) => i * 10).join(', ')}]`, '  %% @step s', '  %% @do hide #2', '  %% @step t', '  %% @do hide "c"'));
+    expect(await errors(page)).toEqual([]);
+    // The numbers along the other axis are as many as the categories, each where a value of the line is.
+    expect((await shapes(page, `${numbers} g.label text`)).length).toBe(names.length);
+    await at(page, 1);
+    expect(await hiddenTexts(page)).toEqual(['b']);
+    await at(page, 2);
+    expect(await hiddenTexts(page)).toEqual(['b', 'c']);
+    expect((await shapes(page, `${numbers} g.label text`)).some((s) => s.hidden)).toBe(false);
+  });
+}
+
+test('when the text of a mindmap node holds a quote mark that does not open a text in quotes (`5" tall`), the lines after it are still nodes; a text in quotes opens only right after the mark of a shape, and runs to the next quote mark', async ({ page, site }) => {
+  await open(page, site, [
+    lines('mindmap', '  root((Root))', '    a[5" tall]', '    b[Beta]', '    c[Gamma]', '  %% @step s', '  %% @do focus c'),
+    lines('mindmap', '  root((Root))', '    5" tall', '    b[Beta]', '    c[Gamma]', '  %% @step s', '  %% @do focus c'),
+    // Mermaid draws four nodes under the root: `5" tall`, the text of three lines, `6" wide` and "End".
+    lines('mindmap', '  root((Root))', '    a[5" tall]', '    b["x one', '    c[Mid]', '    y two"]', '    d[6" wide]', '    e[End]', '  %% @step s', '  %% @do focus d', '  %% @step t', '  %% @do focus c'),
+  ]);
+  for (const [k, id] of ['d1', 'd2'].entries()) {
+    expect(await errors(page, id), id).toEqual([]);
+    await at(page, 1, 1, k);
+    expect(await lit(page, (s) => `${s.tag} ${s.text}`, id), id).toEqual(['rect Gamma']);
+  }
+  // "c[Mid]" is a line of the text of "b", not a node.
+  expect((await errors(page, 'd3')).map((e) => [e[0], e[1]])).toEqual([['unknown-node', 12]]);
+  await at(page, 1, 1, 2);
+  expect(await lit(page, (s) => `${s.tag} ${s.text}`, 'd3')).toEqual(['rect 6" wide']);
+  await at(page, 2, 1, 2);
+  expect(await lit(page, (s) => `${s.tag} ${s.text}`, 'd3')).toEqual([]);
+});
+
+test('when a drawing is given a source with as many parts under the same parts, but other texts, it is not read: the texts drawn must be those written (the nodes of a mindmap, the curves of a radar chart without a legend by their values, the text items of a Venn diagram)', async ({ page, site }) => {
+  const cases = [
+    { drawn: lines('mindmap', '  root((Root))', '    a[Alpha]', '    b[Beta]'), read: lines('mindmap', '  root((Root))', '    b[Beta]', '    a[Alpha]'), why: 'node #2 shows "Alpha" in the drawing, and the source writes "Beta" for it' },
+    { drawn: lines('radar-beta', '  axis a, b, c', '  curve x{1, 2, 3}', '  curve y{3, 3, 1}', '  showLegend false'), read: lines('radar-beta', '  axis a, b, c', '  curve y{3, 3, 1}', '  curve x{1, 2, 3}', '  showLegend false'), why: 'the curves are not drawn as far along each axis as the values the source gives them, in the order it writes them (with no legend, nothing else tells the curves apart)' },
+    { drawn: lines('venn-beta', '  set A', '    text a1["one"]', '  set B', '    text b1["two"]'), read: lines('venn-beta', '  set A', '    text a1["two"]', '  set B', '    text b1["one"]'), why: 'a text line of the source ("two") is drawn where Mermaid shows "one"' },
+  ];
+  await site.open(scriptPage({ diagrams: cases.map((c) => c.drawn), addOn: 'none', harness: true, init: { startOnLoad: false, deterministicIds: true }, script: RUN }));
+  await waitForDone(page);
+  const read = await page.evaluate((sources) => sources.map((source, i) => {
+    const svg = document.querySelector(`#d${i + 1} svg`) as SVGSVGElement;
+    const said: string[] = [];
+    const other = window.__T.readWhy(svg, source, said);
+    return { own: window.__T.reading(svg).readable, other, said: said[0] ?? null };
+  }), cases.map((c) => c.read));
+  expect(read).toEqual(cases.map((c) => ({ own: true, other: false, said: c.why })));
 });

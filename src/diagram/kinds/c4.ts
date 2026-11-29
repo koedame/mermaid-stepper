@@ -199,12 +199,12 @@ export function readC4(svg: SVGSVGElement, read: C4Written | null, why: Why = un
 
   // The source must give what is drawn, in the order drawn.
   if (!read) return null;
-  if (read.things.length !== drawn.length) return why(`the source writes ${read.things.length} elements and boundaries, and Mermaid drew ${drawn.length}`);
+  if (read.things.length !== drawn.length) return why(`the source is read as ${read.things.length} ${read.things.length === 1 ? 'element or boundary' : 'elements and boundaries'} (an alias written again is one), and Mermaid drew ${drawn.length}`);
   const kind = (boundary: boolean) => (boundary ? 'boundary' : 'element');
   for (const [i, t] of read.things.entries()) {
     const d = drawn[i] as Drawn;
     if (t.boundary === d.boundary && drawnAs(t.label, d.text) && (d.alias === null || d.alias === t.alias)) continue;
-    return why(`Mermaid drew the ${kind(d.boundary)} ${quoted(d.alias ?? d.text)} where the source, read in the order Mermaid draws, has the ${kind(t.boundary)} ${quoted(t.alias)} (${quoted(t.label)})`);
+    return why(`Mermaid drew the ${kind(d.boundary)} ${d.alias === null ? quoted(d.text) : `${quoted(d.alias)} (${quoted(d.text)})`} where the source, read in the order Mermaid draws, has the ${kind(t.boundary)} ${quoted(t.alias)} (${quoted(t.label)})`);
   }
 
   // Elements and boundaries in the order written.

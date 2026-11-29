@@ -12,7 +12,9 @@
  * double or single quotes; one without a label shows its ID), so the axes and curves the source
  * writes must be those drawn, with the same texts; otherwise the chart is not read. Nor is it when
  * an axis or a curve of the source cannot be read: leaving one out would give its place, and its
- * number, to the next.
+ * number, to the next. A curve with no legend row shows no text to check it by: such curves must
+ * reach as far along each axis as the values written for them say (a larger value farther out, the
+ * same value as far), or the chart is not read.
  *
  * Parts: an "axis" per axis and a "curve" per curve, named by ID or text; `#n` counts the curves
  * in the order written. A curve drawn as a legend row only (its values do not match the axes) is
@@ -31,6 +33,24 @@ export interface RadarWritten {
 export interface Named {
   id: string;
   label: string | null;
+  /** The values of a curve: in the order written, or by the ID of their axis; `null` for an axis. */
+  values: number[] | Map<string, number> | null;
+}
+
+/** The values in the braces of a curve, `{1, 2, 3}` or `{ a: 1, b: 2 }`, or `null` when they are not read. */
+function valuesOf(braces: string): Named['values'] {
+  const m = /^\{([^{}]*)\}\s*$/.exec(braces);
+  if (!m) return null;
+  const list: number[] = [];
+  const keyed = new Map<string, number>();
+  for (const piece of (m[1] as string).split(',')) {
+    const v = /^(?:([^\s:,]+)\s*:\s*)?([-+]?(?:\d+(?:\.\d*)?|\.\d+))$/.exec(piece.trim());
+    if (!v) return null;
+    if (v[1] === undefined) list.push(Number(v[2]));
+    else keyed.set(v[1], Number(v[2]));
+  }
+  if (list.length > 0 && keyed.size > 0) return null;
+  return keyed.size > 0 ? keyed : list;
 }
 
 /** The pieces of a list, split at the commas outside quotes, brackets and braces. In one pass, however long the line. */
@@ -75,9 +95,10 @@ export function radarWritten(source: string, why: Why = unasked): RadarWritten |
       const m = NAMED.exec(piece);
       const rest = (m?.[4] ?? '').trim();
       const label = m?.[2] ?? m?.[3];
-      const named = { id: m?.[1] ?? '', label: label === undefined ? null : label.replace(/\\(.)/g, '$1') };
+      const values = line[1] === 'curve' ? valuesOf(rest) : null;
+      const named = { id: m?.[1] ?? '', label: label === undefined ? null : label.replace(/\\(.)/g, '$1'), values };
       if (m && line[1] === 'axis' && rest === '') axes.push(named);
-      else if (m && line[1] === 'curve' && rest.startsWith('{')) curves.push(named);
+      else if (m && line[1] === 'curve' && values !== null) curves.push(named);
       else return why(`${line[1] === 'axis' ? 'an axis' : 'a curve'} on line ${at} of the source is not read (${quoted(piece.trim())}): write its ID, then maybe its label in brackets and quotes${line[1] === 'curve' ? ', then its values in braces' : ''}`);
     }
   }
@@ -86,6 +107,30 @@ export function radarWritten(source: string, why: Why = unasked): RadarWritten |
 
 /** True when a label of the source is the text drawn, as written or with the characters it writes by their codes (`#quot;`). */
 const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b || entities(a).replace(/\s+/g, ' ').trim() === b;
+
+/**
+ * How far from the middle a curve is on each axis, in the order of the axes: the corners of a
+ * polygon, or the points a path goes through (where it starts, and the end of each of its curves
+ * but the last, which comes back to the start). `null` for another shape.
+ */
+function radiiOf(curve: SVGGraphicsElement): number[] | null {
+  const numbers = (text: string) => (text.match(/[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?/gi) ?? []).map(Number);
+  const points: number[][] = [];
+  if (curve.localName === 'polygon') {
+    const n = numbers(curve.getAttribute('points') ?? '');
+    for (let k = 0; k + 1 < n.length; k += 2) points.push([n[k] as number, n[k + 1] as number]);
+  } else if (curve.localName === 'path') {
+    for (const part of (curve.getAttribute('d') ?? '').split(/(?=[MLC])/i)) {
+      const n = numbers(part.slice(1));
+      if (!/^[MLC]/.test(part) || n.length < 2) continue;
+      points.push([n[n.length - 2] as number, n[n.length - 1] as number]);
+    }
+    const first = points[0];
+    const last = points[points.length - 1];
+    if (points.length > 1 && first && last && Math.hypot((first[0] as number) - (last[0] as number), (first[1] as number) - (last[1] as number)) < 0.01) points.pop();
+  } else return null;
+  return points.map((p) => Math.hypot(p[0] as number, p[1] as number));
+}
 
 export function readRadar(svg: SVGSVGElement, written: RadarWritten | null, why: Why = unasked): DiagramMap | null {
   const lines = ownElements<SVGLineElement>(svg, 'line.radarAxisLine');
@@ -115,6 +160,26 @@ export function readRadar(svg: SVGSVGElement, written: RadarWritten | null, why:
   for (const [k, row] of rowOf) {
     const c = read.curves[k] as Named;
     if (!same(c.label ?? c.id, drawnText(row.querySelector('text')))) return why(`the curve ${quoted(c.id)} of the source (${quoted(c.label ?? c.id)}) is drawn where the legend shows ${quoted(drawnText(row.querySelector('text')))}`);
+  }
+
+  // The curves no legend row names: checked by how far each reaches along each axis.
+  const reach: { value: number; radius: number }[] = [];
+  for (const [k, curve] of curveOf) {
+    if (rowOf.has(k)) continue;
+    const c = read.curves[k] as Named;
+    const radii = radiiOf(curve);
+    if (radii === null || radii.length !== read.axes.length) return why(`the curve ${quoted(c.id)} is not drawn with one corner on each axis, so it cannot be told from the others without a legend`);
+    for (const [i, radius] of radii.entries()) {
+      const value = c.values instanceof Map ? c.values.get((read.axes[i] as Named).id) : c.values?.[i];
+      if (value === undefined) return why(`the curve ${quoted(c.id)} of the source has no value for the axis ${quoted((read.axes[i] as Named).id)}`);
+      reach.push({ value, radius });
+    }
+  }
+  reach.sort((a, b) => a.value - b.value || a.radius - b.radius);
+  for (let k = 1; k < reach.length; k++) {
+    const a = reach[k - 1] as { value: number; radius: number };
+    const b = reach[k] as { value: number; radius: number };
+    if (b.radius < a.radius - 0.5 || (b.value === a.value) !== (Math.abs(b.radius - a.radius) <= 0.5)) return why('the curves are not drawn as far along each axis as the values the source gives them, in the order it writes them (with no legend, nothing else tells the curves apart)');
   }
 
   const box = boxer(svg);

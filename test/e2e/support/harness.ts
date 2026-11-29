@@ -544,3 +544,11 @@ export function outlinesTrace(target: Element | string): Record<string, Traced[]
   }
   return out;
 }
+
+/** Whether a drawing is read with `source`, as the kind it says it is; what its reader says did not match is added to `said`. */
+export function readWhy(svg: SVGSVGElement, source: string, said: string[]): boolean {
+  return readAs(svg, kindOf(svg), source, (reason) => {
+    said.push(reason);
+    return null;
+  }) !== null;
+}

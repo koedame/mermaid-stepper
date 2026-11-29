@@ -18,7 +18,7 @@ description: Animating Mermaid mindmaps with mermaid-stepper - nodes as places a
 - A node is drawn only while the node it branches from is. Showing a node brings back the nodes under it that are not hidden on their own.
 - Items follow the branches.
 - `spacing wide` does not change a mindmap.
-- The drawing of a mindmap does not keep the IDs of its nodes, so mermaid-stepper reads them from the source. If the source and the drawing do not match, the diagram stays static and the mistake `unreadable-diagram` is listed, with the node that branches from another node than the source says. The first node may be written on the first line (`mindmap root((Root))`), and a text in quotes may run over several lines.
+- The drawing of a mindmap does not keep the IDs of its nodes, so mermaid-stepper reads them from the source. If the source and the drawing do not match, the diagram stays static and the mistake `unreadable-diagram` is listed, with the node that branches from another node than the source says. The first node may be written on the first line (`mindmap root((Root))`), and a text in quotes, opened right after the mark of a shape (`a["…`), may run over several lines; any other quote mark is text (`a[5" tall]`).
 
 ## Example
 

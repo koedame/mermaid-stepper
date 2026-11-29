@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { entities, sourceLines, withoutComment } from '../../src/diagram/kinds/drawn.js';
+import { entities, showsText, sourceLines, withoutComment } from '../../src/diagram/kinds/drawn.js';
 import { writtenGroups } from '../../src/diagram/kinds/architecture.js';
 import { c4Written } from '../../src/diagram/kinds/c4.js';
 import { cynefinWritten } from '../../src/diagram/kinds/cynefin.js';
@@ -49,6 +49,17 @@ describe('the lines of a source, for the kinds whose grammar takes more', () => 
     expect(entities('a &amp; b &#35; #35;', true)).toBe('a & b # #');
   });
 
+  test('when a text drawn is compared with the text written for it, it can be that text when its letters and digits are in it in that order, whatever marks and spaces are around them', () => {
+    expect(showsText('First line second line', '`**First** line\n    second line`')).toBe(true);
+    expect(showsText('x # y', 'x #35; y')).toBe(true);
+    expect(showsText('Line one line two', 'Line one<br/>line two')).toBe(true);
+    expect(showsText('Beta', 'Alpha')).toBe(false);
+    expect(showsText('Alpha one', 'Alpha')).toBe(false);
+    expect(showsText('日本語 ノード', '日本語  ノード')).toBe(true);
+    expect(showsText('…', 'anything')).toBe(true);
+    expect(slowGrowth((line) => showsText(line, line), ['a', '"', ' ', '#'])).toEqual([]);
+  });
+
   test('when a line of 40,000 characters holds quotes, brackets, "%" and "#…;" over and over, removing its comment and reading its character codes grow no faster than the line', () => {
     expect(slowGrowth((line) => withoutComment(line), ['"', '[', '%', '%%"', '\\'])).toEqual([]);
     expect(slowGrowth((line) => entities(line, true), ['#', '&#', '#1', '&a', '#9;'])).toEqual([]);
@@ -85,7 +96,7 @@ describe('what the readers take from sources Mermaid reads alike', () => {
   });
 
   test('when an axis or a curve of a radar chart has its label in single quotes, is on the first line, or ends with a comment, it is read; one that cannot be read is said with its line, so that no later one takes its place', () => {
-    expect(radarWritten(lines('radar-beta axis m["Math"], s[\'Science\'] %% the axes', '  accDescr {', '    axis fake', '  }', "  curve a['Al, ice']{5, 2}, b{ m: 1, s: 2 } %% two"))).toEqual({ axes: [{ id: 'm', label: 'Math' }, { id: 's', label: 'Science' }], curves: [{ id: 'a', label: 'Al, ice' }, { id: 'b', label: null }] });
+    expect(radarWritten(lines('radar-beta axis m["Math"], s[\'Science\'] %% the axes', '  accDescr {', '    axis fake', '  }', "  curve a['Al, ice']{5, 2}, b{ m: 1, s: 2 } %% two"))).toEqual({ axes: [{ id: 'm', label: 'Math', values: null }, { id: 's', label: 'Science', values: null }], curves: [{ id: 'a', label: 'Al, ice', values: [5, 2] }, { id: 'b', label: null, values: new Map([['m', 1], ['s', 2]]) }] });
     expect(said(radarWritten, lines('radar-beta', '  axis m, s', '  curve a[Alice]{5, 2}, b{1, 2}'))).toEqual({ read: null, why: ['a curve on line 3 of the source is not read ("a[Alice]{5, 2}"): write its ID, then maybe its label in brackets and quotes, then its values in braces'] });
   });
 
@@ -94,8 +105,10 @@ describe('what the readers take from sources Mermaid reads alike', () => {
   });
 
   test('when the first node of a mindmap is on its first line, or a text in quotes runs over several lines, the nodes are those Mermaid reads, each under the node it branches from', () => {
-    expect(writtenNodes(lines('mindmap root((Root))', '    a[A]', '      a1[A one]', '    b[B]'))).toEqual([{ id: 'root', parent: -1 }, { id: 'a', parent: 0 }, { id: 'a1', parent: 1 }, { id: 'b', parent: 0 }]);
-    expect(writtenNodes(lines('mindmap', '  root((Root))', '    a["`First line', 'second line with a[bracket]', '    third line`"]', '    b[B]', '      c["one line"]'))).toEqual([{ id: 'root', parent: -1 }, { id: 'a', parent: 0 }, { id: 'b', parent: 0 }, { id: 'c', parent: 2 }]);
+    expect(writtenNodes(lines('mindmap root((Root))', '    a[A]', '      a1[A one]', '    b[B]'))).toEqual([{ id: 'root', text: 'Root', parent: -1 }, { id: 'a', text: 'A', parent: 0 }, { id: 'a1', text: 'A one', parent: 1 }, { id: 'b', text: 'B', parent: 0 }]);
+    expect(writtenNodes(lines('mindmap', '  root((Root))', '    a["`First line', 'second line with a[bracket]', '    third line`"]', '    b[B]', '      c["one line"]'))).toEqual([{ id: 'root', text: 'Root', parent: -1 }, { id: 'a', text: '`First line second line with a[bracket]     third line`', parent: 0 }, { id: 'b', text: 'B', parent: 0 }, { id: 'c', text: 'one line', parent: 2 }]);
+    // A quote mark opens a text only right after the mark of a shape: anywhere else it is a character of the text.
+    expect(writtenNodes(lines('mindmap', '  root', '    a[5" tall]', '    6" wide', '    b("x one', '    c[Mid]', '    y two")', '    d[say "hi"]'))).toEqual([{ id: null, text: 'root', parent: -1 }, { id: 'a', text: '5" tall', parent: 0 }, { id: null, text: '6" wide', parent: 0 }, { id: 'b', text: 'x one     c[Mid]     y two', parent: 0 }, { id: 'd', text: 'say "hi"', parent: 0 }]);
     expect(writtenNodes(lines('mindmaps', '  root'))).toBeNull();
   });
 
@@ -105,6 +118,6 @@ describe('what the readers take from sources Mermaid reads alike', () => {
   });
 
   test('when a line of a Venn diagram ends with a comment, its sets are read without it; a set whose ID holds "_" is one set', () => {
-    expect(vennWritten(lines('venn-beta', '  set A["Alpha"] %% first', '  set A_B', '  union A,B["Both"] %% A_B', '    text t["in"] %% both'))).toEqual({ areas: [{ kind: 'set', sets: ['A'] }, { kind: 'set', sets: ['A_B'] }, { kind: 'union', sets: ['A', 'B'] }], items: [['A', 'B']] });
+    expect(vennWritten(lines('venn-beta', '  set A["Alpha"] %% first', '  set A_B', '  union A,B["Both"] %% A_B', '    text t["in"] %% both'))).toEqual({ areas: [{ kind: 'set', sets: ['A'] }, { kind: 'set', sets: ['A_B'] }, { kind: 'union', sets: ['A', 'B'] }], items: [{ sets: ['A', 'B'], text: 'in' }] });
   });
 });

@@ -21,12 +21,12 @@
  */
 
 import { boxer, drawnText, keyOf, ownElements, partsMap, quoted, unasked, type DiagramMap, type Link, type Part, type Why } from './common.js';
-import { sourceLines } from './drawn.js';
+import { showsText, sourceLines } from './drawn.js';
 
-/** What a Venn diagram's source writes: its `set` and `union` lines, and the sets of each `text` line. */
+/** What a Venn diagram's source writes: its `set` and `union` lines, and the sets and the text of each `text` line. */
 export interface VennWritten {
   areas: Area[];
-  items: string[][];
+  items: { sets: string[]; text: string }[];
 }
 
 export interface Area {
@@ -114,7 +114,7 @@ export function vennWritten(source: string, why: Why = unasked): VennWritten | n
   const body = sourceLines(source, /^venn-beta\b/);
   if (!body) return null;
   const areas: Area[] = [];
-  const items: string[][] = [];
+  const items: VennWritten['items'] = [];
   let current: string[] | null = null;
   for (const { text, line } of body) {
     const t = text.trim();
@@ -128,10 +128,16 @@ export function vennWritten(source: string, why: Why = unasked): VennWritten | n
       current = [...ids].sort();
       areas.push({ kind: word, sets: current });
     } else if (word === 'text') {
-      const names = tokens(t.slice(4)).filter((k) => k.t === 'id' || k.t === 'str').map((k) => k.v);
+      const names: string[] = [];
+      let label: string | null = null;
+      for (const k of tokens(t.slice(4))) {
+        if (k.t === 'id' || k.t === 'str') names.push(k.v);
+        else if (k.t === 'label') label ??= k.v;
+      }
       const sets = names.length > 1 ? names.slice(0, -1).sort() : current;
       if (!sets) return why(`line ${line} of the source writes a text before any set or union it could be in`);
-      items.push(sets);
+      // It shows its label, or its ID without one.
+      items.push({ sets, text: label ?? names[names.length - 1] ?? '' });
     }
   }
   return { areas, items };
@@ -217,14 +223,24 @@ export function readVenn(svg: SVGSVGElement, written: VennWritten | null, why: W
 
   // The `text` items, drawn grouped by the area they are in, in the order of their first line.
   const fos = Array.from(svg.querySelectorAll<SVGForeignObjectElement>('g.venn-text-area > foreignObject.venn-text-node-fo')).filter((fo) => !fo.parentElement?.closest('foreignObject'));
-  const groups = new Map<string, number>();
-  for (const sets of read.items) groups.set(setsKey(sets), (groups.get(setsKey(sets)) ?? 0) + 1);
+  const groups = new Map<string, string[]>();
+  for (const { sets, text } of read.items) {
+    const key = setsKey(sets);
+    const list = groups.get(key);
+    if (list) list.push(text);
+    else groups.set(key, [text]);
+  }
   if (read.items.length !== fos.length) return why(`the source writes ${read.items.length} text lines, and Mermaid drew ${fos.length}`);
   let k = 0;
   for (const [sets, n] of groups) {
     const drawnWith = bySets.get(sets)?.with ?? linkOf.get(sets)?.with;
     if (!drawnWith) return why(`a text line of the source is in an area that is not drawn (the sets ${(JSON.parse(sets) as string[]).join(', ')})`);
-    for (let j = 0; j < n; j++) drawnWith.push(fos[k++] as SVGForeignObjectElement);
+    for (const text of n) {
+      const fo = fos[k++] as SVGForeignObjectElement;
+      // As many texts could still be other texts: each must show what its line writes.
+      if (!showsText(drawnText(fo), text)) return why(`a text line of the source (${quoted(text)}) is drawn where Mermaid shows ${quoted(drawnText(fo))}`);
+      drawnWith.push(fo);
+    }
   }
   return partsMap(parts, { links, titles: ownElements<SVGTextElement>(svg, 'text.venn-title').map(box) });
 }

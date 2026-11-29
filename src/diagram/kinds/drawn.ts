@@ -84,6 +84,23 @@ export function withoutComment(line: string): string {
   return line;
 }
 
+/** Everything but letters and digits, of any script. */
+const NOT_WORDS = /[^\p{L}\p{N}]+/gu;
+
+/**
+ * True when a text Mermaid drew can be the text the source writes for it: its letters and digits
+ * are in the text written, in that order. Marks and white space are left out, as a source writes
+ * more of them than is drawn (the marks of a shape, quotes, markdown, tags, line breaks); a text
+ * drawn with no letter or digit says nothing either way. Read once from end to end.
+ */
+export function showsText(drawn: string, written: string): boolean {
+  const d = drawn.replace(NOT_WORDS, '');
+  const w = entities(written).replace(NOT_WORDS, '');
+  let k = 0;
+  for (let i = 0; i < w.length && k < d.length; i++) if (w[i] === d[k]) k++;
+  return k === d.length;
+}
+
 /** The characters sources most often write by name (`#quot;`, `#amp;`). */
 const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0' };
 
