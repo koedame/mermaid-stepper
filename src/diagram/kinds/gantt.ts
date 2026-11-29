@@ -18,8 +18,47 @@
  */
 
 import { afterSvgId, boxer, centre, drawnText, keyOf, ownElements, partsMap, sortBy, spans, union, type Box, type DiagramMap, type Part } from './common.js';
+import { sourceLines } from './drawn.js';
+import { collapse } from '../../script/parts.js';
 
-export function readGantt(svg: SVGSVGElement): DiagramMap | null {
+/** A task as the source writes it: its name, the ID written for it (or `null`), and the title of its section. */
+interface WrittenTask {
+  name: string;
+  id: string | null;
+  section: string;
+}
+
+/** The words of a Gantt chart that are settings, not tasks, when a line starts with them. */
+const SETTINGS = /^(title|dateFormat|axisFormat|tickInterval|excludes|includes|todayMarker|weekday|weekend|displayMode|inclusiveEndDates|topAxis|accTitle|accDescr|click|section)\b/;
+/** The words that may come before a task's ID, which say what kind of task it is. */
+const TAGS = new Set(['active', 'done', 'crit', 'milestone', 'vert']);
+
+/**
+ * The tasks of a Gantt chart in the order its source writes them, without the vertical markers
+ * (`vert`), which are not parts; `null` when the source is not one (a drawing made by hand). A task's
+ * ID is written when what follows its tags has three fields (ID, start, end), as Mermaid reads it.
+ */
+function writtenTasks(source: string): WrittenTask[] | null {
+  const lines = sourceLines(source, /^gantt\b/);
+  if (lines === null) return null;
+  const out: WrittenTask[] = [];
+  let section = '';
+  for (const { text } of lines) {
+    const t = text.trim();
+    const titled = /^section\s+(.*)$/.exec(t);
+    if (titled) section = collapse(titled[1] as string);
+    if (SETTINGS.test(t) || !t.includes(':')) continue;
+    const cut = t.indexOf(':');
+    const fields = t.slice(cut + 1).split(',').map((f) => f.trim());
+    const tags = new Set<string>();
+    while (fields.length > 0 && TAGS.has(fields[0] as string)) tags.add(fields.shift() as string);
+    if (tags.has('vert')) continue;
+    out.push({ name: collapse(t.slice(0, cut)), id: fields.length === 3 ? (fields[0] as string) : null, section });
+  }
+  return out;
+}
+
+export function readGantt(svg: SVGSVGElement, source = ''): DiagramMap | null {
   const box = boxer(svg);
   const texts = new Map<string, SVGTextElement>();
   for (const t of ownElements<SVGTextElement>(svg, 'text[id]')) texts.set(t.id, t);
@@ -76,6 +115,30 @@ export function readGantt(svg: SVGSVGElement): DiagramMap | null {
   const perRow = new Map<number, number>();
   for (const t of tasks) perRow.set(t.row, (perRow.get(t.row) ?? 0) + 1);
   if ([...perRow.values()].some((n) => n > 1)) shared = true;
+  // The rows keep the order written, unless the page or the source asks for a compact chart: the
+  // tasks are put in the order of the source, matched with the drawn ones by the ID written for
+  // them, or by their name (in the order of the rows, for tasks of the same name). A drawing that
+  // does not match its source is not read.
+  const written = writtenTasks(source);
+  if (written !== null) {
+    const ids = new Set(written.flatMap((w) => (w.id === null ? [] : [w.id])));
+    const left = tasks.slice();
+    const ordered: (typeof tasks)[number][] = [];
+    for (const w of written) {
+      const unnamed = (t: (typeof tasks)[number]) => !ids.has(t.part.id as string);
+      let k = left.findIndex((t) => (w.id !== null ? t.part.id === w.id : unnamed(t) && t.part.text === w.name));
+      // A name Mermaid draws otherwise than it is written (an entity in it, say): the next task with no ID.
+      if (k < 0 && w.id === null) k = left.findIndex(unnamed);
+      if (k < 0) return null;
+      const [task] = left.splice(k, 1) as [(typeof tasks)[number]];
+      // A task is in the section the source writes it under; two sections of one title are one part.
+      const section = sections.find((q) => q.text === w.section);
+      task.part.within = section ? [section.key] : [];
+      ordered.push(task);
+    }
+    if (left.length > 0) return null;
+    tasks.splice(0, tasks.length, ...ordered);
+  }
   tasks.forEach(({ part }, k) => {
     part.number = k + 1;
     part.key = keyOf('task', k + 1);

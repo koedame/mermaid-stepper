@@ -439,3 +439,61 @@ test('when a block that holds blocks is hidden, the arrows to and from it, and i
   const blocks = await page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg g.node')).filter((n) => getComputedStyle(n).visibility === 'visible').map((n) => n.textContent?.trim()).sort());
   expect(blocks).toEqual(['A', 'B', 'F']);
 });
+
+/** Opens a page whose Mermaid is set up with `config` (as `mermaid.initialize` takes it). */
+const openWith = async (page: Page, site: { open(html: string): Promise<void> }, source: string, config: Record<string, unknown>) => {
+  await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false, deterministicIds: true, ...config }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+};
+
+test('when the page draws a Gantt chart compact and its tasks overlap (each on a row of its own, in the order of their start), #n still names the task written n-th', async ({ page, site }) => {
+  const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section S', '    a1 :a1, 2024-01-05, 5d', '    a2 :a2, 2024-01-01, 20d', '    a3 :a3, 2024-01-03, 10d', '  %% @step s1', '  %% @do focus #1', '  %% @step s2', '  %% @do focus #3'].join('\n');
+  await openWith(page, site, source, { gantt: { displayMode: 'compact' } });
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  const outlined = async () => Object.values(await seen(page)).filter((p) => p.outlined).map((p) => p.text);
+  await at(page, 1);
+  expect(await outlined()).toEqual(['a1']);
+  await at(page, 2);
+  expect(await outlined()).toEqual(['a3']);
+});
+
+test('when the page draws a Gantt chart compact and its tasks share rows, #n is number-unavailable when the diagram is drawn, though the source does not say compact', async ({ page, site }) => {
+  const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section S', '    one :a, 2024-01-01, 2d', '    two :b, 2024-01-04, 2d', '  %% @step s', '  %% @do focus #1', '  %% @do focus a'].join('\n');
+  await openWith(page, site, source, { gantt: { displayMode: 'compact' } });
+  const errors = await page.evaluate(() => window.__T.shownErrors('d1'));
+  expect(errors.map((e) => [e.kind, e.line])).toEqual([['number-unavailable', 7]]);
+  expect(errors[0]!.text).toContain('displayMode compact');
+});
+
+test('when a Gantt chart is attached with a source whose tasks are not those drawn, it is not read, and stays static as unreadable-diagram', async ({ page, site }) => {
+  await open(page, site, kindExample('gantt'));
+  const other = ['gantt', '  dateFormat YYYY-MM-DD', '  section Plan', '    Something else :x9, 2026-03-02, 3d', '  %% @step s', '  %% @do focus #1'].join('\n');
+  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not find the nodes/)]);
+  const kinds = await page.evaluate((src) => {
+    const host = document.getElementById('d1') as HTMLElement;
+    window.mermaidStepper.attach(host, src);
+    return window.__T.shownErrors('d1').map((e) => e.kind);
+  }, other);
+  expect(kinds).toEqual(['unreadable-diagram']);
+});
+
+/** For each kind numbered in the order written, a source and settings of the page that change how Mermaid draws it, with the texts of the parts #1, #2, … */
+const SETTINGS: { name: string; source: string; config: Record<string, unknown>; role: string; texts: string[] }[] = [
+  { name: 'git graph with parallel commits, no branch labels, unrotated labels and main placed second', source: ['gitGraph', '  commit id: "a"', '  branch dev', '  commit id: "b"', '  checkout main', '  commit id: "c"', '  checkout dev', '  commit id: "d"', '  %% @step s'].join('\n'), config: { gitGraph: { parallelCommits: true, showBranches: false, rotateCommitLabel: false, mainBranchOrder: 2 } }, role: 'commit', texts: ['a', 'b', 'c', 'd'] },
+  { name: 'sequence diagram without mirrored actors, with right angles, wrapping and numbers', source: ['sequenceDiagram', '  A->>B: one', '  B->>A: two', '  A->>A: three', '  %% @step s'].join('\n'), config: { sequence: { mirrorActors: false, rightAngles: true, wrap: true, showSequenceNumbers: true } }, role: 'message', texts: ['one', 'two', 'three'] },
+  { name: 'timeline without many colours', source: ['timeline', '  2021 : a', '  2022 : b', '  2023 : c', '  %% @step s'].join('\n'), config: { timeline: { disableMulticolor: true } }, role: 'time point', texts: ['2021', '2022', '2023'] },
+  { name: 'user journey with other margins', source: ['journey', '  section S', '    First: 3: Me', '    Second: 5: Me', '    Third: 1: Me', '  %% @step s'].join('\n'), config: { journey: { leftMargin: 300, taskMargin: 80 } }, role: 'task', texts: ['First', 'Second', 'Third'] },
+  { name: 'kanban board with a ticket address and another section width', source: ['kanban', '  todo[To do]', '    t2[Second written]@{ ticket: 2 }', '    t1[First written]@{ ticket: 1 }', '  done[Done]', '    t3[Third]', '  %% @step s'].join('\n'), config: { kanban: { ticketBaseUrl: 'https://example.com/#TICKET#', sectionWidth: 300 } }, role: 'card', texts: ['Second written', 'First written', 'Third'] },
+  { name: 'Gantt chart with the axis on top', source: ['gantt', '  dateFormat YYYY-MM-DD', '  section S', '    Late :b, 2024-01-05, 2d', '    Early :a, 2024-01-01, 2d', '  %% @step s'].join('\n'), config: { gantt: { topAxis: true } }, role: 'task', texts: ['Late', 'Early'] },
+];
+
+for (const { name, source, config, role, texts } of SETTINGS) {
+  test(`when the page draws a ${name}, the parts are numbered in the order the source writes them`, async ({ page, site }) => {
+    await openWith(page, site, source, config);
+    const numbered = await page.evaluate((r) => {
+      const map = window.__T.readDiagram(document.querySelector('#d1 svg') as SVGSVGElement)!;
+      return map.parts.filter((p) => p.role === r).sort((a, b) => (a.number ?? 0) - (b.number ?? 0)).map((p) => p.text);
+    }, role);
+    expect(numbered).toEqual(texts);
+  });
+}
