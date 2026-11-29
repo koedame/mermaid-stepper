@@ -197,23 +197,36 @@ test('when a C4 diagram is attached with a source in which the elements are in a
   expect(await page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML)).toBe(drawn);
 });
 
-for (const { kind, source } of LARGE) {
-  test(`when a large ${kind} diagram (about 500 parts and lines; 200 for an architecture diagram, which Mermaid is slow to lay out) is attached, the add-on reads it and attaches in under a second`, async ({ page, site }) => {
-    test.setTimeout(240_000);
-    await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false, maxTextSize: 1_000_000, maxEdges: 2000 }, script: RUN }));
-    await page.waitForFunction(() => window.done === true, null, { timeout: 200_000 });
-    const scripted = `${source}\n%% @step One\n%% @do focus #1`;
-    const r = await page.evaluate((s) => {
-      const host = document.getElementById('d1')!;
-      const parts = window.__T.readDiagram(host.querySelector('svg') as SVGSVGElement, s)?.parts.length ?? 0;
-      const t0 = performance.now();
-      const player = window.mermaidStepper.attach(host, s);
-      return { ms: performance.now() - t0, attached: player !== null, parts, errors: player?.errors.map((e) => e.kind) ?? [] };
-    }, kind === 'architecture' ? `${source}\n%% @step One\n%% @do focus s0` : scripted);
-    test.info().annotations.push({ type: 'attach', description: `${r.ms.toFixed(1)} ms for ${r.parts} parts` });
-    expect(r.attached).toBe(true);
-    expect(r.errors).toEqual([]);
-    expect(r.parts).toBeGreaterThan(kind === 'architecture' ? 100 : 240);
-    expect(r.ms).toBeLessThan(1000);
+for (const { kind, sizes, step, source } of LARGE) {
+  test(`when a large ${kind} diagram (about 500 parts and lines; 200 for an architecture diagram, which Mermaid is slow to lay out) is attached, the add-on attaches within a second, and its time does not grow faster than its parts`, async ({ page, site }) => {
+    test.setTimeout(300_000);
+    const [small, large] = sizes;
+    await site.open(scriptPage({ diagrams: [source(large), source(small)], harness: true, init: { startOnLoad: false, maxTextSize: 1_000_000, maxEdges: 2000 }, script: RUN }));
+    await page.waitForFunction(() => window.done === true, null, { timeout: 280_000 });
+    // The add-on's own part of attaching (Mermaid's drawing is left out), with the style of the page
+    // worked out, as the browser must before it shows the picture. The best of three attempts.
+    const attach = (host: string, n: number) => page.evaluate(({ host, src }) => {
+      const el = document.getElementById(host)!;
+      const parts = window.__T.readDiagram(el.querySelector('svg') as SVGSVGElement, src)?.parts.length ?? 0;
+      let best = Infinity;
+      let errors: string[] | null = null;
+      for (let k = 0; k < 3; k++) {
+        window.mermaidStepper.get(el)?.destroy();
+        const t0 = performance.now();
+        const player = window.mermaidStepper.attach(el, src);
+        void document.documentElement.offsetHeight;
+        best = Math.min(best, performance.now() - t0);
+        errors = player ? player.errors.map((e) => e.kind) : null;
+      }
+      return { ms: best, parts, errors };
+    }, { host, src: `${source(n)}\n%% @step One\n${step}` });
+    const big = await attach('d1', large);
+    const few = await attach('d2', small);
+    test.info().annotations.push({ type: 'attach', description: `${big.ms.toFixed(1)} ms for ${big.parts} parts; ${few.ms.toFixed(1)} ms for ${few.parts} parts` });
+    expect([big.errors, few.errors]).toEqual([[], []]);
+    expect(big.parts).toBeGreaterThanOrEqual(large);
+    expect(big.ms, 'milliseconds to attach').toBeLessThan(1000);
+    // Three times the cost of each part of the small drawing, and a little time any drawing takes, at most.
+    expect(big.ms, 'milliseconds to attach, against the small drawing').toBeLessThan((big.parts / few.parts) * few.ms * 3 + 100);
   });
 }

@@ -553,13 +553,19 @@ export const TREE_CASES: TreeCase[] = [
   },
 ];
 
-/** Large drawings of each kind, about 500 parts and lines, for the time a reading takes. */
-export const LARGE: { kind: TreeKind; source: string }[] = [
+/**
+ * Drawings of each kind made with about `n` parts, for the cost of reading and attaching: the sizes
+ * to compare (Mermaid is slow to lay out a large architecture diagram, so it stops at 100
+ * services), and the step line of a script for it.
+ */
+export const LARGE: { kind: TreeKind; sizes: [number, number]; step: string; source: (n: number) => string }[] = [
   {
     kind: 'mindmap',
-    source: (() => {
-      const children: number[][] = Array.from({ length: 500 }, () => []);
-      for (let k = 1; k < 500; k++) (children[Math.floor((k - 1) / 4)] as number[]).push(k);
+    sizes: [50, 500],
+    step: '%% @do focus #1',
+    source: (n) => {
+      const children: number[][] = Array.from({ length: n }, () => []);
+      for (let k = 1; k < n; k++) (children[Math.floor((k - 1) / 4)] as number[]).push(k);
       const out = ['mindmap'];
       const walk = (k: number, depth: number) => {
         out.push(`${'  '.repeat(depth + 1)}n${k}[Node ${k}]`);
@@ -567,13 +573,15 @@ export const LARGE: { kind: TreeKind; source: string }[] = [
       };
       walk(0, 0);
       return out.join('\n');
-    })(),
+    },
   },
   {
     kind: 'treeView',
-    source: (() => {
-      const children: number[][] = Array.from({ length: 501 }, () => []);
-      for (let k = 1; k <= 500; k++) (children[Math.floor((k - 1) / 5)] as number[]).push(k);
+    sizes: [50, 500],
+    step: '%% @do focus #1',
+    source: (n) => {
+      const children: number[][] = Array.from({ length: n + 1 }, () => []);
+      for (let k = 1; k <= n; k++) (children[Math.floor((k - 1) / 5)] as number[]).push(k);
       const out = ['treeView-beta'];
       const walk = (k: number, depth: number) => {
         for (const c of children[k] as number[]) {
@@ -583,70 +591,79 @@ export const LARGE: { kind: TreeKind; source: string }[] = [
       };
       walk(0, 0);
       return out.join('\n');
-    })(),
+    },
   },
   {
     kind: 'ishikawa',
-    source: (() => {
+    sizes: [50, 500],
+    step: '%% @do focus #1',
+    source: (n) => {
       const out = ['ishikawa-beta', '    Effect'];
       let count = 1;
-      for (let c = 1; count < 500; c++) {
+      for (let c = 1; count < n; c++) {
         out.push(`    Cause ${c}`);
         count++;
-        for (let s = 1; s <= 4 && count < 500; s++) {
+        for (let s = 1; s <= 4 && count < n; s++) {
           out.push(`        Sub ${c}.${s}`);
           count++;
-          for (let t = 1; t <= 2 && count < 500; t++) {
+          for (let t = 1; t <= 2 && count < n; t++) {
             out.push(`            Detail ${c}.${s}.${t}`);
             count++;
           }
         }
       }
       return out.join('\n');
-    })(),
+    },
   },
   {
-    // Mermaid takes long to lay out large architecture diagrams: 100 services, 10 groups and 99 edges.
     kind: 'architecture',
-    source: (() => {
+    sizes: [20, 100],
+    step: '%% @do focus s0',
+    source: (n) => {
       const out = ['architecture-beta'];
-      for (let g = 0; g < 10; g++) out.push(`  group g${g}(cloud)[Group ${g}]`);
-      for (let i = 0; i < 100; i++) out.push(`  service s${i}(server)[Service ${i}] in g${Math.floor(i / 10)}`);
-      for (let i = 1; i < 100; i++) out.push(i % 10 ? `  s${i - 1}:R --> L:s${i}` : `  s${i - 10}:B --> T:s${i}`);
+      for (let g = 0; g < n / 10; g++) out.push(`  group g${g}(cloud)[Group ${g}]`);
+      for (let i = 0; i < n; i++) out.push(`  service s${i}(server)[Service ${i}] in g${Math.floor(i / 10)}`);
+      for (let i = 1; i < n; i++) out.push(i % 10 ? `  s${i - 1}:R --> L:s${i}` : `  s${i - 10}:B --> T:s${i}`);
       return out.join('\n');
-    })(),
+    },
   },
   {
     kind: 'c4',
-    source: (() => {
+    sizes: [30, 230],
+    step: '%% @do focus #1',
+    source: (n) => {
       const out = ['C4Container'];
-      for (let b = 0; b < 23; b++) {
+      for (let b = 0; b < n / 10; b++) {
         out.push(`  System_Boundary(b${b}, "Boundary ${b}") {`);
-        for (let i = b * 10; i < Math.min(230, b * 10 + 10); i++) out.push(`    Container(c${i}, "Container ${i}", "Tech")`);
+        for (let i = b * 10; i < Math.min(n, b * 10 + 10); i++) out.push(`    Container(c${i}, "Container ${i}", "Tech")`);
         out.push('  }');
       }
-      for (let i = 1; i < 230; i++) out.push(`  Rel(c${i - 1}, c${i}, "Calls ${i}")`);
+      for (let i = 1; i < n; i++) out.push(`  Rel(c${i - 1}, c${i}, "Calls ${i}")`);
       return out.join('\n');
-    })(),
+    },
   },
   {
     kind: 'eventmodeling',
-    source: (() => {
+    sizes: [25, 250],
+    step: '%% @do focus #1',
+    source: (n) => {
       const words = ['ui', 'cmd', 'evt', 'rmo'];
       const out = ['eventmodeling'];
-      for (let i = 1; i <= 250; i++) out.push(`tf ${String(i).padStart(3, '0')} ${words[i % 4]} Frame${i}`);
+      for (let i = 1; i <= n; i++) out.push(`tf ${String(i).padStart(3, '0')} ${words[i % 4]} Frame${i}`);
       return out.join('\n');
-    })(),
+    },
   },
   {
     kind: 'wardley',
-    source: (() => {
+    sizes: [25, 250],
+    step: '%% @do focus #1',
+    source: (n) => {
       const out = ['wardley-beta', 'anchor Root [0.98, 0.5]'];
-      for (let i = 1; i <= 250; i++) out.push(`component C${i} [${(0.95 - (0.9 * i) / 250).toFixed(4)}, ${(0.05 + ((i * 37) % 90) / 100).toFixed(2)}]`);
+      for (let i = 1; i <= n; i++) out.push(`component C${i} [${(0.95 - (0.9 * i) / n).toFixed(4)}, ${(0.05 + ((i * 37) % 90) / 100).toFixed(2)}]`);
       out.push('Root -> C1');
-      for (let i = 2; i <= 250; i++) out.push(`C${Math.max(1, Math.floor(i / 2))} -> C${i}`);
+      for (let i = 2; i <= n; i++) out.push(`C${Math.max(1, Math.floor(i / 2))} -> C${i}`);
       return out.join('\n');
-    })(),
+    },
   },
 ];
 
