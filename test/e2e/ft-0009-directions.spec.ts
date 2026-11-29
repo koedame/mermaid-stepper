@@ -441,3 +441,30 @@ test('FT-0009: when the queue example is shown at every step, during the step an
     }
   }
 });
+
+test('FT-0009: when the queue example is shown at every step, during the step and at its end, no item or mark covers the text under a node', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [QUEUE], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  const total = await page.evaluate(() => window.mermaidStepper.players[0]!.state.total);
+  let notesSeen = 0;
+  for (let step = 0; step <= total; step++) {
+    for (const t of [0.45, 1]) {
+      const seen = await page.evaluate(([k, tt]) => {
+        window.mermaidStepper.players[0]!.goto(k, tt);
+        const rect = (el: Element) => { const b = el.getBoundingClientRect(); return { x0: b.left, y0: b.top, x1: b.right, y1: b.bottom }; };
+        const notes = Array.from(document.querySelectorAll('#d1 .ms-note')).filter((n) => (n.textContent ?? '') !== '' && window.__T.isSeen(n)).map((n) => ({ text: n.textContent ?? '', ...rect(n) }));
+        const tags = Array.from(document.querySelectorAll('#d1 [data-ms-item]')).flatMap((g) => {
+          const id = g.getAttribute('data-ms-item') ?? '';
+          const parts = [g.querySelector('rect')!, g.querySelector('.ms-mark circle')!].filter((el) => window.__T.isSeen(el));
+          return parts.map((el) => ({ id, ...rect(el) }));
+        });
+        return { notes, tags };
+      }, [step, t] as const);
+      notesSeen += seen.notes.length;
+      for (const tag of seen.tags) {
+        for (const note of seen.notes) expect(overlap(tag, note), `step ${step} at ${t}: ${tag.id} covers "${note.text}"`).toBe(0);
+      }
+    }
+  }
+  expect(notesSeen, 'texts under nodes seen').toBeGreaterThan(0);
+});

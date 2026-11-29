@@ -37,6 +37,8 @@ const GAP_COLUMN = 8;
 const SPACE = 4;
 /** Room kept under a node for its note or the label of its bar, above items waiting below it. */
 const NOTE_ROOM = 22;
+/** How far the outline of the text under a node reaches out of its letters. */
+const NOTE_OUTLINE = 2;
 /** Points along a path not taken (as fractions of the way) where its × may go, in the order they are tried. */
 const CROSS_AT = [0.18, 0.12, 0.25, 0.08, 0.32, 0.05, 0.4, 0.6, 0.75, 0.9];
 /** Half the width and half the height of the ×, with its outline. */
@@ -120,6 +122,8 @@ export class Overlay {
   private readonly regions = new Map<string, Box>();
   /** Text that items must not cover besides nodes: on edges, and the titles of subgraphs and composite states. */
   private readonly texts: Box[];
+  /** The box of the text that may show under each node: its notes and the labels of its bars. */
+  private readonly notes = new Map<string, Box>();
   /** Mermaid's edges, each with the box around it, which items should rather not cover. */
   private readonly lines: { box: Box; points: Point[] }[];
   /** For each node, the distance from the centre of one item to the next at full size: the width of the widest item it has. */
@@ -148,8 +152,8 @@ export class Overlay {
       flags: svgEl('g', {}, this.group),
       badges: svgEl('g', {}, this.group),
     };
-    this.placeItems();
-    this.indexBars();
+    // In the drawing from the start: the text under the nodes is measured where it is shown.
+    svg.appendChild(this.group);
     for (const [id, box] of this.boxes) {
       const width = Math.max(0, box.x1 - box.x0 - 20);
       const track = svgEl('rect', { class: 'ms-track', x: box.x0 + 10, y: box.y1 - 8, width, height: 4, rx: 2, display: 'none' }, this.layers.dyn);
@@ -160,8 +164,9 @@ export class Overlay {
       const flagText = svgEl('text', { 'text-anchor': 'middle', 'dominant-baseline': 'central' }, flag);
       this.nodeParts.set(id, { track, fill, note, flag, flagText });
     }
+    this.placeItems();
+    this.indexBars();
     this.createItems();
-    svg.appendChild(this.group);
   }
 
   /** Replaces the played-out script (after steps are pushed). Where items wait is worked out again. */
@@ -193,6 +198,7 @@ export class Overlay {
    */
   private placeItems(): void {
     const { worlds, plans, itemWidth } = this.scene;
+    this.measureNotes();
     // How many items wait at each node once each step has finished, and the widest of them.
     const waiting = new Map<string, number[]>();
     this.pitches.clear();
@@ -321,13 +327,52 @@ export class Overlay {
     }
   }
 
-  /** How much of a box the items of a node would cover of other nodes, of the text on edges and of titles. */
+  /**
+   * How much of a box the items of a node would cover of other nodes, of the text on edges, of
+   * titles and of the text under other nodes.
+   */
   private covered(node: string, region: Box): number {
     let cover = 0;
-    // The node's own box does not count: its items are beside it by construction.
+    // The node's own box and text do not count: its items are beside or below them by construction.
     for (const [other, b] of this.boxes) if (other !== node) cover += overlap(region, b);
     for (const b of this.texts) cover += overlap(region, b);
+    for (const [other, b] of this.notes) if (other !== node) cover += overlap(region, b);
     return cover;
+  }
+
+  /**
+   * Measures, for each node, the box of every text that may show under it, with the outline the
+   * text is drawn with. Measured with the overlay shown, whatever the view, so that the same script
+   * always gives the same places; where the drawing cannot be measured (it is hidden), the box is
+   * estimated from the number of characters.
+   */
+  private measureNotes(): void {
+    this.notes.clear();
+    const display = this.group.style.getPropertyValue('display');
+    const priority = this.group.style.getPropertyPriority('display');
+    this.group.style.setProperty('display', 'inline', 'important');
+    try {
+      for (const [id, values] of this.noteTexts()) {
+        const parts = this.nodeParts.get(id);
+        const node = this.boxes.get(id);
+        if (!parts || !node) continue;
+        const shown = parts.note.textContent;
+        let box: Box | null = null;
+        for (const value of values) {
+          if (value === '') continue;
+          parts.note.textContent = value;
+          const bb = parts.note.getBBox();
+          const cx = (node.x0 + node.x1) / 2;
+          const measured = bb.width > 0 ? { x0: bb.x, y0: bb.y, x1: bb.x + bb.width, y1: bb.y + bb.height } : { x0: cx - value.length * 4, y0: node.y1 + 4, x1: cx + value.length * 4, y1: node.y1 + 20 };
+          const outlined = { x0: measured.x0 - NOTE_OUTLINE, y0: measured.y0 - NOTE_OUTLINE, x1: measured.x1 + NOTE_OUTLINE, y1: measured.y1 + NOTE_OUTLINE };
+          box = box ? union(box, outlined) : outlined;
+        }
+        parts.note.textContent = shown;
+        if (box) this.notes.set(id, box);
+      }
+    } finally {
+      this.group.style.setProperty('display', display, priority);
+    }
   }
 
   /** How many of Mermaid's edges pass through a box. */

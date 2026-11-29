@@ -151,7 +151,7 @@ The legend effects are `item` `move` `active` `slot` `work` `alt` `bounce` `flag
 | Result | `flag x [ok / ng / wait]` | Shows a result on x's corner for this step (default `ng`) |
 | Note | `note x <text>` / `note x -` | Changes or removes the text under x |
 
-Items follow Mermaid's edge between two nodes, in either direction; without an edge they go in a straight line. They wait above a node in a left-to-right diagram and to its right in a top-down one, or, where that would cover another node, another node's items, the text on an edge or a title, on another side or smaller; at each size they keep off the edges where a side allows it, but an edge alone never makes them smaller.
+Items follow Mermaid's edge between two nodes, in either direction; without an edge they go in a straight line. They wait above a node in a left-to-right diagram and to its right in a top-down one, or, where that would cover another node, another node's items, the text on an edge, a title or the text under another node, on another side or smaller; at each size they keep off the edges where a side allows it, but an edge alone never makes them smaller.
 
 <!-- list: node-event-words -->
 The words `busy`, `flag` and `note` start node events, so they cannot be item IDs.
