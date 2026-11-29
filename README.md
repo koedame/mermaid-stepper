@@ -192,6 +192,7 @@ These are reported, and a diagram that has one is left as Mermaid drew it:
 1. A script after diagram code on the same line (`a --> b %% @do …`).
 2. `%%{` inside a script line (Mermaid reads it as a directive).
 3. A bare `%%` line with nothing after it.
+4. A script line inside the front matter (between the `---` lines at the top). Mermaid reads the front matter as YAML, where `%%` is not a comment, and fails.
 
 ### Mistakes
 
@@ -209,6 +210,7 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static |
 | `directive-in-script` | `%%{` in a script line | The diagram stays static |
 | `bare-comment` | A bare `%%` line | The diagram stays static |
+| `script-in-front-matter` | A script line inside the front matter | The diagram stays static |
 | `unsupported-diagram` | The diagram is not a flowchart, graph or state diagram | The diagram stays static |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a pushed step is not added. After 100 mistakes from `push()`, later ones are not listed |
 | `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, or the Mermaid version is not supported. The message names these reasons | The diagram stays static |

@@ -120,11 +120,12 @@ Any other second word is the node the item appears at. If a node's ID is one of 
 - `@option mode play`: the diagram plays through its steps by itself when it opens (not when the system asks for reduced motion), and starts again with `loop on`; the reader can always pause it. A step moves for `stepMs × @dur ÷ speed`, then pauses for `holdMs ÷ speed` (together at least 0.2 seconds).
 - `@dur`: set it on a step that needs more time than the others, such as a long way round or several things at once (`@dur 2`), or less, such as a step that only changes a label (`@dur 0.5`).
 
-**Never write these three.** Each one breaks Mermaid or changes the diagram, and keeps it static:
+**Never write these four.** Each one breaks Mermaid or changes the diagram, and keeps it static:
 
 1. A script after diagram code on the same line, as in `a --> b %% @do A a -> b`
 2. `%%{` anywhere in a script line
 3. A line that is only `%%`
+4. A script line inside the front matter (between the `---` lines at the top); put it after the closing `---`
 
 ## What the effects mean
 
@@ -216,6 +217,7 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `trailing-script` | Move the `%% @` part to a line of its own |
 | `directive-in-script` | Remove `%%{` from the script line |
 | `bare-comment` | Remove the line with only `%%`, or write text after it |
+| `script-in-front-matter` | Move the script line below the closing `---` of the front matter |
 | `unsupported-diagram` | Only flowcharts and state diagrams can be animated |
 | `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, 50,000 characters given to `push()` in all, or 1,000 free places from `@cap` in all. Split the diagram |
 | `unreadable-diagram` | No node could be read from the drawing. Give the diagram nodes; remove `look: handDrawn` (not supported); give each drawing on the page its own id; use Mermaid 11.16.1 or later, or 12.2.0 or later |

@@ -35,6 +35,7 @@ export const ERROR_KINDS = [
   'trailing-script',
   'directive-in-script',
   'bare-comment',
+  'script-in-front-matter',
   'unsupported-diagram',
   'over-limit',
   'unreadable-diagram',

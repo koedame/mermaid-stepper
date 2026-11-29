@@ -14,6 +14,7 @@ export const FATAL_KINDS: ReadonlySet<ErrorKind> = new Set<ErrorKind>([
   'trailing-script',
   'directive-in-script',
   'bare-comment',
+  'script-in-front-matter',
   'unsupported-diagram',
   'over-limit',
   'unreadable-diagram',
@@ -21,7 +22,11 @@ export const FATAL_KINDS: ReadonlySet<ErrorKind> = new Set<ErrorKind>([
   'internal',
 ]);
 
-export type DiagramKind = 'flowchart' | 'stateDiagram';
+/**
+ * The kinds of diagrams that can be animated, by the name of their Mermaid syntax. The words that
+ * start each kind are in `script/kinds.ts`, and the shape of its drawing in `diagram/read.ts`.
+ */
+export type DiagramKind = 'flowchart' | 'stateDiagram' | 'classDiagram' | 'erDiagram' | 'requirementDiagram' | 'block' | 'swimlane' | 'usecase' | 'agentflow';
 export type Direction = 'TB' | 'BT' | 'LR' | 'RL';
 export type Mark = 'ok' | 'ng' | 'wait';
 

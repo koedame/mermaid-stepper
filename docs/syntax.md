@@ -129,7 +129,7 @@ Any other second word is the node the item appears at. So when a node has the sa
 
 ## Lines that break Mermaid
 
-These three are reported, and a diagram that has any of them is left exactly as Mermaid drew it. They are looked for only in sources that have at least one `%% @`, before Mermaid draws, so they are reported even when Mermaid fails.
+These four are reported, and a diagram that has any of them is left exactly as Mermaid drew it. They are looked for only in sources that have at least one `%% @`, before Mermaid draws, so they are reported even when Mermaid fails.
 
 1. A script after diagram code on the same line. Mermaid fails to read a flowchart written like this; a state diagram still draws, but the script is not read.
 
@@ -158,6 +158,19 @@ flowchart LR
   %% @step Go
 ```
 
+4. A script line inside the front matter, between the `---` lines at the top. Mermaid reads the front matter as YAML, where `%%` is not a comment, and fails to draw the diagram, whatever its type. Write the script after the closing `---`.
+
+<!-- invalid-example -->
+```mermaid
+---
+title: A queue
+%% @title A queue in front of a worker
+---
+flowchart LR
+  a --> b
+  %% @step Go
+```
+
 ## Mistakes
 
 Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a `message`. They are listed under the diagram, returned by `parse(source).errors`, and kept in `player.errors`. `parse()` reads the source alone, so the kinds that need the drawn diagram are found only when the diagram is drawn.
@@ -174,6 +187,7 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static | Yes |
 | `directive-in-script` | `%%{` in a script line | The diagram stays static | Yes |
 | `bare-comment` | A line with only `%%` | The diagram stays static | Yes |
+| `script-in-front-matter` | A script line inside the front matter (`---` … `---` at the top) | The diagram stays static | Yes |
 | `unsupported-diagram` | The diagram is not a flowchart, graph or state diagram | The diagram stays static | Yes |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a step added with `push()` is not added. After 100 mistakes from `push()`, one entry says so and later ones are not listed | Yes, except the last |
 | `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, or the Mermaid version is not supported. The message names these reasons | The diagram stays static | No |

@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { parse } from '../../src/script/parse.js';
 import { resolveOptions } from '../../src/script/options.js';
-import type { Script } from '../../src/script/types.js';
+import { FATAL_KINDS, type Script } from '../../src/script/types.js';
 
 const flow = (...lines: string[]) => ['flowchart LR', '  a --> b --> c', ...lines].join('\n');
 
@@ -178,6 +178,35 @@ describe('how lines are written', () => {
     expect(read('stateDiagram-v2\n state P {\n  direction LR\n  p1 --> p2\n }\n a --> b\n %% @step x').direction).toBe('TB');
     expect(read('stateDiagram-v2\n state P {\n  direction RL\n  p1 --> p2\n }\n direction LR\n a --> b\n %% @step x').direction).toBe('LR');
   });
+
+  test('when a state diagram has two direction lines outside composite states, the last one sets its direction, as Mermaid lays it out', () => {
+    expect(read('stateDiagram-v2\n direction LR\n a --> b\n direction BT\n %% @step x').direction).toBe('BT');
+    expect(read('stateDiagram-v2\n direction RL\n state P {\n  direction LR\n  p1 --> p2\n }\n a --> b\n %% @step x').direction).toBe('RL');
+  });
+});
+
+describe('lines that break Mermaid', () => {
+  const FRONT = ['---', 'title: Queue', '%% @title Inside the front matter', '---'];
+
+  test('when a script line is inside the front matter, it is script-in-front-matter on its line, a mistake that keeps the diagram static', () => {
+    const { errors } = parse([...FRONT, 'flowchart LR', '  a --> b', '  %% @step one'].join('\n'));
+    expect(errors).toEqual([{ kind: 'script-in-front-matter', line: 3, message: expect.stringContaining('front matter') }]);
+    expect(FATAL_KINDS.has('script-in-front-matter')).toBe(true);
+  });
+
+  test('when an indented script line is inside the front matter of a state diagram, it is script-in-front-matter too', () => {
+    const { errors } = parse(['---', 'config:', '  %% @step Inside', '  theme: base', '---', 'stateDiagram-v2', '  a --> b', '  %% @step one'].join('\n'));
+    expect(errors.map((e) => [e.kind, e.line])).toEqual([['script-in-front-matter', 3]]);
+  });
+
+  test('when a script line is inside the front matter of a diagram that cannot be animated, it is listed with the unsupported-diagram mistake', () => {
+    const { errors } = parse([...FRONT, 'pie', '  "a" : 1', '  %% @step one'].join('\n'));
+    expect(errors.map((e) => [e.kind, e.line])).toEqual([['script-in-front-matter', 3], ['unsupported-diagram', null]]);
+  });
+
+  test('when the script lines come right after the front matter, nothing is listed', () => {
+    expect(parse(['---', 'title: Queue', '---', '%% @title After the front matter', 'flowchart LR', '  a --> b', '  %% @step one'].join('\n')).errors).toEqual([]);
+  });
 });
 
 describe('directives that are not in the table', () => {
@@ -216,5 +245,54 @@ describe('directives that are not in the table', () => {
 
   test('when a source has no "%% @" at all, there is no script and no error is looked for', () => {
     expect(parse('flowchart LR\n  a --> b\n%%\n  %% plain comment')).toEqual({ script: null, errors: [] });
+  });
+});
+
+describe('kinds of diagrams', () => {
+  const STEP = '  %% @step one';
+  const WORDS: [string, string][] = [
+    ['flowchart', 'flowchart'], ['graph', 'flowchart'], ['flowchart-elk', 'flowchart'],
+    ['stateDiagram-v2', 'stateDiagram'], ['stateDiagram', 'stateDiagram'],
+    ['classDiagram', 'classDiagram'], ['classDiagram-v2', 'classDiagram'],
+    ['erDiagram', 'erDiagram'], ['requirementDiagram', 'requirementDiagram'],
+    ['block-beta', 'block'], ['block', 'block'], ['swimlane-beta', 'swimlane'],
+    ['usecase-beta', 'usecase'], ['agentflow-beta', 'agentflow'], ['agentflow', 'agentflow'],
+  ];
+
+  for (const [word, kind] of WORDS) {
+    test(`when the first line is "${word}", the script is read as a ${kind} diagram`, () => {
+      expect(read([word, '  a --> b', STEP].join('\n')).kind).toBe(kind);
+    });
+  }
+
+  test('when the first word only starts like a kind ("requirement", "classDiagramX", "block:"), the diagram cannot be animated, as Mermaid cannot read it either', () => {
+    for (const word of ['requirement', 'classDiagramX', 'swimlane', 'usecase', 'blockX']) {
+      const { script, errors } = parse([word, '  a --> b', STEP].join('\n'));
+      expect(script, word).toBeNull();
+      expect(errors, word).toEqual([{ kind: 'unsupported-diagram', line: null, message: expect.stringContaining(`"${word}" diagrams cannot be animated; only flowchart / graph / flowchart-elk, stateDiagram-v2 / stateDiagram, classDiagram`) }]);
+    }
+  });
+
+  test('when a class, ER or requirement diagram has direction lines outside { } blocks, the last one sets its direction; without one it is TB', () => {
+    expect(read('classDiagram\n  direction LR\n  class A {\n    direction BT\n  }\n  A --> B\n  direction RL\n' + STEP).direction).toBe('RL');
+    expect(read('classDiagram\n  A --> B\n' + STEP).direction).toBe('TB');
+    expect(read('erDiagram\n  direction LR\n  A ||--o{ B : has\n' + STEP).direction).toBe('LR');
+    expect(read('requirementDiagram\n  direction LR\n  direction BT\n' + STEP).direction).toBe('BT');
+  });
+
+  test('when a use case diagram has no direction line it is LR, as Mermaid draws it; with direction lines the last one sets it', () => {
+    expect(read('usecase-beta\nactor A\nA --> b\n' + STEP).direction).toBe('LR');
+    expect(read('usecase-beta\ndirection TB\nactor A\nA --> b\ndirection BT\n' + STEP).direction).toBe('BT');
+  });
+
+  test('when a swimlane or an agentflow writes its direction after the first word it is read there, and a direction line at the top is ignored, as Mermaid ignores it', () => {
+    expect(read('swimlane-beta LR\n  a --> b\n' + STEP).direction).toBe('LR');
+    expect(read('swimlane-beta\n  direction LR\n  a --> b\n' + STEP).direction).toBe('TB');
+    expect(read('agentflow-beta RL\n  a --> b\n' + STEP).direction).toBe('RL');
+    expect(read('agentflow\n  direction LR\n  a --> b\n' + STEP).direction).toBe('TB');
+  });
+
+  test('when a block diagram is read, its direction is LR, as its rows fill from left to right, whatever lines it has', () => {
+    expect(read('block-beta\n  columns 3\n  a b c\n' + STEP).direction).toBe('LR');
   });
 });
