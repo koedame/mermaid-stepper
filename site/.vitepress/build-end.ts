@@ -77,7 +77,7 @@ export function llmsText(pages: Page[]): string {
     '',
     `> ${TAGLINE}`,
     '',
-    'mermaid-stepper is a JavaScript library. You write an ordinary Mermaid diagram (most types can be animated; the Diagram types page lists them), then a script for the animation in comment lines that start with `%% @`; Mermaid still draws the same source as a static diagram anywhere else. The whole script syntax on one Markdown page, a skill for AI agents and the example sources are in the repository and the npm package.',
+    'mermaid-stepper is a JavaScript library. You write an ordinary Mermaid diagram (31 types can be animated, every type Mermaid draws but info, ZenUML and railroad diagrams; the Diagram types page lists them), then a script for the animation in comment lines that start with `%% @`; Mermaid still draws the same source as a static diagram anywhere else. The whole script syntax on one Markdown page, a skill for AI agents and the example sources are in the repository and the npm package.',
     'Every page below is also a Markdown file: add `.md` to its address (a page whose address ends in `/` is its `index.md`).',
     '',
   ];

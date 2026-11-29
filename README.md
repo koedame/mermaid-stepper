@@ -20,7 +20,7 @@ Documentation and a playground: [mermaid-stepper.koeda.me](https://mermaid-stepp
 
 </div>
 
-You write an ordinary Mermaid diagram (a flowchart, a state, class, ER, requirement, block or sequence diagram, a Gantt chart, a git graph, and [more](#diagram-types)), then add a script for the animation in comment lines that start with `%% @`. Because the script lives in comments:
+You write an ordinary Mermaid diagram (of 31 types: every type Mermaid draws but info, ZenUML and railroad diagrams; see [Diagram types](#diagram-types)), then add a script for the animation in comment lines that start with `%% @`. Because the script lives in comments:
 
 - Any tool that renders Mermaid (GitHub, GitLab, editors) still shows the diagram as a normal static diagram, with no errors.
 - With mermaid-stepper loaded, the same source becomes a diagram you can step through: items move along the arrows, queue up, get turned away, take one path and not the other, and parts of the diagram are lit, or appear only when the story reaches them.
@@ -49,6 +49,7 @@ More examples are in [`examples/`](./examples/).
 ## Highlights
 
 - **Still plain Mermaid.** The script is comment lines, so GitHub, GitLab and editors draw the same source as an ordinary static diagram, with no errors.
+- **31 types of diagram.** Flowcharts and state diagrams, sequence diagrams and Gantt charts, mindmaps and C4 diagrams, pie charts and Sankey diagrams: every type Mermaid draws but info, ZenUML and railroad diagrams.
 - **One line to add.** Put one `<script>` tag after Mermaid, or change one import with npm; diagrams Mermaid draws from then on get the controls.
 - **Parts appear when they are needed.** `focus` lights parts for one step, `show` and `hide` bring them in and take them away, and `@hide` keeps them out of the first picture. Parts are named by their ID, their text in quotes (`"Make tea"`) or their number (`#3`).
 - **Mistakes listed, not hidden.** A wrong script line is listed under its diagram with its line number, and a diagram that cannot be animated is left as Mermaid drew it.

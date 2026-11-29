@@ -4,7 +4,7 @@ description: Load mermaid-stepper with one script tag after Mermaid, or from npm
 
 # Getting started
 
-mermaid-stepper attaches to Mermaid. You keep loading Mermaid as you do now and add mermaid-stepper next to it; from then on, every diagram Mermaid draws with a script of `%% @` lines gets step controls, in the types mermaid-stepper animates ([Diagram types](/diagrams/other) lists them). Diagrams without a script are left exactly as Mermaid draws them.
+mermaid-stepper attaches to Mermaid. You keep loading Mermaid as you do now and add mermaid-stepper next to it; from then on, every diagram Mermaid draws with a script of `%% @` lines gets step controls, in the 31 types mermaid-stepper animates: every type Mermaid draws but info, ZenUML and railroad diagrams ([Diagram types](/diagrams/other) lists them). Diagrams without a script are left exactly as Mermaid draws them.
 
 There are three ways to load it. Pick the one that matches how your page loads Mermaid.
 
