@@ -50,17 +50,32 @@ const FADE_IN = 0.3;
 /** A part that is hidden fades out between these points of its step, as an item that ends does. */
 const FADE_OUT: [number, number] = [0.5, 0.75];
 /**
- * How an element of the drawing is hidden or faded: an attribute of a fixed name with a fixed value
- * (never anything from the source), which rules of a fixed text act on. The rules go into a <style>
- * of the overlay the first time a part is hidden; only this library sets these attributes, and it
- * takes them off again (in the Mermaid view, the overview and on removal). How far a fade has gone
- * is a custom property of the diagram's svg, so a frame of a fade changes two values, not the rules.
+ * How an element of the drawing is hidden or faded: an attribute of a fixed name whose value is a
+ * mark made at random for each overlay (never anything from the source, and not one a page or a
+ * source can write beforehand: Mermaid keeps `data-*` attributes in labels), which three rules act
+ * on, limited to the player's own svg. The rules go into a <style> of the overlay the first time a
+ * part is hidden, and the overlay takes the marks off again (in the Mermaid view, the overview and
+ * on removal). How far a fade has gone is a custom property of the diagram's svg, so a frame of a
+ * fade changes two values, not the rules.
  */
 const HIDDEN = 'data-ms-hidden';
 const FADE = 'data-ms-fade';
-const HIDE_CSS = `[${HIDDEN}], [${HIDDEN}] * { visibility: hidden !important; }
-[${FADE}="in"] { opacity: var(--ms-fade-in, 1) !important; }
-[${FADE}="out"] { opacity: var(--ms-fade-out, 1) !important; }`;
+
+/** The rules that hide and fade the elements marked with `mark`, in the player that `scope` selects. */
+function hideCss(scope: string, mark: string): string {
+  const inside = `${scope} > [data-ms-part="stage"] > svg`;
+  return `${inside} [${HIDDEN}="${mark}"], ${inside} [${HIDDEN}="${mark}"] * { visibility: hidden !important; }
+${inside} [${FADE}="${mark}-in"] { opacity: var(--ms-fade-in, 1) !important; }
+${inside} [${FADE}="${mark}-out"] { opacity: var(--ms-fade-out, 1) !important; }`;
+}
+
+/** Sixteen hexadecimal digits made at random. */
+function randomMark(): string {
+  const words = new Uint32Array(2);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') crypto.getRandomValues(words);
+  else for (let k = 0; k < words.length; k++) words[k] = Math.floor(Math.random() * 2 ** 32);
+  return Array.from(words, (w) => w.toString(16).padStart(8, '0')).join('');
+}
 
 /** How a part (or a line) is drawn at a point of a step. */
 type Shown = 'shown' | 'in' | 'out' | 'hidden';
@@ -179,6 +194,8 @@ export class Overlay {
   private readonly marked = new Map<Element, { shown: Shown; hidden: string | null; fade: string | null }>();
   /** The <style> with the rules that hide and fade, made the first time a part is hidden. */
   private hideStyle: SVGStyleElement | null = null;
+  /** The value of the attributes that hide and fade the elements of this overlay's drawing. */
+  private readonly hideMark = randomMark();
   /** Whether the script hides any part at any step. */
   private hides = false;
   /** Set when a part was to be outlined while the drawing had no layout (it was hidden): the player draws again once it has. */
@@ -953,12 +970,12 @@ export class Overlay {
       if (m?.shown === how) continue;
       if (m) m.shown = how;
       else this.marked.set(el, { shown: how, hidden: el.getAttribute(HIDDEN), fade: el.getAttribute(FADE) });
-      put(el, HIDDEN, how === 'hidden' ? '' : null);
-      put(el, FADE, how === 'hidden' ? null : how);
+      put(el, HIDDEN, how === 'hidden' ? this.hideMark : null);
+      put(el, FADE, how === 'hidden' ? null : `${this.hideMark}-${how}`);
     }
     if (wanted.size > 0 && !this.hideStyle) {
       this.hideStyle = svgEl('style', {});
-      this.hideStyle.textContent = HIDE_CSS;
+      this.hideStyle.textContent = hideCss(this.scope, this.hideMark);
       this.group.insertBefore(this.hideStyle, this.style);
     }
     if (fading) {

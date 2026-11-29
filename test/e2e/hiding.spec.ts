@@ -159,7 +159,7 @@ test('when two copies of the library are on one page (the script file and the mo
   expect(await hiddenIn(page, 'd2')).toBe(0);
 });
 
-test('when parts are hidden and faded, only the elements of that drawing get the marks, with fixed names and values, and they come off in the Mermaid view, in the overview and when the player is destroyed', async ({ page, site }) => {
+test('when parts are hidden and faded, only the elements of that drawing get the marks, of fixed names and of one value made at random for the drawing, and they come off in the Mermaid view, in the overview and when the player is destroyed', async ({ page, site }) => {
   const source = ['flowchart LR', '  a["} * { display: none } @import url(x);"] --> b[Two] --> c[Three]', '  %% @hide b', '  %% @step One', '  %% @do show b', '  %% @step Two', '  %% @do hide c'].join('\n');
   await open(page, site, [source, kindExample('timeline')]);
   // Every mark on the page, with whether it is on an element of a drawing (not the overlay) and of which.
@@ -173,15 +173,19 @@ test('when parts are hidden and faded, only the elements of that drawing get the
   for (const m of await all()) expect(m.drawing === 'd1' || m.drawing === 'd2', 'a mark outside the drawings').toBe(true);
   await page.evaluate(() => window.mermaidStepper.players[0]!.goto(0, 1));
   expect((await marks()).length).toBeGreaterThan(0);
-  for (const m of await marks()) expect(m).toEqual({ inside: true, hidden: '', fade: null });
+  const value = (await marks())[0]!.hidden as string;
+  expect(value).toMatch(/^[0-9a-f]{16}$/);
+  for (const m of await marks()) expect(m).toEqual({ inside: true, hidden: value, fade: null });
+  // The other drawing has a value of its own.
+  expect((await all()).filter((m) => m.drawing === 'd2').every((m) => m.hidden !== value && m.fade?.startsWith(value) !== true)).toBe(true);
   await page.evaluate(() => window.mermaidStepper.players[0]!.goto(1, 0.1));
-  expect((await marks()).some((m) => m.fade === 'in')).toBe(true);
+  expect((await marks()).some((m) => m.fade === `${value}-in`)).toBe(true);
   await page.evaluate(() => window.mermaidStepper.players[0]!.goto(2, 0.6));
-  expect((await marks()).some((m) => m.fade === 'out')).toBe(true);
+  expect((await marks()).some((m) => m.fade === `${value}-out`)).toBe(true);
   for (const m of await marks()) {
     expect(m.inside).toBe(true);
-    expect(['', null]).toContain(m.hidden);
-    expect([null, 'in', 'out']).toContain(m.fade);
+    expect([value, null]).toContain(m.hidden);
+    expect([null, `${value}-in`, `${value}-out`]).toContain(m.fade);
   }
   // The text of a label is never written into a rule.
   expect(await page.evaluate(() => Array.from(document.querySelectorAll('#d1 .ms-overlay style')).map((s) => s.textContent ?? '').join('\n'))).not.toContain('@import');
@@ -195,6 +199,33 @@ test('when parts are hidden and faded, only the elements of that drawing get the
   expect(await marks()).toEqual([]);
   // The other diagram keeps its own.
   expect((await all()).filter((m) => m.drawing === 'd2').length).toBeGreaterThan(0);
+});
+
+test('when the page or the label of a diagram has elements with the attributes the library hides and fades by, they are not hidden or faded, in that diagram or another', async ({ page, site }) => {
+  const hides = ['flowchart LR', '  a[A] --> b[B]', '  p["<span data-ms-hidden>planted</span> here"] --> q["<span data-ms-fade=\'out\'>faded</span> too"]', '  %% @hide b', '  %% @step One', '  %% @do show b', '  %% @step Two', '  %% @do hide b'].join('\n');
+  const plain = ['flowchart LR', '  x["<span data-ms-hidden>other</span> rest"] --> y'].join('\n');
+  await site.open(scriptPage({
+    diagrams: [hides, plain],
+    before: '<div id="host" data-ms-hidden>HOST</div><p id="faded" data-ms-fade="out" style="--ms-fade-out: 0">PAGE</p>',
+    harness: true,
+    init: { startOnLoad: false },
+    script: 'mermaid.run().then(() => { window.done = true; });',
+  }));
+  await waitForDone(page);
+  const states = () => page.evaluate(() => {
+    const state = (e: Element | null) => (e ? `${getComputedStyle(e).visibility} ${getComputedStyle(e).opacity}` : 'missing');
+    const label = (host: string, text: string) => Array.from(document.querySelectorAll(`#${host} svg span`)).find((s) => s.textContent === text) ?? null;
+    return { host: state(document.getElementById('host')), page: state(document.getElementById('faded')), planted: state(label('d1', 'planted')), faded: state(label('d1', 'faded')), other: state(label('d2', 'other')) };
+  });
+  const seen = { host: 'visible 1', page: 'visible 1', planted: 'visible 1', faded: 'visible 1', other: 'visible 1' };
+  // Before the start, while a part fades in, once it is shown, and while it fades out.
+  for (const [step, t] of [[0, 1], [1, 0.1], [1, 1], [2, 0.6]] as const) {
+    await page.evaluate(([s, p]) => window.mermaidStepper.players[0]!.goto(s!, p), [step, t]);
+    expect(await states(), `step ${step} at ${t}`).toEqual(seen);
+  }
+  // The hidden part is hidden, as before.
+  await page.evaluate(() => window.mermaidStepper.players[0]!.goto(0, 1));
+  expect(await hiddenIn(page, 'd1')).toBeGreaterThan(0);
 });
 
 test('when a part is first lit while its diagram is hidden (in a closed element), its outline is drawn around it once the diagram is shown', async ({ page, site }) => {
