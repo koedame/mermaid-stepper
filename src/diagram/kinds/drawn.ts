@@ -30,13 +30,29 @@ export function sourceLines(source: string, header: RegExp): SourceLine[] | null
   for (let i = start; i < all.length; i++) {
     const text = all[i] as string;
     if (/^\s*%%(?!\{)./.test(text)) continue;
-    const kept = text.replace(/%%\{[\s\S]*?\}%%/g, '');
+    const kept = withoutDirectives(text);
     if (kept.trim() === '' && text.trim() !== '') continue;
     out.push({ text: kept, line: i + 1 });
   }
   while (out.length > 0 && (out[0] as SourceLine).text.trim() === '') out.shift();
   const first = out.shift();
   return first && header.test(first.text.trim()) ? out : null;
+}
+
+/**
+ * A line without its `%%{…}%%` directives, each up to the first `}%%` after it; one that is never
+ * closed is kept. In one pass, so a line that opens many and closes none costs as much as reading it.
+ */
+function withoutDirectives(text: string): string {
+  let out = '';
+  let at = 0;
+  for (;;) {
+    const open = text.indexOf('%%{', at);
+    const close = open < 0 ? -1 : text.indexOf('}%%', open + 3);
+    if (close < 0) return out + text.slice(at);
+    out += text.slice(at, open);
+    at = close + 3;
+  }
 }
 
 /**
