@@ -23,8 +23,16 @@ function points(source: string): { text: string; x: number; y: number }[] | null
   if (!body) return null;
   const out: { text: string; x: number; y: number }[] = [];
   for (const { text } of body) {
-    const m = /^\s*(?:"`?([^"`]*)`?"|([^"\n:]+?))\s*(?::::\s*[\w-]+)?\s*:\s*\[\s*([\d.]+)\s*,\s*([\d.]+)\s*\]/.exec(text);
-    if (m) out.push({ text: (m[1] ?? m[2] ?? '').replace(/\s+/g, ' ').trim(), x: Number(m[3]), y: Number(m[4]) });
+    // A point: its text (quoted, or up to its class or the colon), then its place, `: [x, y]`.
+    const at = /:\s*\[\s*([\d.]+)\s*,\s*([\d.]+)\s*\]/.exec(text);
+    if (!at) continue;
+    let name = text.slice(0, at.index);
+    const cls = name.indexOf(':::');
+    if (cls >= 0) name = name.slice(0, cls);
+    name = name.trim();
+    const quoted = /^"`?([^"`]*)`?"$/.exec(name);
+    if (!quoted && (name.includes(':') || name.includes('"'))) continue;
+    out.push({ text: (quoted ? (quoted[1] as string) : name).replace(/\s+/g, ' ').trim(), x: Number(at[1]), y: Number(at[2]) });
   }
   return out;
 }

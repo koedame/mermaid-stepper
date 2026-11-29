@@ -40,7 +40,7 @@ function tree(source: string): Row[] | null {
   let order = 0;
   for (const { text } of body) {
     if (text.trim() === '' || /^\s*(title|accTitle|accDescr|classDef)\b/.test(text)) continue;
-    const m = /^(\s*)(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')\s*(?::\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?))?\s*(?::::\s*[\w-]+)?\s*$/.exec(text);
+    const m = /^(\s*)(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')\s*(?::\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\s*)?(?::::\s*[\w-]+\s*)?$/.exec(text);
     if (!m) return null;
     const indent = (m[1] as string).length;
     const leaf = m[4] !== undefined;

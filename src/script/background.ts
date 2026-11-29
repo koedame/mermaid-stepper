@@ -18,8 +18,8 @@ function backgroundOf(kind: DiagramKind, body: string[]): { role: string; texts:
   if (kind !== 'quadrantChart') return null;
   const texts = new Set<string>();
   for (const line of body) {
-    const m = /^\s*quadrant-[1-4]\s+(.*?)\s*$/.exec(line);
-    if (m) texts.add(collapse((m[1] as string).replace(/^"(.*)"$/s, '$1')));
+    const m = /^\s*quadrant-[1-4]\s(.*)$/.exec(line);
+    if (m) texts.add(collapse((m[1] as string).trim().replace(/^"(.*)"$/s, '$1')));
   }
   return { role: 'quadrants', texts };
 }

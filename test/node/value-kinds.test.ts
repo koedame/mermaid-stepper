@@ -93,4 +93,11 @@ describe('the kinds that show values and regions', () => {
     expect(cynefin.errors.map((e) => [e.kind, e.line])).toEqual([['unsupported-event', 5]]);
     expect(cynefin.script?.steps[0]?.events).toEqual([{ type: 'hide', parts: ['"Probe"'], line: 6 }]);
   });
+
+  test('when a quadrant chart has a very long line of a quadrant\'s text, the script is read at once rather than by backtracking over the line', () => {
+    const t0 = performance.now();
+    const { errors } = parse(['quadrantChart', `  quadrant-1 a${' '.repeat(40_000)}b`, '  A: [0.5, 0.5]', '  %% @step s', '  %% @do hide "A"'].join('\n'));
+    expect(errors).toEqual([]);
+    expect(performance.now() - t0).toBeLessThan(500);
+  });
 });

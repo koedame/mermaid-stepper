@@ -25,20 +25,49 @@ interface Named {
   label: string | null;
 }
 
+/** The pieces of a list, split at the commas outside quotes, brackets and braces. In one pass, however long the line. */
+function pieces(list: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quoted = false;
+  let from = 0;
+  for (let k = 0; k < list.length; k++) {
+    const c = list[k];
+    if (quoted) {
+      if (c === '\\') k++;
+      else if (c === '"') quoted = false;
+    } else if (c === '"') quoted = true;
+    else if (c === '[' || c === '{') depth++;
+    else if (c === ']' || c === '}') depth = Math.max(0, depth - 1);
+    else if (c === ',' && depth === 0) {
+      out.push(list.slice(from, k));
+      from = k + 1;
+    }
+  }
+  out.push(list.slice(from));
+  return out;
+}
+
+/** An axis or a curve: its ID, and the label in brackets after it (`m["Math"]`), with what follows. */
+const NAMED = /^\s*([^\s,[\]{}"]+)(?:\s*\[\s*"((?:[^"\\]|\\.)*)"\s*\])?(.*)$/s;
+
 /** The axes and curves a radar chart's source writes, in order, or `null` when it cannot be read. */
 function written(source: string): { axes: Named[]; curves: Named[] } | null {
   const lines = sourceLines(source, /^radar-beta\b/);
   if (!lines) return null;
-  const body = lines.map((l) => l.text).join('\n');
   const axes: Named[] = [];
   const curves: Named[] = [];
-  const name = String.raw`([^\s,\[\]{}"]+)\s*(?:\[\s*"((?:[^"\\]|\\.)*)"\s*\])?`;
-  const label = (s: string | undefined) => (s === undefined ? null : s.replace(/\\(.)/g, '$1'));
-  for (const m of body.matchAll(/^\s*axis\b([^\n]*)/gm)) {
-    for (const a of (m[1] ?? '').matchAll(new RegExp(`${name}\\s*(?:,|$)`, 'g'))) axes.push({ id: a[1] as string, label: label(a[2]) });
-  }
-  for (const m of body.matchAll(/^\s*curve\b((?:[^{}\n]*\{[^}]*\}\s*,?)*)/gm)) {
-    for (const c of (m[1] ?? '').matchAll(new RegExp(`${name}\\s*\\{[^}]*\\}`, 'g'))) curves.push({ id: c[1] as string, label: label(c[2]) });
+  for (const { text } of lines) {
+    const line = /^\s*(axis|curve)\b(.*)$/s.exec(text);
+    if (!line) continue;
+    for (const piece of pieces(line[2] as string)) {
+      const m = NAMED.exec(piece);
+      if (!m) continue;
+      const rest = (m[3] as string).trim();
+      const named = { id: m[1] as string, label: m[2] === undefined ? null : m[2].replace(/\\(.)/g, '$1') };
+      if (line[1] === 'axis' && rest === '') axes.push(named);
+      else if (line[1] === 'curve' && rest.startsWith('{')) curves.push(named);
+    }
   }
   return { axes, curves };
 }

@@ -35,7 +35,7 @@ function sections(source: string): { list: { label: string; value: number }[]; s
       description = !t.includes('}');
       continue;
     }
-    const m = /^"((?:[^"\\]|\\.)*)"\s*:\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)\s*$/i.exec(t);
+    const m = /^"((?:[^"\\]|\\.)*)"\s*:\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)$/i.exec(t);
     if (!m) continue;
     const label = (m[1] as string).replace(/\\(.)/g, '$1');
     if (!seen.has(label)) seen.set(label, Number(m[2]));

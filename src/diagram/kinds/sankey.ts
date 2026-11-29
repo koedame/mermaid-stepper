@@ -74,7 +74,7 @@ function rows(source: string): { ends: [number, number][]; nodes: number } | nul
 
 /** The middle line of a flow: one cubic curve "M x0,y0 C x1,y1 x2,y2 x3,y3", or `null` for another shape. */
 function cubic(path: SVGPathElement): [Point, Point, Point, Point] | null {
-  const n = '([-+]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][-+]?\\d+)?)';
+  const n = '([-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][-+]?\\d+)?)';
   const m = new RegExp(`^\\s*M\\s*${n}[\\s,]+${n}\\s*C\\s*${n}[\\s,]+${n}[\\s,]+${n}[\\s,]+${n}[\\s,]+${n}[\\s,]+${n}\\s*$`).exec(path.getAttribute('d') ?? '');
   const v = m ? m.slice(1).map(Number) : [];
   if (!m || !v.every(Number.isFinite)) return null;
