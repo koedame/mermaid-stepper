@@ -261,14 +261,25 @@ for (const [what, source] of [
         open = Math.min(open, performance.now() - t0);
         if (open > 5000) break;
       }
+      // How many points along edges opening the diagram reads: the ends of every edge, and the points of only the edges items use or wait near.
+      window.mermaidStepper.get(host)?.destroy();
+      const original = SVGPathElement.prototype.getPointAtLength;
+      let read = 0;
+      SVGPathElement.prototype.getPointAtLength = function (this: SVGPathElement, d: number) {
+        read++;
+        return original.call(this, d);
+      };
+      window.mermaidStepper.attach(host, src);
+      SVGPathElement.prototype.getPointAtLength = original;
       const p = window.mermaidStepper.get(host)!;
       const t0 = performance.now();
       for (let k = 0; k <= 20; k++) p.goto(1, k / 20);
-      return { open, frames: performance.now() - t0, errors: p.errors.map((e) => e.kind), edges: host.querySelectorAll('.edgePaths path, path[data-edge="true"]').length };
+      return { open, read, frames: performance.now() - t0, errors: p.errors.map((e) => e.kind), edges: host.querySelectorAll('.edgePaths path, path[data-edge="true"]').length };
     }, source);
     test.info().annotations.push({ type: 'opening', description: `${Math.round(r.open)} ms` }, { type: 'twenty pictures', description: `${Math.round(r.frames)} ms` });
     expect(r.edges).toBe(449);
     expect(r.errors).toEqual([]);
+    expect(r.read, 'points read along edges when opening').toBeLessThan(3 * 449);
     expect(r.open, 'milliseconds to open').toBeLessThan(1000);
     expect(r.frames, 'milliseconds for twenty pictures').toBeLessThan(1000);
   });
