@@ -272,6 +272,29 @@ for (const address of pages) {
   await ctx.close();
 }
 
+// The pointer moved onto a node of each diagram and off it again: Mermaid's own handlers for that (its
+// tooltips) run, and nothing may fail in them.
+{
+  let pointed = 0;
+  for (const address of MAIN_PAGES.filter((a) => a !== '/no-such-page')) {
+    const where = `${address} (pointer on a node and off)`;
+    const { page } = await open(context, address);
+    await checkDiagrams(page, where);
+    if (address === '/playground') await page.locator('.ms-playground-diagram svg g.node').first().waitFor({ timeout: 30_000 }).catch(() => {});
+    const drawings = page.locator('.ms-figure-diagram, .ms-playground-diagram');
+    for (let i = 0; i < (await drawings.count()); i++) {
+      const node = drawings.nth(i).locator('svg g.node').filter({ visible: true }).first();
+      if ((await node.count()) === 0) continue;
+      await node.hover();
+      await page.mouse.move(0, 0);
+      pointed++;
+    }
+    await page.waitForTimeout(300);
+    await page.close();
+  }
+  if (pointed === 0) problems.push('no node of any diagram on the main pages could be pointed at');
+}
+
 // Switching to dark draws the diagrams again, and they keep their players.
 {
   const where = '/syntax/directives (dark)';
