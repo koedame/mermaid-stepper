@@ -230,3 +230,45 @@ for (const { kind, sizes, step, source } of LARGE) {
     expect(big.ms, 'milliseconds to attach, against the small drawing').toBeLessThan((big.parts / few.parts) * few.ms * 3 + 100);
   });
 }
+
+/** For each kind, what a line of the source starts with, so that the reader of that kind reads the rest of it. */
+const LINE_HEADS: Record<TreeKind, string[]> = {
+  mindmap: ['    ', '    a[', '    a(('],
+  treeView: ['    '],
+  ishikawa: ['    '],
+  architecture: ['  service ', '  service a ', '  group g(cloud)['],
+  c4: ['  ', '  Rel(', '  Rel(a)', '  Person(a, "'],
+  eventmodeling: ['tf 09 cmd '],
+  wardley: ['anchor ', 'component ', 'pipeline ', 'a', 'a -> '],
+};
+
+for (const kind of KINDS) {
+  test(`when the source of a ${kind} diagram has a line of 40,000 characters, or a label of its drawing shows 40,000 characters, it is read in under half a second`, async ({ page, site, mermaid }) => {
+    const c = TREE_CASES.find((x) => x.kind === kind && !x.notIn?.includes(mermaid))!;
+    await open(page, site, [c.source]);
+    const slow = await page.evaluate(({ source, heads }) => {
+      const N = 40_000;
+      const shapes = [' '.repeat(N) + 'x', 'a'.repeat(N) + '!', '('.repeat(N), ')'.repeat(N) + 'x', '"'.repeat(N), '-'.repeat(N), ':'.repeat(N), '1'.repeat(N) + 'x', 'a '.repeat(N / 2) + '!', '-> '.repeat(N / 3) + '"', "+'".repeat(N / 2), '<<' + '>'.repeat(N)];
+      const svg = document.querySelector('#d1 svg') as SVGSVGElement;
+      const out: string[] = [];
+      const time = (what: string, read: () => unknown) => {
+        const t0 = performance.now();
+        read();
+        const ms = performance.now() - t0;
+        if (ms >= 500) out.push(`${Math.round(ms)} ms: ${what}`);
+      };
+      for (const s of shapes) {
+        for (const h of heads) time(`line ${JSON.stringify((h + s).slice(0, 20))}`, () => window.__T.reading(svg, `${source}\n${h}${s}`));
+        // A label showing the long text.
+        const text = Array.from(svg.querySelectorAll('text, foreignObject')).map((e) => Array.from(e.childNodes).find((n) => n.nodeType === 3) ?? e.querySelector('*')?.firstChild).find((n): n is Text => !!n && n.nodeType === 3);
+        if (!text) continue;
+        const was = text.data;
+        text.data = s;
+        time(`label ${JSON.stringify(s.slice(0, 20))}`, () => window.__T.reading(svg));
+        text.data = was;
+      }
+      return out;
+    }, { source: c.source, heads: LINE_HEADS[kind] });
+    expect(slow).toEqual([]);
+  });
+}

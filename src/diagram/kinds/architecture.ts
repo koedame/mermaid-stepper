@@ -22,14 +22,21 @@
 import { afterSvgId, boxer, distanceToBox, drawnText, endsOf, keyOf, ownElements, partsMap, pointsAlong, type Box, type DiagramEdge, type DiagramMap, type Link, type Part } from './common.js';
 import { sourceLines } from './drawn.js';
 
-const DECLARED = /^\s*(?:service|junction|group)\s+([\w-]+)(?:.*?\bin\s+([\w-]+))?\s*$/;
+/** The start of a line that declares a part, with its ID. */
+const DECLARED = /^\s*(?:service|junction|group)\s+([\w-]+)/;
 
-/** The group the source puts each service, junction or group in (`null` for none), by ID. */
-function writtenGroups(source: string): Map<string, string | null> {
+/**
+ * The group the source puts each service, junction or group in (`null` for none), by ID: the
+ * line ends with `in <group>`. Each line is read once from end to end, however long it is.
+ */
+export function writtenGroups(source: string): Map<string, string | null> {
   const out = new Map<string, string | null>();
   for (const { text } of sourceLines(source, /^architecture-beta$/) ?? []) {
     const m = DECLARED.exec(text);
-    if (m) out.set(m[1] as string, m[2] ?? null);
+    if (!m) continue;
+    const words = text.slice(m[0].length).trim().split(/\s+/);
+    const n = words.length;
+    out.set(m[1] as string, n >= 2 && words[n - 2] === 'in' && /^[\w-]+$/.test(words[n - 1] as string) ? (words[n - 1] as string) : null);
   }
   return out;
 }
@@ -92,11 +99,12 @@ export function readArchitecture(svg: SVGSVGElement, source: string): DiagramMap
   let unmatched = 0;
   for (const path of ownElements<SVGPathElement>(svg, 'g.architecture-edges > g > path.edge')) {
     const body = /^L_(.+)_\d+$/.exec(afterSvgId(svg, path.id) ?? '')?.[1];
+    // Each ID that starts the body, and is followed by "_" and another ID.
     const ways: [Part, Part][] = [];
-    for (let k = body ? body.indexOf('_') : -1; body && k >= 0; k = body.indexOf('_', k + 1)) {
-      const a = byId.get(body.slice(0, k));
-      const b = byId.get(body.slice(k + 1));
-      if (a && b) ways.push([a, b]);
+    for (const [id, a] of byId) {
+      if (!body || body.length <= id.length + 1 || body.charCodeAt(id.length) !== 95 || !body.startsWith(id)) continue;
+      const b = byId.get(body.slice(id.length + 1));
+      if (b) ways.push([a, b]);
     }
     const [start, end] = endsOf(svg, path);
     let way = ways[0];

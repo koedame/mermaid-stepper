@@ -39,18 +39,93 @@ interface WrittenNode {
   line: number;
 }
 
-const NAME = String.raw`(?:"([^"]*)"|([^"\[\]]+?))`;
-const ARROW = String.raw`(?:-\.->|->|\+'[^']*'(?:<>|>|<)|\+<>|\+>|\+<)`;
-const ANCHOR = new RegExp(String.raw`^anchor\s+${NAME}\s*\[`);
-const PIPELINE = new RegExp(String.raw`^pipeline\s+${NAME}\s*\{?\s*$`);
-const COMPONENT = new RegExp(String.raw`^component\s+${NAME}\s*\[`);
-const LINK = new RegExp(String.raw`^${NAME}\s*(${ARROW})\s*${NAME}\s*(;.*)?$`);
 const NOT_LINKS = /^(evolve|title|note|annotation|annotations|accelerator|deaccelerator|size|evolution|label)\b/;
+/** The arrows of a link with no label, and the ends of one with a label (`+'label'>`). */
+const ARROWS = ['-.->', '->', '+<>', '+>', '+<'];
+const LABEL_ENDS = ['<>', '>', '<'];
 
-const nameOf = (m: RegExpExecArray, a: number, b: number): string => (m[a] ?? m[b] ?? '').replace(/\s+/g, ' ').trim();
+/*
+ * The lines of a Wardley map are read once from end to end, however long they are: a name is in
+ * quotes, or runs up to the mark that ends it, and holds no quote mark or square bracket.
+ */
+const clean = (s: string): string => s.replace(/\s+/g, ' ').trim();
+const plain = (s: string): boolean => !/["[\]]/.test(s) && s.trim() !== '';
+
+/** The name of `<word> <name> [`, as an anchor or a component is written, or `null`. */
+function declared(t: string, word: string): string | null {
+  if (!t.startsWith(word) || !/^\s/.test(t.slice(word.length, word.length + 1))) return null;
+  const r = t.slice(word.length).trimStart();
+  if (r.startsWith('"')) {
+    const end = r.indexOf('"', 1);
+    return end > 0 && r.slice(end + 1).trimStart().startsWith('[') ? clean(r.slice(1, end)) : null;
+  }
+  const end = r.indexOf('[');
+  return end > 0 && plain(r.slice(0, end)) ? clean(r.slice(0, end)) : null;
+}
+
+/** The name of `pipeline <name> [{]`, or `null`. */
+function pipelineName(t: string): string | null {
+  if (!t.startsWith('pipeline') || !/^\s/.test(t.slice(8, 9))) return null;
+  let r = t.slice(8).trim();
+  if (r.endsWith('{')) r = r.slice(0, -1).trimEnd();
+  if (r.startsWith('"')) return r.length >= 2 && r.indexOf('"', 1) === r.length - 1 ? clean(r.slice(1, -1)) : null;
+  return plain(r) ? clean(r) : null;
+}
+
+/** The arrow at `i`: how long it is, and whether it carries a label; or `null`. */
+function arrowAt(t: string, i: number): { length: number; labelled: boolean } | null {
+  for (const a of ARROWS) if (t.startsWith(a, i)) return { length: a.length, labelled: false };
+  if (!t.startsWith("+'", i)) return null;
+  const close = t.indexOf("'", i + 2);
+  if (close < 0) return null;
+  const end = LABEL_ENDS.find((e) => t.startsWith(e, close + 1));
+  return end === undefined ? null : { length: close + 1 + end.length - i, labelled: true };
+}
+
+/** The two names of `<name> <arrow> <name> [; label]`, the first arrow after the first name, or `null`. */
+function linkOf(t: string): { from: string; to: string; labelled: boolean } | null {
+  let from: string;
+  let at = -1;
+  let arrow: ReturnType<typeof arrowAt> = null;
+  if (t.startsWith('"')) {
+    const end = t.indexOf('"', 1);
+    if (end < 0) return null;
+    from = t.slice(1, end);
+    at = end + 1;
+    while (at < t.length && /\s/.test(t[at] as string)) at++;
+    arrow = arrowAt(t, at);
+  } else {
+    for (let i = 1; i < t.length && !arrow; i++) {
+      if (t[i] === '-' || t[i] === '+') {
+        arrow = arrowAt(t, i);
+        at = i;
+      }
+    }
+    from = t.slice(0, at);
+    if (!plain(from)) return null;
+  }
+  if (!arrow) return null;
+  const r = t.slice(at + arrow.length).trimStart();
+  let to: string;
+  let labelled = arrow.labelled;
+  if (r.startsWith('"')) {
+    const end = r.indexOf('"', 1);
+    if (end < 0) return null;
+    const rest = r.slice(end + 1).trimStart();
+    if (rest !== '' && !rest.startsWith(';')) return null;
+    to = r.slice(1, end);
+    labelled ||= rest !== '';
+  } else {
+    const semi = r.indexOf(';');
+    to = semi < 0 ? r : r.slice(0, semi);
+    if (!plain(to)) return null;
+    labelled ||= semi >= 0;
+  }
+  return { from: clean(from), to: clean(to), labelled };
+}
 
 /** The nodes of a Wardley map in the order Mermaid draws them, and its links as Mermaid draws them, or `null`. */
-function written(source: string): { nodes: WrittenNode[]; links: { from: string; to: string; labelled: boolean }[] } | null {
+export function written(source: string): { nodes: WrittenNode[]; links: { from: string; to: string; labelled: boolean }[] } | null {
   const lines = sourceLines(source, /^wardley-beta$/);
   if (!lines) return null;
   const anchors = new Map<string, WrittenNode>();
@@ -65,28 +140,26 @@ function written(source: string): { nodes: WrittenNode[]; links: { from: string;
       pipeline = null;
       continue;
     }
-    let m = ANCHOR.exec(t);
-    if (m) {
-      const name = nameOf(m, 1, 2);
-      if (!anchors.has(name)) anchors.set(name, { id: name, name, kind: 'anchor', pipeline: null, line });
+    const anchor = declared(t, 'anchor');
+    if (anchor !== null) {
+      if (!anchors.has(anchor)) anchors.set(anchor, { id: anchor, name: anchor, kind: 'anchor', pipeline: null, line });
       continue;
     }
-    m = PIPELINE.exec(t);
-    if (m) {
-      pipeline = nameOf(m, 1, 2);
+    const opened = pipelineName(t);
+    if (opened !== null) {
+      pipeline = opened;
       continue;
     }
-    m = COMPONENT.exec(t);
-    if (m) {
-      const name = nameOf(m, 1, 2);
+    const name = declared(t, 'component');
+    if (name !== null) {
       if (pipeline !== null) {
         const id = `${pipeline}_${name}`;
         if (!inPipelines.has(id)) inPipelines.set(id, { id, name, kind: 'pipeline-component', pipeline, line });
       } else if (!components.has(name)) components.set(name, { id: name, name, kind: 'component', pipeline: null, line });
       continue;
     }
-    m = LINK.exec(t);
-    if (m && !NOT_LINKS.test(t)) links.push({ from: nameOf(m, 1, 2), to: nameOf(m, 4, 5), labelled: /\+'/.test(m[3] ?? '') || m[6] !== undefined });
+    const link = NOT_LINKS.test(t) ? null : linkOf(t);
+    if (link) links.push(link);
   }
   // An anchor and a component of the same name are one node, where the anchor is.
   const nodes = new Map<string, WrittenNode>();

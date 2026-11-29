@@ -31,7 +31,22 @@ import { outlineOf, sourceLines } from './drawn.js';
 const ELEMENT = /^(Person|System|SystemDb|SystemQueue|Container|ContainerDb|ContainerQueue|Component|ComponentDb|ComponentQueue)(_Ext)?$/;
 const BOUNDARY = /^(Boundary|Enterprise_Boundary|System_Boundary|Container_Boundary|Deployment_Node|Node|Node_L|Node_R)$/;
 const RELATION = /^(Rel|BiRel|Rel_Up|Rel_U|Rel_Down|Rel_D|Rel_Left|Rel_L|Rel_Right|Rel_R|Rel_Back|RelIndex)$/;
-const STATEMENT = /^\s*([A-Za-z_]\w*)\s*\((.*)\)\s*(\{)?\s*$/;
+/**
+ * A statement of a line, `Name(arguments)` and maybe `{`, or `null`. The line is read once: the
+ * arguments end at its last ")", after which only a "{" may be written.
+ */
+function statement(line: string): { name: string; args: string; opens: boolean } | null {
+  const t = line.trim();
+  const name = /^[A-Za-z_]\w*/.exec(t)?.[0];
+  if (name === undefined) return null;
+  const open = t.slice(name.length).search(/\S/) + name.length;
+  if (t[open] !== '(') return null;
+  const close = t.lastIndexOf(')');
+  if (close < open) return null;
+  const after = t.slice(close + 1).trim();
+  if (after !== '' && after !== '{') return null;
+  return { name, args: t.slice(open + 1, close), opens: after === '{' };
+}
 
 interface Written {
   alias: string;
@@ -65,7 +80,7 @@ function args(text: string): string[] {
  * What a C4 source writes: its elements and boundaries in the order Mermaid draws them, and its
  * relations as Mermaid draws them (one for each two parts in each direction), or `null`.
  */
-function written(source: string): { things: Written[]; relations: [string, string][] } | null {
+export function written(source: string): { things: Written[]; relations: [string, string][] } | null {
   const lines = sourceLines(source, /^C4(Context|Container|Component|Dynamic|Deployment)$/);
   if (!lines) return null;
   const things = new Map<string, Written>();
@@ -77,16 +92,16 @@ function written(source: string): { things: Written[]; relations: [string, strin
       if (stack.length > 1) stack.pop();
       continue;
     }
-    const m = STATEMENT.exec(t);
+    const m = statement(t);
     if (!m) continue;
-    const name = m[1] as string;
-    const a = args(m[2] as string);
+    const { name } = m;
+    const a = args(m.args);
     if (ELEMENT.test(name) || BOUNDARY.test(name)) {
       const alias = a[0] ?? '';
       const old = things.get(alias);
       if (old) old.label = a[1] ?? '';
       else things.set(alias, { alias, label: a[1] ?? '', boundary: BOUNDARY.test(name), parent: stack[stack.length - 1] as string, index: things.size });
-      if (m[3] === '{') stack.push(alias);
+      if (m.opens) stack.push(alias);
     } else if (RELATION.test(name)) {
       const [from, to] = name === 'RelIndex' ? [a[1], a[2]] : [a[0], a[1]];
       if (from !== undefined && to !== undefined && !relations.some(([f, x]) => f === from && x === to)) relations.push([from, to]);

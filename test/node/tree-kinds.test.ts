@@ -1,6 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { parse } from '../../src/script/parse.js';
 import type { Script } from '../../src/script/types.js';
+import { writtenNodes } from '../../src/diagram/kinds/mindmap.js';
+import { writtenGroups } from '../../src/diagram/kinds/architecture.js';
+import { written as c4Written } from '../../src/diagram/kinds/c4.js';
+import { written as wardleyWritten } from '../../src/diagram/kinds/wardley.js';
 
 /*
  * The scripts of mindmaps, tree views, Ishikawa diagrams, architecture diagrams, C4 diagrams,
@@ -119,4 +123,47 @@ describe('lines that break Mermaid', () => {
     expect(kinds(['eventmodeling', 'tf 01 cmd A [[D]]', 'data D {', '  %% @step s', '  id: string', '}', '%% @step t'].join('\n'))).toEqual([['script-in-data', 4]]);
     expect(read(['eventmodeling', 'tf 01 cmd A [[D]]', 'data D {', '  id: string', '}', '%% @step t', '%% @do focus #1'].join('\n')).kind).toBe('eventmodeling');
   });
+});
+
+describe('long lines', () => {
+  const N = 40_000;
+  /** Lines of 40,000 characters in the shapes the patterns of a reader could take long on. */
+  const LONG = [
+    ' '.repeat(N) + 'x',
+    'a'.repeat(N) + '!',
+    '('.repeat(N),
+    ')'.repeat(N),
+    '['.repeat(N),
+    '"'.repeat(N),
+    "'".repeat(N),
+    '-'.repeat(N),
+    ':'.repeat(N),
+    '1'.repeat(N) + 'x',
+    'a '.repeat(N / 2) + '!',
+    'in '.repeat(N / 3) + '!',
+    '_'.repeat(N),
+    '-> '.repeat(N / 3) + '"',
+    "+'".repeat(N / 2),
+  ];
+  /** Each line with each first word the reader looks for before it. */
+  const lines = (...heads: string[]) => heads.flatMap((h) => LONG.map((l) => `${h}${l}`));
+  const READERS: [string, string, (source: string) => unknown, string[]][] = [
+    ['a mindmap', 'mindmap\n  root', writtenNodes, lines('    ', '    a', '    a[', '    a((', '    ::icon(')],
+    ['an architecture diagram', 'architecture-beta\n  service a(server)[A]', writtenGroups, lines('  service ', '  service a ', '  service a in ', '  group g(cloud)[', '  junction j ')],
+    ['a C4 diagram', 'C4Context\n  Person(a, "A")', c4Written, lines('  ', '  Rel(', '  Rel(a)', '  Person(a, "', '  System_Boundary(b, "B") ')],
+    ['a Wardley map', 'wardley-beta\nanchor U [0.9, 0.5]', wardleyWritten, lines('anchor ', 'component ', 'pipeline ', 'a', 'a -> ', 'a +\'', '"a" -> ')],
+  ];
+
+  for (const [name, head, read, cases] of READERS) {
+    test(`when the source of ${name} has a line of 40,000 characters (spaces, one letter, brackets, quotes, digits, dashes and the like after each of its words), the reader reads each in under half a second`, () => {
+      const slow: string[] = [];
+      for (const line of cases) {
+        const t0 = performance.now();
+        read(`${head}\n${line}`);
+        const ms = performance.now() - t0;
+        if (ms >= 500) slow.push(`${Math.round(ms)} ms: ${JSON.stringify(line.slice(0, 24))}…`);
+      }
+      expect(slow).toEqual([]);
+    });
+  }
 });
