@@ -170,6 +170,7 @@ export class Overlay {
     this.placeItems();
     this.indexBars();
     this.createItems();
+    this.readPaths();
   }
 
   /** Replaces the played-out script (after steps are pushed). Where items wait is worked out again. */
@@ -178,6 +179,22 @@ export class Overlay {
     this.placeItems();
     this.indexBars();
     this.createItems();
+    this.readPaths();
+  }
+
+  /**
+   * Reads the points of the edges the script's items travel along, now rather than in the first
+   * picture of the step that uses them, so that a step does not start late. Other edges are read
+   * only if an item waits near them.
+   */
+  private readPaths(): void {
+    for (const plan of this.scene.plans) {
+      for (const m of plan.moves) {
+        if (m.copy) continue;
+        this.path(m.from, m.via ?? m.to);
+        for (const x of m.not) if (this.boxes.has(x)) this.path(m.from, x);
+      }
+    }
   }
 
   private indexBars(): void {
