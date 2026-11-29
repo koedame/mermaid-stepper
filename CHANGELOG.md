@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- Animate seven more types of Mermaid diagram with the same script: class, ER, requirement and block diagrams, swimlanes (`swimlane-beta`), and, with Mermaid 12, use case diagrams (`usecase-beta`) and agentflows. `flowchart-elk` is read as a flowchart. Places are named by the IDs written in the source (class, entity, requirement and element names, block, node, actor and use case IDs), and items follow the lines Mermaid draws between them. The README, the syntax page, the skill and `llms.txt` list every type of Mermaid diagram with whether it is animated, what its places are and which lines items follow, and there is an example of each new type in `examples/`.
+- Each type takes its direction where Mermaid does: after the first word for flowcharts, swimlanes and agentflows; from the last `direction` line outside `{ … }` blocks for state, class, ER, requirement and use case diagrams (a use case diagram is left to right without one); a block diagram has none, and its items wait as in a left-to-right diagram.
+- A lit relation of a class, ER or requirement diagram keeps its own end marks (an inheritance triangle, a cardinality) in the item's tone, rather than an arrowhead the way the item goes.
+- `@option spacing wide` widens each type with that type's own Mermaid settings; swimlanes keep their lanes and block diagrams their grid, with wider gaps.
+- With a Mermaid that does not have a type (a use case diagram or an agentflow with Mermaid 11), a scripted diagram of that type is listed as `unsupported-diagram`.
+- New mistake `script-in-front-matter`: a script line inside the front matter (`---` … `---` at the top), where Mermaid reads YAML and fails to draw the diagram, of any type. Such a line used to be read as part of the script without a word.
+- Fixed: a state diagram with more than one `direction` line outside composite states took its direction from the first of them, while Mermaid lays it out by the last. Items now wait on the sides that match the drawing.
+- Fixed: the fill of a node is read from the first shape of it that is seen, not from a group of shapes or a hidden box, so a lit node keeps its label readable however its box is drawn.
+
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-I+t+52DnJ9zYfHqAfLfewg9e3u96gAQ9aEPSkJhJ/r2e0hN27EhVNIZ/7CyUVSY/`
+
 ## 0.1.0 (2026-11-29)
 
 First release.
