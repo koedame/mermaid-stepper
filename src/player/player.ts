@@ -1,4 +1,4 @@
-import type { DiagramMap } from '../diagram/read.js';
+import type { DiagramMap, Part } from '../diagram/read.js';
 import { hasSize, readDiagram } from '../diagram/read.js';
 import type { Options, Script, ScriptError, ScriptEvent, Step } from '../script/types.js';
 import { LIMITS } from '../script/types.js';
@@ -477,10 +477,12 @@ export class Player {
   private warnStraightLines(): void {
     if (this.warnedStraight || this.map.unmatched === 0) return;
     const straight = new Set<string>();
+    const byKey = new Map(this.map.parts.map((p) => [p.key, p]));
+    const name = (key: string) => (isGraphKind(this.script.kind) ? key : partName(byKey.get(key) as Part));
     for (const plan of this.plans) {
       for (const m of plan.moves) {
         const to = m.via ?? m.to;
-        if (!m.copy && !edgeBetween(this.map.edges, m.from, to)) straight.add(`${m.from} -> ${to}`);
+        if (!m.copy && !edgeBetween(this.map.edges, m.from, to)) straight.add(`${name(m.from)} -> ${name(to)}`);
       }
     }
     if (straight.size === 0) return;
