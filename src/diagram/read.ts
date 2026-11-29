@@ -8,8 +8,8 @@
 import type { DiagramKind } from '../script/types.js';
 import type { DiagramMap } from './kinds/common.js';
 import { isGraphKind, readGraph, type GraphKind } from './kinds/graph.js';
-import { readSequence } from './kinds/sequence.js';
-import { readGantt } from './kinds/gantt.js';
+import { notesWritten, readSequence } from './kinds/sequence.js';
+import { ganttWritten, readGantt } from './kinds/gantt.js';
 import { readJourney } from './kinds/journey.js';
 import { readTimeline } from './kinds/timeline.js';
 import { readGitGraph } from './kinds/gitGraph.js';
@@ -19,15 +19,36 @@ export type { Box, DiagramEdge, DiagramMap, DiagramNode, Link, Part, Point } fro
 export { distanceToBox, ownElements } from './kinds/common.js';
 export { DIAGRAM_POINTS, EDGE_POINTS, nodeIdOf } from './kinds/graph.js';
 
+/**
+ * How the parts of a kind are read: from the drawing (`read`), and, for a kind whose parts are
+ * matched with what its source writes, from the source first (`written`), whose result `read` is
+ * given (`null` without a source of the kind). A reader is never given the source itself: what it
+ * takes from it is read by `written` alone, which the tests run on long hostile lines for every kind.
+ */
+export interface KindReader {
+  read(svg: SVGSVGElement, written: unknown): DiagramMap | null;
+  written?: (source: string) => unknown;
+}
+
+/** A reader of a kind from the drawing, given what `written` reads from the source. */
+function kindReader<W>(read: (svg: SVGSVGElement, written: W | null) => DiagramMap | null, written?: (source: string) => W | null): KindReader {
+  return { read: read as KindReader['read'], ...(written ? { written } : {}) };
+}
+
 /** The readers of the kinds that are not drawn as nodes and edges. */
-const READERS: Record<Exclude<DiagramKind, GraphKind>, (svg: SVGSVGElement, source: string) => DiagramMap | null> = {
-  sequenceDiagram: readSequence,
-  gantt: readGantt,
-  journey: readJourney,
-  timeline: readTimeline,
-  gitGraph: readGitGraph,
-  kanban: readKanban,
+const READERS: Record<Exclude<DiagramKind, GraphKind>, KindReader> = {
+  sequenceDiagram: kindReader(readSequence, notesWritten),
+  gantt: kindReader(readGantt, ganttWritten),
+  journey: kindReader(readJourney),
+  timeline: kindReader(readTimeline),
+  gitGraph: kindReader(readGitGraph),
+  kanban: kindReader(readKanban),
 };
+
+/** What the reader of a kind reads from its source, or `null` for a kind whose reader reads none. */
+export function sourceReaderOf(kind: DiagramKind): ((source: string) => unknown) | null {
+  return isGraphKind(kind) ? null : READERS[kind].written ?? null;
+}
 
 /**
  * The kinds Mermaid says it drew (the svg's aria-roledescription), for each kind a source starts:
@@ -61,7 +82,8 @@ export function readDiagram(svg: SVGSVGElement, kind: DiagramKind = 'flowchart',
   const role = svg.getAttribute('aria-roledescription');
   if (role !== null && !ROLES[kind].includes(role)) return null;
   if (isGraphKind(kind)) return readGraph(svg, kind);
-  return READERS[kind](svg, source);
+  const reader = READERS[kind];
+  return reader.read(svg, reader.written ? reader.written(source) : null);
 }
 
 /** True when the diagram has been laid out on screen (a node has a size). */

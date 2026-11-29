@@ -516,6 +516,67 @@ test('when a node with a note, a flag and free places is hidden, they are not dr
   expect(await marks()).toEqual({ note: '', flag: false, places: 0 });
 });
 
+/** What a Gantt chart shows, read from the page, not by the library: each bar (by the ID of its task) and each text, and whether it can be seen. */
+const drawnGantt = (page: Page) => page.evaluate(() => {
+  const svg = document.querySelector('#d1 svg') as SVGSVGElement;
+  const seen = (e: Element) => getComputedStyle(e).visibility === 'visible';
+  const bars: Record<string, boolean> = {};
+  for (const r of Array.from(svg.querySelectorAll('rect.task'))) bars[r.id.slice(svg.id.length + 1)] = seen(r);
+  const texts: Record<string, boolean> = {};
+  // A text broken into lines is one tspan for each line.
+  const said = (t: Element) => (t.querySelector('tspan') ? Array.from(t.querySelectorAll('tspan')).map((l) => l.textContent ?? '').join(' ') : t.textContent ?? '');
+  for (const t of Array.from(svg.querySelectorAll('text.sectionTitle, text[id$="-text"]'))) texts[said(t).replace(/\s+/g, ' ').trim()] = seen(t);
+  return { bars, texts };
+});
+
+const SECTION_TITLES: [string, string, string][] = [
+  ['a title broken with <br>', 'section Design<br>phase', 'Design phase'],
+  ['a title with an entity', 'section R#amp;D', 'R&D'],
+  ['the word "Section" in capitals, which Mermaid reads too', 'Section Design', 'Design'],
+];
+
+for (const [what, line, title] of SECTION_TITLES) {
+  test(`when a Gantt section is written with ${what}, hiding it hides its tasks, and only those`, async ({ page, site }) => {
+    const source = ['gantt', '  dateFormat YYYY-MM-DD', `  ${line}`, '    Draw :d1, 2024-01-01, 2d', '  section Build', '    Make :b1, 2024-01-03, 2d', '  %% @step One', `  %% @do hide "${title}"`, '  %% @step Two', `  %% @do show "${title}"`, '  %% @do hide "Build"'].join('\n');
+    await open(page, site, source);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+    await at(page, 1);
+    expect(await drawnGantt(page)).toEqual({ bars: { d1: false, b1: true }, texts: { [title]: false, Draw: false, Build: true, Make: true } });
+    await at(page, 2);
+    expect(await drawnGantt(page)).toEqual({ bars: { d1: true, b1: false }, texts: { [title]: true, Draw: true, Build: false, Make: false } });
+  });
+}
+
+const GANTT_LINES: [string, string[]][] = [
+  ['a description over several lines with a colon in it', ['  accDescr {', '    Note: the plan for March', '  }']],
+  ['a comment line that starts with one "%"', ['  % todo: more tasks']],
+  ['a directive over several lines among the tasks', ['  %%{', '  init: { "theme": "forest" }', '  }%%']],
+  ['a task whose name starts with "weekday"', ['  weekday review :w1, 2024-01-05, 2d']],
+];
+
+for (const [what, lines] of GANTT_LINES) {
+  test(`when a Gantt chart has ${what}, its tasks are read as Mermaid reads them, and #n names the task written n-th`, async ({ page, site }) => {
+    const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section Plan', '    First :p1, 2024-01-01, 2d', ...lines, '    Second :p2, 2024-01-03, 2d', '  %% @step One', '  %% @do hide #2'].join('\n');
+    await open(page, site, source);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+    expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
+    await at(page, 1);
+    const { bars } = await drawnGantt(page);
+    const second = lines.some((l) => l.includes('weekday review')) ? 'w1' : 'p2';
+    expect(Object.entries(bars).filter(([, shown]) => !shown).map(([id]) => id)).toEqual([second]);
+  });
+}
+
+test('when two Gantt tasks of one name are drawn in another order than written (a compact chart), #n names each by the ID written for it', async ({ page, site }) => {
+  const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section S', '    Build :b2, 2024-01-05, 10d', '    Build :b1, 2024-01-01, 10d', '  %% @step One', '  %% @do hide #1', '  %% @step Two', '  %% @do show #1', '  %% @do hide #2'].join('\n');
+  await openWith(page, site, source, { gantt: { displayMode: 'compact' } });
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 1);
+  expect((await drawnGantt(page)).bars).toEqual({ b1: true, b2: false });
+  await at(page, 2);
+  expect((await drawnGantt(page)).bars).toEqual({ b1: false, b2: true });
+});
+
 test('when a Gantt chart writes two sections of one title, the tasks of both are hidden with it', async ({ page, site }) => {
   const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section A', '    a1 :2024-01-01, 2d', '  section B', '    b1 :2024-01-03, 2d', '  section A', '    a2 :2024-01-05, 2d', '  %% @step One', '  %% @do hide "A"'].join('\n');
   await open(page, site, source);
@@ -591,16 +652,17 @@ test('when the page draws a Gantt chart compact and its tasks share rows, #n is 
   expect(errors[0]!.text).toContain('displayMode compact');
 });
 
-test('when a Gantt chart is attached with a source whose tasks are not those drawn, it is not read, and stays static as unreadable-diagram', async ({ page, site }) => {
+test('when a Gantt chart is attached with a source whose tasks are not those drawn, #n cannot be used and says why, and its parts are still named by ID and by text', async ({ page, site }) => {
   await open(page, site, kindExample('gantt'));
-  const other = ['gantt', '  dateFormat YYYY-MM-DD', '  section Plan', '    Something else :x9, 2026-03-02, 3d', '  %% @step s', '  %% @do focus #1'].join('\n');
-  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not find the nodes/)]);
-  const kinds = await page.evaluate((src) => {
+  const other = ['gantt', '  dateFormat YYYY-MM-DD', '  section Plan', '    Something else :x9, 2026-03-02, 3d', '  %% @step s', '  %% @do focus #1', '  %% @do focus t1 "Release"'].join('\n');
+  const errors = await page.evaluate((src) => {
     const host = document.getElementById('d1') as HTMLElement;
     window.mermaidStepper.attach(host, src);
-    return window.__T.shownErrors('d1').map((e) => e.kind);
+    window.mermaidStepper.get(host)!.goto(1);
+    return window.__T.shownErrors('d1').map((e) => [e.kind, e.line, e.text]);
   }, other);
-  expect(kinds).toEqual(['unreadable-diagram']);
+  expect(errors).toEqual([['number-unavailable', 6, expect.stringContaining('the tasks Mermaid drew could not be matched with those the source writes')]]);
+  expect(shownKeys(await seen(page), (p) => p.outlined).length).toBe(2);
 });
 
 /** For each kind numbered in the order written, a source and settings of the page that change how Mermaid draws it, with the texts of the parts #1, #2, … */

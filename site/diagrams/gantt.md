@@ -18,7 +18,7 @@ description: Animating Mermaid Gantt charts with mermaid-stepper - tasks and mil
 - A task in a section is drawn only while its section is.
 - Items wait to the right of a task, or on another side where they would cover something. They move in straight lines.
 - The vertical markers (`vert`), the axis and the today line are not parts.
-- With `displayMode: compact`, tasks share rows and the drawing does not keep the order written, so `#n` cannot be used (`number-unavailable`). The same goes for a chart with a section that has no task, which Mermaid does not draw. Name tasks by ID or by text instead. A chart whose drawing does not have the tasks its source writes, in that order, is not read and stays static (`unreadable-diagram`).
+- With `displayMode: compact`, tasks share rows and the drawing does not keep the order written, so `#n` cannot be used (`number-unavailable`). The same goes for a chart with a section that has no task, which Mermaid does not draw. Name tasks by ID or by text instead. `#n` and the section of each task are found by the IDs Mermaid gives the tasks (`task1`, `task2`… for those written without one); when the tasks drawn are not those the source writes, `#n` cannot be used either, and tasks are still named by ID and text.
 - `spacing wide` does not change a Gantt chart.
 - A lit task is outlined in the item's colour, so the fill that shows its bar stays as it is.
 

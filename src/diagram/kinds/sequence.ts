@@ -37,7 +37,7 @@ export function notesWritten(source: string): string[][] | null {
   });
 }
 
-export function readSequence(svg: SVGSVGElement, source = ''): DiagramMap | null {
+export function readSequence(svg: SVGSVGElement, written: string[][] | null): DiagramMap | null {
   const box = boxer(svg);
   const lifeLines = new Map<string, SVGLineElement>();
   for (const l of ownElements<SVGLineElement>(svg, 'line[data-et="life-line"]')) {
@@ -115,7 +115,6 @@ export function readSequence(svg: SVGSVGElement, source = ''): DiagramMap | null
 
   // Notes, in the order written, each drawn while the participants it is beside or over are.
   const drawnNotes = ownElements<SVGGElement>(svg, 'g[data-et="note"]');
-  const written = notesWritten(source);
   const beside = written !== null && written.length === drawnNotes.length ? written : null;
   const notes: Part[] = drawnNotes.map((g, k) => {
     const b = box(g);
