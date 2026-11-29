@@ -25,11 +25,16 @@ import { sourceLines } from './drawn.js';
 
 const DOMAINS = ['complex', 'complicated', 'chaotic', 'clear', 'confusion'] as const;
 type Domain = (typeof DOMAINS)[number];
+/** An item a Cynefin diagram's source writes that Mermaid draws: its domain and its text. */
+export interface CynefinItem {
+  domain: Domain;
+  text: string;
+}
 /** How many items of the confusion domain Mermaid draws. */
 const CONFUSION_ITEMS = 3;
 
 /** The items a Cynefin diagram's source writes that Mermaid draws, in the order written, or `null` when it cannot be read. */
-function items(source: string): { domain: Domain; text: string }[] | null {
+export function cynefinWritten(source: string): CynefinItem[] | null {
   const body = sourceLines(source, /^cynefin-beta\b/);
   if (!body) return null;
   const blocks: { domain: Domain; labels: string[] }[] = [];
@@ -50,7 +55,7 @@ function items(source: string): { domain: Domain; text: string }[] | null {
   return blocks.filter((b) => last.get(b.domain) === b).flatMap((b) => (b.domain === 'confusion' ? b.labels.slice(0, CONFUSION_ITEMS) : b.labels).map((text) => ({ domain: b.domain, text: text.replace(/\s+/g, ' ').trim() })));
 }
 
-export function readCynefin(svg: SVGSVGElement, source: string): DiagramMap | null {
+export function readCynefin(svg: SVGSVGElement, written: CynefinItem[] | null): DiagramMap | null {
   const rects = ownElements<SVGRectElement>(svg, 'g.cynefin-backgrounds > rect.cynefinDomain');
   const confusion = ownElements<SVGPathElement>(svg, 'path.cynefinConfusion')[0];
   const labels = ownElements<SVGTextElement>(svg, 'g.cynefin-labels > text.cynefinDomainLabel');
@@ -64,7 +69,7 @@ export function readCynefin(svg: SVGSVGElement, source: string): DiagramMap | nu
 
   // The items, drawn domain by domain, and the order written.
   const drawn = ownElements<SVGGElement>(svg, 'g.cynefin-items > g').filter((g) => !g.querySelector(':scope > rect.cynefinItemOverflow'));
-  const list = items(source);
+  const list = written;
   if (!list || list.length !== drawn.length) return null;
   const byDomain = DOMAINS.flatMap((d) => list.filter((it) => it.domain === d));
   if (!byDomain.every((it, k) => drawnText((drawn[k] as SVGGElement).querySelector(':scope > text')) === it.text)) return null;

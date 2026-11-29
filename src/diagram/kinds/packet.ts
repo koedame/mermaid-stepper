@@ -17,13 +17,13 @@
 import { boxer, drawnText, keyOf, ownElements, partsMap, union, type DiagramMap, type Part } from './common.js';
 import { sourceLines } from './drawn.js';
 
-interface Field {
+export interface Field {
   start: number;
   end: number;
 }
 
 /** The fields a packet's source writes, with their bits as Mermaid works them out, or `null` when a line cannot be read. */
-function fields(source: string): Field[] | null {
+export function packetWritten(source: string): Field[] | null {
   const body = sourceLines(source, /^packet(?:-beta)?\b/);
   if (!body) return null;
   const out: Field[] = [];
@@ -81,7 +81,7 @@ interface Block {
   first: boolean;
 }
 
-export function readPacket(svg: SVGSVGElement, source: string): DiagramMap | null {
+export function readPacket(svg: SVGSVGElement, written: Field[] | null): DiagramMap | null {
   const blocks: Block[] = ownElements<SVGRectElement>(svg, 'rect.packetBlock').map((rect) => {
     // A block's label and bit numbers are the texts after its rect, up to the next rect.
     const texts: SVGTextElement[] = [];
@@ -93,7 +93,7 @@ export function readPacket(svg: SVGSVGElement, source: string): DiagramMap | nul
     return { rect, texts, label: texts.find((t) => t.matches('.packetLabel')) ?? null, bits: numbers.length > 0 ? [Math.min(...numbers), Math.max(...numbers)] : null, first: row[0] === rect };
   });
   if (blocks.length === 0) return null;
-  const list = fields(source);
+  const list = written;
   if (!list) return null;
 
   let groups: number[][] | null = null;

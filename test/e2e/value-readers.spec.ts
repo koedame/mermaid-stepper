@@ -87,14 +87,17 @@ for (const kind of KINDS) {
   });
 }
 
-test('when a drawing is read with a source that does not match it (another order, other parts), it is not read, and nothing is thrown', async ({ page, site }) => {
+test('when a drawing is read with a source that does not match it (another order, other parts), it is not read, and nothing is thrown; a quadrant chart is read without its numbers', async ({ page, site }) => {
   await site.open(page0(MISMATCHED.map((m) => m.drawn)));
   await waitForDiagrams(page);
   const r = await page.evaluate((reads) => reads.map((source, i) => {
     const svg = document.querySelector(`#d${i + 1} svg`) as SVGSVGElement;
-    return [window.__T.reading(svg).readable, window.__T.reading(svg, source).readable];
+    const matched = window.__T.reading(svg);
+    const other = window.__T.reading(svg, source);
+    return [matched.readable && matched.doubt === null, other.readable, other.doubt !== null];
   }), MISMATCHED.map((m) => m.read));
-  expect(r, MISMATCHED.map((m) => m.kind).join(', ')).toEqual(MISMATCHED.map(() => [true, false]));
+  // Only the order of a quadrant chart's points comes from its source: their texts and places are drawn.
+  expect(r, MISMATCHED.map((m) => m.kind).join(', ')).toEqual(MISMATCHED.map((m) => (m.kind === 'quadrantChart' ? [true, true, true] : [true, false, false])));
 });
 
 test('when a drawing of these kinds is read as another of them, or an empty svg as any of them, it cannot be read, and nothing is thrown', async ({ page, site }) => {
@@ -200,31 +203,3 @@ for (const kind of KINDS) {
     expect(r.byRole).toEqual(f.expect);
   });
 }
-
-/** For the kinds whose readers read the source, a line of about 40,000 characters that a pattern which backtracks would take seconds over. */
-const LONG_LINES: { kind: ValueKind; head: string; line: string }[] = [
-  { kind: 'pie', head: 'pie', line: `  "a" : ${'1'.repeat(40_000)}x` },
-  { kind: 'quadrantChart', head: 'quadrantChart', line: `  a${' '.repeat(40_000)}b` },
-  { kind: 'radar', head: 'radar-beta', line: `  axis ${'a'.repeat(40_000)} b` },
-  { kind: 'packet', head: 'packet-beta', line: `  ${'1'.repeat(40_000)}x` },
-  { kind: 'treemap', head: 'treemap-beta', line: `"x"${' '.repeat(40_000)}y` },
-  { kind: 'venn', head: 'venn-beta', line: `  set ${'a '.repeat(20_000)}` },
-  { kind: 'cynefin', head: 'cynefin-beta', line: `  "${' '.repeat(40_000)}` },
-  { kind: 'sankey', head: 'sankey-beta', line: `"${'a'.repeat(40_000)}` },
-];
-
-test('when a reader is given a source with a very long line it cannot read, it reads the source at once rather than backtracking over the line', async ({ page, site }) => {
-  const sources = LONG_LINES.map((l) => VALUE_CASES.find((c) => c.kind === l.kind)!.source);
-  await site.open(page0(sources));
-  await waitForDiagrams(page);
-  const took = await page.evaluate((long) => long.map(({ head, line }, i) => {
-    const svg = document.querySelector(`#d${i + 1} svg`) as SVGSVGElement;
-    const t0 = performance.now();
-    const r = window.__T.reading(svg, `${head}\n${line}`);
-    return { ms: performance.now() - t0, same: r.same };
-  }), LONG_LINES);
-  took.forEach((t, i) => {
-    expect(t.same, LONG_LINES[i]!.kind).toBe(true);
-    expect(t.ms, LONG_LINES[i]!.kind).toBeLessThan(500);
-  });
-});

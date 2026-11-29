@@ -21,28 +21,91 @@
 import { boxer, drawnText, keyOf, ownElements, partsMap, type DiagramMap, type Link, type Part } from './common.js';
 import { sourceLines } from './drawn.js';
 
-interface Area {
+/** What a Venn diagram's source writes: its `set` and `union` lines, and the sets of each `text` line. */
+export interface VennWritten {
+  areas: Area[];
+  items: string[][];
+}
+
+export interface Area {
   kind: 'set' | 'union';
   sets: string[];
 }
 
-/** The tokens of a line, as Mermaid's lexer splits it (near enough for these lines). */
-function tokens(line: string): { t: 'id' | 'str' | 'label' | ',' | ':' | 'other'; v: string }[] {
-  const out: { t: 'id' | 'str' | 'label' | ',' | ':' | 'other'; v: string }[] = [];
-  const re = /\s+|(\["[^"]*"\]|\[[^\]"]+\])|("[^"]*")|([+-]?(?:\d+(?:\.\d+)?|\.\d+))|([A-Za-z_][A-Za-z0-9\-_]*)|(,)|(:)|(\S)/gy;
-  for (let m = re.exec(line); m !== null && m[0] !== ''; m = re.exec(line)) {
-    if (m[1]) out.push({ t: 'label', v: m[1].slice(1, -1).replace(/^"(.*)"$/s, '$1').trim() });
-    else if (m[2]) out.push({ t: 'str', v: m[2].slice(1, -1).trim() });
-    else if (m[4]) out.push({ t: 'id', v: m[4] });
-    else if (m[5]) out.push({ t: ',', v: ',' });
-    else if (m[6]) out.push({ t: ':', v: ':' });
-    else if (m[7]) out.push({ t: 'other', v: m[7] });
+type Token = { t: 'id' | 'str' | 'label' | ',' | ':' | 'other'; v: string };
+
+/**
+ * The tokens of a line, as Mermaid's lexer splits it (near enough for these lines). In one pass:
+ * where a bracket or a quote is never closed, the search for its end is not made again.
+ */
+function tokens(line: string): Token[] {
+  const out: Token[] = [];
+  const found = new Map<string, number>();
+  /** Where `c` is next at or after `from` (-1 for nowhere), searched once for each place it is found. */
+  const next = (c: string, from: number): number => {
+    const known = found.get(c);
+    if (known !== undefined && (known < 0 || known >= from)) return known;
+    const at = line.indexOf(c, from);
+    found.set(c, at);
+    return at;
+  };
+  const number = /[+-]?(?:\d+(?:\.\d+)?|\.\d+)/y;
+  const id = /[A-Za-z_][A-Za-z0-9\-_]*/y;
+  for (let k = 0; k < line.length;) {
+    const c = line[k] as string;
+    if (/\s/.test(c)) {
+      k++;
+      continue;
+    }
+    if (c === '[') {
+      const quote = line[k + 1] === '"' ? next('"', k + 2) : -1;
+      if (quote >= 0 && line[quote + 1] === ']') {
+        out.push({ t: 'label', v: line.slice(k + 2, quote).trim() });
+        k = quote + 2;
+        continue;
+      }
+      const close = next(']', k + 1);
+      const inner = close > k + 1 ? line.slice(k + 1, close) : '';
+      if (inner !== '' && !inner.includes('"')) {
+        out.push({ t: 'label', v: inner.trim() });
+        k = close + 1;
+        continue;
+      }
+    } else if (c === '"') {
+      const close = next('"', k + 1);
+      if (close >= 0) {
+        out.push({ t: 'str', v: line.slice(k + 1, close).trim() });
+        k = close + 1;
+        continue;
+      }
+    } else if (c === ',' || c === ':') {
+      out.push({ t: c, v: c });
+      k++;
+      continue;
+    } else {
+      // A number is read and left out (a size, `set A:10`); a word is an ID.
+      number.lastIndex = k;
+      const size = number.exec(line);
+      if (size) {
+        k += size[0].length;
+        continue;
+      }
+      id.lastIndex = k;
+      const word = id.exec(line);
+      if (word) {
+        out.push({ t: 'id', v: word[0] });
+        k += word[0].length;
+        continue;
+      }
+    }
+    out.push({ t: 'other', v: c });
+    k++;
   }
   return out;
 }
 
 /** The `set` and `union` lines and the sets of each `text` line of a Venn diagram's source, in order, or `null`. */
-function written(source: string): { areas: Area[]; items: string[][] } | null {
+export function vennWritten(source: string): VennWritten | null {
   const body = sourceLines(source, /^venn-beta\b/);
   if (!body) return null;
   const areas: Area[] = [];
@@ -69,9 +132,9 @@ function written(source: string): { areas: Area[]; items: string[][] } | null {
   return { areas, items };
 }
 
-export function readVenn(svg: SVGSVGElement, source: string): DiagramMap | null {
+export function readVenn(svg: SVGSVGElement, written: VennWritten | null): DiagramMap | null {
   const areas = ownElements<SVGGElement>(svg, 'g.venn-area');
-  const read = written(source);
+  const read = written;
   if (areas.length === 0 || !read) return null;
   const shapeOf = (a: SVGGElement) => a.querySelector<SVGPathElement>(':scope > path');
   if (areas.some((a) => !shapeOf(a))) return null;

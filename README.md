@@ -263,7 +263,7 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `unknown-text` | A text in quotes that no part shows | The directive or event is ignored |
 | `ambiguous-text` | A text in quotes that two or more parts show | The directive or event is ignored |
 | `unknown-number` | A number past the last part | The directive or event is ignored |
-| `number-unavailable` | `#n` where the drawing does not keep the order written (a Gantt chart with `displayMode: compact` or a section with no task, a timeline with time points before its first section, a Wardley map whose source does not give the components drawn) | The directive or event is ignored |
+| `number-unavailable` | `#n` where the drawing does not keep the order written (a Gantt chart with `displayMode: compact` or a section with no task, a timeline with time points before its first section, a Wardley map whose source does not give the components drawn, a quadrant chart whose points are not drawn where its source puts them) | The directive or event is ignored |
 | `unsupported-name` | A part of a type whose parts have no IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a Wardley map, a pie chart…) named without quotes | The directive or event is ignored |
 | `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence, Ishikawa, pie, XY, radar, packet or treemap chart; showing or hiding a quadrant of a quadrant chart or a Cynefin domain (the background) | The directive or event is ignored |
 | `hidden-part` | An event that touches a hidden part; hiding a part an item is on | The event is ignored |

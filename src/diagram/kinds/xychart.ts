@@ -43,7 +43,18 @@ interface Series {
   pointTexts: (SVGTextElement | null)[];
 }
 
-export function readXychart(svg: SVGSVGElement, source: string): DiagramMap | null {
+/** What an XY chart's source writes that its reader needs: whether the chart is horizontal. */
+export interface XyWritten {
+  horizontal: boolean;
+}
+
+/** Whether an XY chart's source makes it horizontal, or `null` when it is not an XY chart. */
+export function xychartWritten(source: string): XyWritten | null {
+  if (sourceLines(source, /^xychart(?:-beta)?\b/) === null) return null;
+  return { horizontal: sourceLines(source, /^xychart(?:-beta)?\s+horizontal\b/) !== null };
+}
+
+export function readXychart(svg: SVGSVGElement, written: XyWritten | null): DiagramMap | null {
   const plot = ownElements<SVGGElement>(svg, 'g.main > g.plot')[0];
   if (!plot) return null;
   const box = boxer(svg);
@@ -88,8 +99,7 @@ export function readXychart(svg: SVGSVGElement, source: string): DiagramMap | nu
 
   // Along which axis the values go: across (x) unless the source says the chart is horizontal,
   // or, without it, bars of one series stand at the same x.
-  const written = sourceLines(source, /^xychart(?:-beta)?\b/) !== null;
-  const horizontal = written ? sourceLines(source, /^xychart(?:-beta)?\s+horizontal\b/) !== null : series.some((s) => s.bars.length > 1 && s.bars.every((r) => r.getAttribute('x') === s.bars[0]?.getAttribute('x')));
+  const horizontal = written ? written.horizontal : series.some((s) => s.bars.length > 1 && s.bars.every((r) => r.getAttribute('x') === s.bars[0]?.getAttribute('x')));
   const along = (p: Point) => (horizontal ? p[1] : p[0]);
   const count = Math.max(...series.map((s) => Math.max(s.bars.length, s.at.length)));
   const barBox = new Map<SVGRectElement, Box>();

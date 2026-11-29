@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect, waitForDone } from './support/fixtures';
 import { scriptPage, type AddOn } from './support/pages';
 import { kindExample, withoutScript } from './support/examples';
-import type { PartSeen } from './support/harness';
+import type { PartSeen, TextShown } from './support/harness';
 
 /*
  * The kinds that show values and regions, played: what can be seen and what is outlined at each
@@ -20,9 +20,21 @@ const seen = (page: Page) => page.evaluate(() => window.__T.partsSeen('#d1'));
 const at = (page: Page, step: number, t = 1) => page.evaluate(([s, p]) => window.mermaidStepper.players[0]!.goto(s!, p), [step, t]);
 const keys = (parts: Record<string, PartSeen>, test: (p: PartSeen) => boolean) => Object.values(parts).filter(test).map((p) => p.key).sort();
 const errors = (page: Page, id = 'd1') => page.evaluate((i) => window.__T.shownErrors(i).map((e) => [e.kind, e.line, e.text]), id);
+/** How each text of the drawing is shown, read from the page (not by the library), and those shown in a way. */
+const texts = (page: Page) => page.evaluate(() => window.__T.drawnTexts('#d1'));
+const textsShown = (page: Page, how: TextShown) => page.evaluate((h) => window.__T.textsShown('#d1', h), how);
+/** The texts of the parts with these keys, and other texts, sorted. */
+const textsOf = (parts: Record<string, PartSeen>, keys: string[], more: string[] = []) => [...keys.map((k) => parts[k]?.text).filter((t): t is string => !!t), ...more].sort();
+/** Which of the elements a selector finds in the drawing (outside the overlay) the page does not show, by their place among them, from 1. */
+const hiddenElements = (page: Page, selector: string) => page.evaluate((sel) => Array.from(document.querySelectorAll(`#d1 svg ${sel}`)).filter((e) => !e.closest('.ms-overlay')).flatMap((e, k) => (getComputedStyle(e).visibility === 'hidden' ? [k + 1] : [])), selector);
 
-/** For each example: the parts that are hidden, and those outlined, after each step. */
-const STEPS: Record<(typeof EXAMPLES)[number], { hidden: string[]; outlined: string[] }[]> = {
+/**
+ * For each example: the parts that are hidden, and those outlined, after each step; with the
+ * texts hidden with them that are not their names (the value of a treemap's leaf), and, for parts
+ * that show no text (the flows of a Sankey diagram), the elements the page must not show.
+ */
+interface Want { hidden: string[]; outlined: string[]; more?: string[]; elements?: [string, number[]] }
+const STEPS: Record<(typeof EXAMPLES)[number], Want[]> = {
   pie: [
     { hidden: [], outlined: [] },
     { hidden: [], outlined: ['slice:1'] },
@@ -71,18 +83,18 @@ const STEPS: Record<(typeof EXAMPLES)[number], { hidden: string[]; outlined: str
     { hidden: [], outlined: ['domain:2', 'domain:4', 'item:4'] },
   ],
   sankey: [
-    { hidden: ['flow:3', 'flow:4', 'flow:5', 'flow:6'], outlined: [] },
-    { hidden: ['flow:3', 'flow:4', 'flow:5', 'flow:6'], outlined: ['flow:1', 'flow:2', 'node:1', 'node:2'] },
-    { hidden: ['flow:3', 'flow:5', 'flow:6'], outlined: ['flow:4', 'node:2', 'node:5'] },
-    { hidden: ['flow:5', 'flow:6'], outlined: ['flow:3'] },
-    { hidden: [], outlined: ['flow:5', 'flow:6'] },
+    { hidden: ['flow:3', 'flow:4', 'flow:5', 'flow:6'], outlined: [], elements: ['g.link', [3, 4, 5, 6]] },
+    { hidden: ['flow:3', 'flow:4', 'flow:5', 'flow:6'], outlined: ['flow:1', 'flow:2', 'node:1', 'node:2'], elements: ['g.link', [3, 4, 5, 6]] },
+    { hidden: ['flow:3', 'flow:5', 'flow:6'], outlined: ['flow:4', 'node:2', 'node:5'], elements: ['g.link', [3, 5, 6]] },
+    { hidden: ['flow:5', 'flow:6'], outlined: ['flow:3'], elements: ['g.link', [5, 6]] },
+    { hidden: [], outlined: ['flow:5', 'flow:6'], elements: ['g.link', []] },
   ],
   treemap: [
     { hidden: [], outlined: [] },
     { hidden: [], outlined: ['section:2'] },
     { hidden: [], outlined: ['leaf:4'] },
-    { hidden: ['leaf:3'], outlined: [] },
-    { hidden: ['leaf:3'], outlined: ['leaf:6'] },
+    { hidden: ['leaf:3'], outlined: [], more: ['90'] },
+    { hidden: ['leaf:3'], outlined: ['leaf:6'], more: ['90'] },
   ],
 };
 
@@ -93,16 +105,18 @@ for (const name of EXAMPLES) {
     for (const [step, want] of STEPS[name].entries()) {
       await at(page, step);
       const parts = await seen(page);
-      expect(keys(parts, (p) => p.hidden), `step ${step}: hidden`).toEqual(want.hidden);
-      expect(keys(parts, (p) => !p.hidden && !p.seen), `step ${step}: neither hidden nor seen`).toEqual([]);
+      // The texts of the parts it hides are hidden, and every other text is shown, as the page shows them.
+      expect(await textsShown(page, 'hidden'), `step ${step}: hidden`).toEqual(textsOf(parts, want.hidden, want.more));
+      expect(Object.entries(await texts(page)).filter(([, s]) => s !== 'hidden' && s !== 'shown'), `step ${step}: neither hidden nor shown`).toEqual([]);
+      if (want.elements) expect(await hiddenElements(page, want.elements[0]), `step ${step}: ${want.elements[0]} hidden`).toEqual(want.elements[1]);
       expect(keys(parts, (p) => p.outlined), `step ${step}: outlined`).toEqual(want.outlined);
       expect(await page.evaluate(() => document.querySelectorAll('#d1 .ms-outline:not([display="none"])').length), `step ${step}: outlines drawn`).toBe(want.outlined.length);
       for (const p of Object.values(parts).filter((x) => x.outlined)) expect(p.inside, `step ${step}: ${p.key} is inside the drawing`).toBe(true);
     }
     await page.evaluate(() => window.mermaidStepper.players[0]!.view('mermaid'));
-    const whole = await seen(page);
-    expect(keys(whole, (p) => !p.seen), 'Mermaid view: everything can be seen').toEqual([]);
-    expect(keys(whole, (p) => p.outlined), 'Mermaid view: nothing is outlined').toEqual([]);
+    expect(Object.entries(await texts(page)).filter(([, s]) => s !== 'shown'), 'Mermaid view: every text is shown').toEqual([]);
+    if (STEPS[name][0]?.elements) expect(await hiddenElements(page, STEPS[name][0].elements[0]), 'Mermaid view: every element is shown').toEqual([]);
+    expect(keys(await seen(page), (p) => p.outlined), 'Mermaid view: nothing is outlined').toEqual([]);
   });
 }
 

@@ -53,7 +53,7 @@ function csv(line: string): string[] | null {
  * are first named (the order Mermaid draws them in, whatever it makes of their names), with how
  * many nodes there are; `null` when the source cannot be read.
  */
-function rows(source: string): { ends: [number, number][]; nodes: number } | null {
+export function sankeyWritten(source: string): SankeyWritten | null {
   const body = sourceLines(source, /^sankey(?:-beta)?$/);
   if (!body) return null;
   const names = new Map<string, number>();
@@ -93,7 +93,13 @@ function along(q: [Point, Point, Point, Point], count: number): Point[] {
   return out;
 }
 
-export function readSankey(svg: SVGSVGElement, source: string): DiagramMap | null {
+/** What a Sankey diagram's source writes: the nodes at the ends of each row, by their places in the order first named, and how many nodes there are. */
+export interface SankeyWritten {
+  ends: [number, number][];
+  nodes: number;
+}
+
+export function readSankey(svg: SVGSVGElement, written: SankeyWritten | null): DiagramMap | null {
   const groups = ownElements<SVGGElement>(svg, 'g.nodes > g.node');
   const all = ownElements<SVGTextElement>(svg, 'g.node-labels > text');
   const front = all.filter((t) => t.classList.contains('sankey-label-fg'));
@@ -128,7 +134,6 @@ export function readSankey(svg: SVGSVGElement, source: string): DiagramMap | nul
     }
     return best;
   };
-  const written = rows(source);
   const links = ownElements<SVGGElement>(svg, 'g.links > g.link');
   if (written && (written.ends.length !== links.length || written.nodes !== nodes.length)) return null;
   const flows: Part[] = [];

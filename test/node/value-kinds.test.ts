@@ -1,6 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { parse } from '../../src/script/parse.js';
-import { KIND_WORDS } from '../../src/script/kinds.js';
+import { KIND_WORDS, KINDS } from '../../src/script/kinds.js';
+import { sourceReaderOf } from '../../src/diagram/read.js';
+import { longLines, slowLines } from '../support/long-lines.js';
 import type { DiagramKind } from '../../src/script/types.js';
 
 /*
@@ -94,10 +96,25 @@ describe('the kinds that show values and regions', () => {
     expect(cynefin.script?.steps[0]?.events).toEqual([{ type: 'hide', parts: ['"Probe"'], line: 6 }]);
   });
 
-  test('when a quadrant chart has a very long line of a quadrant\'s text, the script is read at once rather than by backtracking over the line', () => {
-    const t0 = performance.now();
-    const { errors } = parse(['quadrantChart', `  quadrant-1 a${' '.repeat(40_000)}b`, '  A: [0.5, 0.5]', '  %% @step s', '  %% @do hide "A"'].join('\n'));
-    expect(errors).toEqual([]);
-    expect(performance.now() - t0).toBeLessThan(500);
+  test('when the source of one of these kinds has a line of 40,000 hostile characters after each word its lines start with, its script and what its reader reads from the source are read in under half a second', () => {
+    const heads: Record<string, string[]> = {
+      pie: ['  "a" : ', '  "a" :', '  title '],
+      xychart: ['  x-axis [', '  x-axis "a" [', '  bar [', '  line "a" ['],
+      quadrantChart: ['  quadrant-1 ', '  a: [', '  a:::b: [', '  "a": [0.5, '],
+      radar: ['  axis ', '  axis a["', '  curve ', '  curve a["b"]{'],
+      packet: ['  0-15: ', '  +16: ', '  0-', '  +'],
+      venn: ['  set ', '  union ', '  text ', '  set a["', '  union a,'],
+      cynefin: ['  complex', '  complex --> ', '    "', "    '"],
+      sankey: ['', '"', 'a,', 'a,b,', '"a",'],
+      treemap: ['"a"', '"a": ', '    "a"', "'a': ", '"a":::'],
+    };
+    for (const [kind, words] of Object.entries(heads)) {
+      const syntax = KINDS.find((k) => k.kind === kind)!;
+      const read = sourceReaderOf(syntax.kind)!;
+      const source = (line: string) => `${syntax.words[0]}\n${line}\n  %% @step s\n  %% @do focus "a"`;
+      const lines = longLines(...words);
+      expect(slowLines((line) => parse(source(line)), lines), `${kind}: the script`).toEqual([]);
+      expect(slowLines((line) => read(source(line)), lines), `${kind}: the source`).toEqual([]);
+    }
   });
 });

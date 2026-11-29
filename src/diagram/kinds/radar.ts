@@ -20,7 +20,13 @@
 import { boxer, drawnText, keyOf, ownElements, partsMap, union, type DiagramMap, type Part } from './common.js';
 import { sourceLines } from './drawn.js';
 
-interface Named {
+/** What a radar chart's source writes: its axes and curves, in order. */
+export interface RadarWritten {
+  axes: Named[];
+  curves: Named[];
+}
+
+export interface Named {
   id: string;
   label: string | null;
 }
@@ -52,7 +58,7 @@ function pieces(list: string): string[] {
 const NAMED = /^\s*([^\s,[\]{}"]+)(?:\s*\[\s*"((?:[^"\\]|\\.)*)"\s*\])?(.*)$/s;
 
 /** The axes and curves a radar chart's source writes, in order, or `null` when it cannot be read. */
-function written(source: string): { axes: Named[]; curves: Named[] } | null {
+export function radarWritten(source: string): RadarWritten | null {
   const lines = sourceLines(source, /^radar-beta\b/);
   if (!lines) return null;
   const axes: Named[] = [];
@@ -74,7 +80,7 @@ function written(source: string): { axes: Named[]; curves: Named[] } | null {
 
 const same = (a: string, b: string) => a.replace(/\s+/g, ' ').trim() === b;
 
-export function readRadar(svg: SVGSVGElement, source: string): DiagramMap | null {
+export function readRadar(svg: SVGSVGElement, written: RadarWritten | null): DiagramMap | null {
   const lines = ownElements<SVGLineElement>(svg, 'line.radarAxisLine');
   const labels = ownElements<SVGTextElement>(svg, 'text.radarAxisLabel');
   if (lines.length === 0 || labels.length !== lines.length) return null;
@@ -92,7 +98,7 @@ export function readRadar(svg: SVGSVGElement, source: string): DiagramMap | null
     if (mark.parentElement instanceof SVGGElement) rowOf.set(k, mark.parentElement);
   }
 
-  const read = written(source);
+  const read = written;
   if (!read || read.axes.length !== lines.length) return null;
   if (!read.axes.every((a, i) => same(a.label ?? a.id, drawnText(labels[i])))) return null;
   if ([...curveOf.keys()].some((k) => k >= read.curves.length)) return null;

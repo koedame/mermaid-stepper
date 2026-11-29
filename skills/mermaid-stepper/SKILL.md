@@ -306,7 +306,7 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `unknown-text` | Copy the text as the diagram shows it, in quotes; case counts |
 | `ambiguous-text` | Two parts show that text: name the one you mean by its number or ID, or change one text |
 | `unknown-number` | Count the parts the type numbers (messages, tasks, time points, commits, cards) in the order written |
-| `number-unavailable` | Name the part by its ID or its text in quotes: `#n` cannot be used in a Gantt chart with `displayMode: compact` or with a section that has no task, nor in a timeline with time points before its first section, nor in a Wardley map whose source does not give the components drawn |
+| `number-unavailable` | Name the part by its ID or its text in quotes: `#n` cannot be used in a Gantt chart with `displayMode: compact` or with a section that has no task, nor in a timeline with time points before its first section, nor in a Wardley map whose source does not give the components drawn, nor in a quadrant chart whose points are not drawn where its source puts them |
 | `unsupported-name` | Name parts of a type without IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a pie chart…) in quotes or by number, and the parts of a Wardley map in quotes |
 | `unsupported-event` | Items, `@item`, `@cap` and `busy` cannot be used in a sequence diagram yet, nor in an Ishikawa, pie, XY, radar, packet or treemap chart; use `focus`, `show` and `hide`. A quadrant of a quadrant chart and a Cynefin domain are the background: light them, but do not show or hide them |
 | `hidden-part` | `show` the part first (in that step or before), and move items off a part before hiding it |

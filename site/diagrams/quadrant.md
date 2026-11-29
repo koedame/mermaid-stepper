@@ -14,7 +14,7 @@ description: Animating Mermaid quadrant charts with mermaid-stepper - points and
 
 - **Points** and **quadrants** are the places. Items wait by a quadrant's name, inside it.
 - Points and quadrants have no IDs. Name one by its text in quotes (`"Dark mode"`, `"Do now"`), or a point by a number.
-- `#n` counts the points in the order written. Mermaid draws them the other way round; the source is read to number them as written, and a chart whose points are not drawn where its source puts them stays static.
+- `#n` counts the points in the order written. Mermaid draws them the other way round; the source is read to number them as written. When its points are not drawn where its source puts them, `#n` cannot be used (`number-unavailable`), and points are named by their texts.
 - A lit point is outlined around its circle, a lit quadrant around its square.
 - The quadrants are the background of the chart: `show`, `hide` and `@hide` cannot name them (`unsupported-event`).
 - A point Mermaid drew cannot move. To show a point moving, hide it and move an item with its name, as the example does.

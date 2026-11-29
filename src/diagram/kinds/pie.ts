@@ -19,8 +19,14 @@
 import { boxer, drawnText, keyOf, ownElements, partsMap, type DiagramMap, type Part } from './common.js';
 import { sourceLines } from './drawn.js';
 
-/** The sections a pie's source writes, in Mermaid's order (the first of each label), or `null` when it cannot be read. */
-function sections(source: string): { list: { label: string; value: number }[]; showData: boolean } | null {
+/** What a pie's source writes: its sections, and whether it shows their values. */
+export interface PieWritten {
+  list: { label: string; value: number }[];
+  showData: boolean;
+}
+
+/** The sections a pie's source writes, in Mermaid's order (the first of each label), and whether it shows the values; `null` when it is not a pie chart. */
+export function pieWritten(source: string): PieWritten | null {
   const body = sourceLines(source, /^pie\b/);
   if (!body) return null;
   const seen = new Map<string, number>();
@@ -51,7 +57,7 @@ function colour(c: string | null): string {
   return s.color;
 }
 
-export function readPie(svg: SVGSVGElement, source: string): DiagramMap | null {
+export function readPie(svg: SVGSVGElement, written: PieWritten | null): DiagramMap | null {
   const slices = ownElements<SVGPathElement>(svg, 'path.pieCircle');
   const percents = ownElements<SVGTextElement>(svg, 'text.slice');
   const rows = ownElements<SVGGElement>(svg, 'g.legend');
@@ -61,11 +67,11 @@ export function readPie(svg: SVGSVGElement, source: string): DiagramMap | null {
 
   // The slice of each row, or -1.
   let sliceOf: number[] | null = null;
-  const read = sections(source);
-  const written = read?.list ?? null;
-  if (written && written.length === rows.length) {
-    const sum = written.reduce((a, s) => a + s.value, 0);
-    const drawn = written.map((s) => sum > 0 && (s.value / sum) * 100 >= 1);
+  const read = written;
+  const list = read?.list ?? null;
+  if (list && list.length === rows.length) {
+    const sum = list.reduce((a, s) => a + s.value, 0);
+    const drawn = list.map((s) => sum > 0 && (s.value / sum) * 100 >= 1);
     if (drawn.filter(Boolean).length === slices.length) {
       let k = 0;
       sliceOf = drawn.map((d) => (d ? k++ : -1));

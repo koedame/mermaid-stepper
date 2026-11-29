@@ -21,7 +21,7 @@
 import { boxer, drawnText, keyOf, ownElements, partsMap, type DiagramMap, type Part } from './common.js';
 import { sourceLines } from './drawn.js';
 
-interface Row {
+export interface Row {
   name: string;
   /** Its place among the rows written, from 0. */
   order: number;
@@ -32,7 +32,7 @@ interface Row {
 }
 
 /** The tree a treemap's source writes, sorted as Mermaid sorts it, or `null` when it cannot be read. */
-function tree(source: string): Row[] | null {
+export function treemapWritten(source: string): Row[] | null {
   const body = sourceLines(source, /^treemap(?:-beta)?\b/);
   if (!body) return null;
   const roots: Row[] = [];
@@ -70,11 +70,11 @@ function cutFrom(drawn: string, name: string): boolean {
   return drawn.endsWith('...') && name.startsWith(drawn.slice(0, -3).trimEnd());
 }
 
-export function readTreemap(svg: SVGSVGElement, source: string): DiagramMap | null {
+export function readTreemap(svg: SVGSVGElement, written: Row[] | null): DiagramMap | null {
   // The first section is the root, drawn hidden.
   const sectionGroups = ownElements<SVGGElement>(svg, 'g.treemapContainer > g.treemapSection').slice(1);
   const leafGroups = ownElements<SVGGElement>(svg, 'g.treemapContainer > g.treemapLeafGroup');
-  const roots = tree(source);
+  const roots = written;
   if (!roots || sectionGroups.length + leafGroups.length === 0) return null;
 
   // Mermaid's order: the sections breadth first, the leaves depth first.
@@ -92,15 +92,15 @@ export function readTreemap(svg: SVGSVGElement, source: string): DiagramMap | nu
   const drawn = new Map<Row, { g: SVGGElement; rect: SVGRectElement | null; leaf: boolean }>();
   sections.forEach((r, k) => drawn.set(r, { g: sectionGroups[k] as SVGGElement, rect: (sectionGroups[k] as SVGGElement).querySelector(':scope > rect.treemapSection'), leaf: false }));
   leaves.forEach((r, k) => drawn.set(r, { g: leafGroups[k] as SVGGElement, rect: (leafGroups[k] as SVGGElement).querySelector(':scope > rect.treemapLeaf'), leaf: true }));
-  const written = [...drawn.keys()].sort((a, b) => a.order - b.order);
+  const inOrder = [...drawn.keys()].sort((a, b) => a.order - b.order);
   const counts = { section: 0, leaf: 0 };
   const keyOfRow = new Map<Row, string>();
-  for (const r of written) {
+  for (const r of inOrder) {
     const role = (drawn.get(r) as { leaf: boolean }).leaf ? 'leaf' : 'section';
     keyOfRow.set(r, keyOf(role, ++counts[role]));
   }
   const parts: Part[] = [];
-  for (const r of written) {
+  for (const r of inOrder) {
     const d = drawn.get(r) as { g: SVGGElement; rect: SVGRectElement | null; leaf: boolean };
     if (!d.rect) return null;
     parts.push({
