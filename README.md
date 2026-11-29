@@ -111,7 +111,7 @@ All three are also in the npm package.
 
 ## Diagram types
 
-A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are named by the IDs written in the source, never by labels, and items follow the lines Mermaid draws between them. "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
+A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are named by the IDs written in the source, never by labels, and items follow the lines Mermaid draws between them. A place whose name has a space (a quoted requirement, element or entity name, a class name in backquotes) is drawn, but a script cannot name it: give it a name without spaces. A generic class such as `List~T~` is named `List`. With Mermaid 11, a relation of a class, ER or requirement diagram from a node to itself cannot be followed (Mermaid draws it in pieces). "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
 
 <!-- list: diagram-types -->
 | Diagram | First words | Animated | Places (what a script names) | Lines items follow |
@@ -234,7 +234,7 @@ These are reported, and a diagram that has one is left as Mermaid drew it:
 1. A script after diagram code on the same line (`a --> b %% @do …`).
 2. `%%{` inside a script line (Mermaid reads it as a directive).
 3. A bare `%%` line with nothing after it.
-4. A script line inside the front matter (between the `---` lines at the top). Mermaid reads the front matter as YAML, where `%%` is not a comment, and fails.
+4. A script line at the start of a line inside the front matter (between the `---` lines at the top). Mermaid reads the front matter as YAML and cannot read a line that starts with `%%`. In the front matter, `%% @` in an indented line, a YAML comment or a quoted value is YAML text: it is neither read as script nor listed.
 
 ### Mistakes
 
@@ -252,8 +252,8 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static |
 | `directive-in-script` | `%%{` in a script line | The diagram stays static |
 | `bare-comment` | A bare `%%` line | The diagram stays static |
-| `script-in-front-matter` | A script line inside the front matter | The diagram stays static |
-| `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static |
+| `script-in-front-matter` | A script line at the start of a line inside the front matter | The diagram stays static |
+| `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, its front matter is not closed, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a pushed step is not added. After 100 mistakes from `push()`, later ones are not listed |
 | `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, or the Mermaid version is not supported. The message names these reasons | The diagram stays static |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static |

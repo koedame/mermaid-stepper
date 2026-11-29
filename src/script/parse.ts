@@ -51,7 +51,10 @@ function unknownDirective(word: string, line: number): ScriptError {
 function scriptWords(lines: string[]): { scripted: boolean; unknown: ScriptError[] } {
   const unknown: ScriptError[] = [];
   let scripted = false;
+  const frontMatter = frontMatterEnd(lines);
   lines.forEach((text, i) => {
+    // In the front matter, only a script line at the start of a line is taken as one (and listed as a mistake).
+    if (i <= frontMatter && !FRONT_MATTER_SCRIPT.test(text)) return;
     const word = (DIRECTIVE_LINE.exec(text) ?? (COMMENT_LINE.test(text) ? null : TRAILING_WORD.exec(text)))?.[1];
     if (word === undefined) return;
     if (isOneOf(DIRECTIVES, word)) scripted = true;
@@ -81,6 +84,10 @@ export function parse(source: string): ParseResult {
   const words = scriptWords(lines);
   if (!words.scripted) return { script: null, errors: words.unknown };
   const errors = lint(lines);
+  if (FRONT_MATTER_LINE.test(lines[0] ?? '') && frontMatterEnd(lines) < 0) {
+    errors.push({ kind: 'unsupported-diagram', line: 1, message: 'The front matter that starts here has no closing "---" line at the start of a line, with the diagram after it, so Mermaid cannot read the diagram' });
+    return { script: null, errors: sortErrors(errors) };
+  }
   const header = readHeader(lines);
   if (header.kind === null) {
     errors.push({
@@ -91,7 +98,10 @@ export function parse(source: string): ParseResult {
     return { script: null, errors: sortErrors(errors) };
   }
   const reader = new Reader(header.kind, header.direction, errors);
-  lines.forEach((text, i) => reader.read(text, i + 1));
+  const frontMatter = frontMatterEnd(lines);
+  lines.forEach((text, i) => {
+    if (i > frontMatter) reader.read(text, i + 1);
+  });
   const read = reader.finish();
   const timeline = buildTimeline(read);
   errors.push(...timeline.errors);
@@ -105,13 +115,20 @@ export function sortErrors(errors: ScriptError[]): ScriptError[] {
     .map(({ e }) => e);
 }
 
+/** A line that opens or closes the front matter: "---" at the start of the line, and nothing after it but spaces. */
+const FRONT_MATTER_LINE = /^---\s*$/;
+/** A script line at the start of a line, which Mermaid cannot read as YAML. */
+const FRONT_MATTER_SCRIPT = /^%%\s*@/;
+
 /**
  * The index of the line that closes the front matter at the top of a source (`---` … `---`), or
- * -1 when the source has none. Mermaid reads the lines between as YAML.
+ * -1 when the source has none, read as Mermaid reads it: the first line is "---", and the front
+ * matter ends at the next line that is "---" at its start (one in a YAML block, indented, does not
+ * end it), with more lines after it. Mermaid reads the lines between as YAML.
  */
 export function frontMatterEnd(lines: string[]): number {
-  if ((lines[0] ?? '').trim() !== '---') return -1;
-  for (let k = 1; k < lines.length; k++) if ((lines[k] ?? '').trim() === '---') return k;
+  if (!FRONT_MATTER_LINE.test(lines[0] ?? '')) return -1;
+  for (let k = 1; k < lines.length - 1; k++) if (FRONT_MATTER_LINE.test(lines[k] ?? '')) return k;
   return -1;
 }
 
@@ -126,8 +143,11 @@ function lint(lines: string[]): ScriptError[] {
     const line = i + 1;
     if (/^[^\S\n]*%%$/.test(text)) {
       errors.push({ kind: 'bare-comment', line, message: 'Mermaid reads a line with only "%%" as diagram code in some diagrams (a node called "%%" in a flowchart, a failure in an ER diagram); write some text after it or remove it' });
-    } else if (i < frontMatter && HAS_SCRIPT.test(text)) {
-      errors.push({ kind: 'script-in-front-matter', line, message: 'Mermaid reads the front matter as YAML, where "%%" is not a comment, and fails; move the script line below the closing "---"' });
+    } else if (i <= frontMatter) {
+      // YAML, not script: "%% @" in a comment, a quoted value or an indented line is text Mermaid can read.
+      if (FRONT_MATTER_SCRIPT.test(text)) {
+        errors.push({ kind: 'script-in-front-matter', line, message: 'Mermaid reads the front matter as YAML and cannot read a line that starts with "%%"; move the script line below the closing "---"' });
+      }
     } else if (DIRECTIVE_LINE.test(text)) {
       if (text.includes('%%{')) {
         errors.push({ kind: 'directive-in-script', line, message: 'Mermaid reads "%%{" as a directive even inside a comment; remove it from the script line' });
@@ -145,8 +165,8 @@ interface Header {
   word: string;
 }
 
-/** The first words of the kinds that can be animated, longest first, so that `stateDiagram-v2` is not read as `stateDiagram`. */
-const KIND = new RegExp(`^(${[...KIND_WORDS].sort((a, b) => b.length - a.length).map((w) => w.replace(/[.*+?^${}()|[\]\\-]/g, '\\$&')).join('|')})(?=[\\s;]|$)[^\\S\\n]*(TB|TD|BT|LR|RL)?`);
+/** The first words of the kinds that can be animated, longest first, so that `stateDiagram-v2` is not read as `stateDiagram`. They are letters, digits and "-", which a pattern takes as they are. */
+const KIND = new RegExp(`^(${[...KIND_WORDS].sort((a, b) => b.length - a.length).join('|')})(?=[\\s;]|$)[^\\S\\n]*(TB|TD|BT|LR|RL)?`);
 const DIRECTION = /^direction\s+(TB|TD|BT|LR|RL)\b/;
 /** The kinds named in the mistake for a diagram that cannot be animated. */
 const KIND_NAMES = KINDS.map((k) => k.words.join(' / ')).join(', ');
@@ -168,10 +188,8 @@ export function diagramWord(source: string): string {
 function readHeader(lines: string[]): Header {
   let i = 0;
   const at = (k: number) => (lines[k] ?? '').trim();
-  if (at(0) === '---') {
-    const end = frontMatterEnd(lines);
-    i = end < 0 ? lines.length : end + 1;
-  }
+  const end = frontMatterEnd(lines);
+  if (end >= 0) i = end + 1;
   for (; i < lines.length; i++) {
     const t = at(i);
     if (t === '') continue;

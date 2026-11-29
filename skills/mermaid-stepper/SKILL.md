@@ -23,7 +23,7 @@ The script is only comments, so the same source still renders as a static diagra
 
 ## Diagram types
 
-A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are named by the IDs written in the source, never by labels, and items follow the lines Mermaid draws between them. "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
+A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are named by the IDs written in the source, never by labels, and items follow the lines Mermaid draws between them. A place whose name has a space (a quoted requirement, element or entity name, a class name in backquotes) is drawn, but a script cannot name it: give it a name without spaces. A generic class such as `List~T~` is named `List`. With Mermaid 11, a relation of a class, ER or requirement diagram from a node to itself cannot be followed (Mermaid draws it in pieces). "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
 
 <!-- list: diagram-types -->
 | Diagram | First words | Animated | Places (what a script names) | Lines items follow |

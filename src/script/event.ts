@@ -11,8 +11,11 @@ const MARKS: ReadonlySet<string> = new Set(['ok', 'ng', 'wait']);
 
 type Parsed = ScriptEvent | ScriptError;
 
+/** Said with a mistake in an event that quotes a name: a place whose name has a space cannot be named. */
+const QUOTED = '; node IDs are never quoted, so a place whose name has a space cannot be named: give it a name without spaces';
+
 function badDo(text: string, line: number | null, why: string): ScriptError {
-  return { kind: 'bad-do', line, message: `@do ${text}: ${why}` };
+  return { kind: 'bad-do', line, message: `@do ${text}: ${why}${/["`]/.test(text) ? QUOTED : ''}` };
 }
 
 function badValue(text: string, line: number | null, why: string): ScriptError {

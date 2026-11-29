@@ -35,7 +35,7 @@ flowchart LR
 
 ## Diagram types
 
-A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are named by the IDs written in the source, never by labels, and items follow the lines Mermaid draws between them. "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
+A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are named by the IDs written in the source, never by labels, and items follow the lines Mermaid draws between them. A place whose name has a space (a quoted requirement, element or entity name, a class name in backquotes) is drawn, but a script cannot name it: give it a name without spaces. A generic class such as `List~T~` is named `List`. With Mermaid 11, a relation of a class, ER or requirement diagram from a node to itself cannot be followed (Mermaid draws it in pieces). "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
 
 <!-- list: diagram-types -->
 | Diagram | First words | Animated | Places (what a script names) | Lines items follow |
@@ -203,7 +203,7 @@ flowchart LR
   %% @step Go
 ```
 
-4. A script line inside the front matter, between the `---` lines at the top. Mermaid reads the front matter as YAML, where `%%` is not a comment, and fails to draw the diagram, whatever its type. Write the script after the closing `---`.
+4. A script line at the start of a line inside the front matter, between the `---` lines at the top. Mermaid reads the front matter as YAML and cannot read a line that starts with `%%`, so it fails to draw the diagram, whatever its type. In the front matter, `%% @` in an indented line, a YAML comment or a quoted value is YAML text: it is neither read as script nor listed. The front matter ends at the next line that is `---` at its start, as in Mermaid. Write the script after the closing `---`.
 
 <!-- invalid-example -->
 ```mermaid
@@ -232,8 +232,8 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static | Yes |
 | `directive-in-script` | `%%{` in a script line | The diagram stays static | Yes |
 | `bare-comment` | A line with only `%%` | The diagram stays static | Yes |
-| `script-in-front-matter` | A script line inside the front matter (`---` … `---` at the top) | The diagram stays static | Yes |
-| `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static | Yes, except a type the page's Mermaid does not have |
+| `script-in-front-matter` | A script line at the start of a line inside the front matter (`---` … `---` at the top) | The diagram stays static | Yes |
+| `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, its front matter is not closed, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static | Yes, except a type the page's Mermaid does not have |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a step added with `push()` is not added. After 100 mistakes from `push()`, one entry says so and later ones are not listed | Yes, except the last |
 | `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, or the Mermaid version is not supported. The message names these reasons | The diagram stays static | No |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static | No |

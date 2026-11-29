@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { parse } from '../../src/script/parse.js';
 import { resolveOptions } from '../../src/script/options.js';
 import { FATAL_KINDS, type Script } from '../../src/script/types.js';
+import { KIND_WORDS } from '../../src/script/kinds.js';
 
 const flow = (...lines: string[]) => ['flowchart LR', '  a --> b --> c', ...lines].join('\n');
 
@@ -194,9 +195,28 @@ describe('lines that break Mermaid', () => {
     expect(FATAL_KINDS.has('script-in-front-matter')).toBe(true);
   });
 
-  test('when an indented script line is inside the front matter of a state diagram, it is script-in-front-matter too', () => {
-    const { errors } = parse(['---', 'config:', '  %% @step Inside', '  theme: base', '---', 'stateDiagram-v2', '  a --> b', '  %% @step one'].join('\n'));
-    expect(errors.map((e) => [e.kind, e.line])).toEqual([['script-in-front-matter', 3]]);
+  test('when "%% @" is in an indented line, a YAML comment or a quoted value of the front matter, it is YAML that Mermaid can read, not script: nothing is listed and no step is read from it', () => {
+    for (const yaml of [['title: x', '  %% @step bad'], ['# %% @step c', 'title: T'], ['title: "x %% @step q"']]) {
+      const { script, errors } = parse(['---', ...yaml, '---', 'flowchart LR', '  a --> b', '  %% @step one'].join('\n'));
+      expect(errors, yaml.join(' / ')).toEqual([]);
+      expect(script?.steps.map((s) => s.name), yaml.join(' / ')).toEqual(['one']);
+    }
+  });
+
+  test('when the closing "---" has spaces after it, or a YAML block holds an indented "---", the front matter ends where Mermaid ends it', () => {
+    expect(read(['---', 'title: T', '---   ', 'stateDiagram-v2', '  direction LR', '  a --> b', '  %% @step one'].join('\n')).direction).toBe('LR');
+    const { script, errors } = parse(['---', 'title: |', '  a', '  ---', '  %% @step inside the title', '---', 'flowchart LR', '  a --> b', '  %% @step one'].join('\n'));
+    expect(errors).toEqual([]);
+    expect(script?.kind).toBe('flowchart');
+    expect(script?.steps.map((s) => s.name)).toEqual(['one']);
+  });
+
+  test('when the front matter has no closing "---" at the start of a line, the diagram cannot be animated and the mistake says the front matter is not closed', () => {
+    for (const closing of [[], ['  ---'], ['----']]) {
+      const { script, errors } = parse(['---', 'title: T', ...closing, 'flowchart LR', '  a --> b', '  %% @step one'].join('\n'));
+      expect(script).toBeNull();
+      expect(errors).toEqual([{ kind: 'unsupported-diagram', line: 1, message: expect.stringContaining('no closing "---" line') }]);
+    }
   });
 
   test('when a script line is inside the front matter of a diagram that cannot be animated, it is listed with the unsupported-diagram mistake', () => {
@@ -271,6 +291,10 @@ describe('kinds of diagrams', () => {
       expect(script, word).toBeNull();
       expect(errors, word).toEqual([{ kind: 'unsupported-diagram', line: null, message: expect.stringContaining(`"${word}" diagrams cannot be animated; only flowchart / graph / flowchart-elk, stateDiagram-v2 / stateDiagram, classDiagram`) }]);
     }
+  });
+
+  test('when the first words of the kinds are read into a pattern, they need no escaping: each is letters, digits and "-"', () => {
+    for (const word of KIND_WORDS) expect(word).toMatch(/^[A-Za-z0-9-]+$/);
   });
 
   test('when a class, ER or requirement diagram has direction lines outside { } blocks, the last one sets its direction; without one it is TB', () => {

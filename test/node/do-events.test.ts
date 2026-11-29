@@ -124,6 +124,13 @@ describe('events of @do', () => {
   });
 });
 
+describe('quoted names', () => {
+  test('when an event quotes a name with a space (a quoted entity or requirement name), it is bad-do, and the message says such a place cannot be named', () => {
+    const { errors } = parse(['erDiagram', '  "DELIVERY ADDRESS" ||--o{ ORDER : has', '  %% @step s', '  %% @do x ORDER -> "DELIVERY ADDRESS"'].join('\n'));
+    expect(errors).toEqual([{ kind: 'bad-do', line: 4, message: expect.stringContaining('a place whose name has a space cannot be named') }]);
+  });
+});
+
 describe('reserved words', () => {
   test('when a node is named ok, "X ok -> mgr" is bad-do because words are left over', () => {
     const { errors } = parse('flowchart LR\n ok --> mgr\n %% @step s\n %% @do X ok -> mgr');
