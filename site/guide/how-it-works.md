@@ -62,7 +62,7 @@ sequenceDiagram
   %% @do focus #1
   %% @step Keep: the wrapper keeps the source of each element and reads its script, before Mermaid draws over it
   %% @do show "keeps each source"
-  %% @step Hand on: Mermaid's own run() does the drawing, with the page's options and one callback added
+  %% @step Hand on: Mermaid's own run() does the drawing, given a copy of the page's options with one callback added
   %% @do show #2
   %% @step Draw: Mermaid draws every diagram, with a script or without one
   %% @do show "draws each diagram"
@@ -180,7 +180,7 @@ flowchart LR
   %% @do focus wrap
   %% @step Layer: items, notes and bars go in one group at the end of the SVG, with the rules that light Mermaid's shapes
   %% @do focus layer
-  %% @step Hide: a hidden part stays where Mermaid put it, with a mark that one rule hides
+  %% @step Hide: a hidden part stays where Mermaid put it, with a mark that a rule of this diagram hides
   %% @do focus mark
   %% @step Mermaid view: the layer is set aside and the marks come off, so every part is drawn
   %% @do focus layer mark
@@ -189,7 +189,7 @@ flowchart LR
   %% @do show back
 ```
 
-This diagram hides its last box until the last step: press **Mermaid** to see it from the start. A mark is an attribute with a fixed name and value, never anything from the source, and only the parts of that one drawing get it; the overview takes the marks off too. A diagram the page takes out of the page loses its player the same way, and gets a new one when it is put back.
+This diagram hides its last box until the last step: press **Mermaid** to see it from the start. A mark is an attribute whose value is made at random for each diagram, never anything from the source, and the rules that hide what is marked apply inside that diagram's drawing only; the overview takes the marks off too. A diagram the page takes out of the page loses its player the same way, and gets a new one when it is put back.
 
 ## Read more
 
