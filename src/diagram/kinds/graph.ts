@@ -346,6 +346,15 @@ function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, Diag
       within: up ? [up.key] : [],
     });
   }
+  // A note of a state diagram (a node with the ID of its state and "----note") is drawn while its state is.
+  if (kind === 'stateDiagram') {
+    const byNode = new Map(parts.map((p) => [p.id, p]));
+    for (const p of parts) {
+      const of = /^(.+)----note(?:-\d+)?$/.exec(p.id ?? '');
+      const state = of ? byNode.get(of[1] as string) : undefined;
+      if (state && state !== p) p.within.push(state.key);
+    }
+  }
   parts.push(...groups);
 
   // The text of each edge, by the data-id of its label; the multiplicities by the nearest end.

@@ -9,18 +9,34 @@
  *                after its text: one text.messageText per line; with autonumber, followed by a
  *                line with the number's marker and text.sequenceNumber. Messages come in the order
  *                written.
- *   note         g[data-et=note]
+ *   note         g[data-et=note], in the order written
  *
  * Activations (hidden with their participant), frames (loop, alt…) and boxes around participants
  * are not parts. `#n` counts
- * messages. A message is drawn only while both its participants are.
+ * messages. A message is drawn only while both its participants are, and a note while the
+ * participants it is written beside or over are (read from the source; when the notes there are
+ * not those drawn, the participant whose life line is nearest).
  */
 
 import { boxer, centre, drawnText, keyOf, ownElements, partsMap, shapesIn, sortBy, union, type DiagramMap, type Part } from './common.js';
+import { sourceLines } from './drawn.js';
 
 const isMessageText = (e: Element | null): boolean => e instanceof SVGTextElement && e.classList.contains('messageText');
 
-export function readSequence(svg: SVGSVGElement): DiagramMap | null {
+/** A note in the source: `Note right of A: …`, `note over A,B: …`. */
+const NOTE = /^\s*note\s+(?:left\s+of|right\s+of|over)\s+([^:]+?)\s*:/i;
+
+/** The participants each note of the source is written beside or over, in the order written; `null` without a source. */
+function notesWritten(source: string): string[][] | null {
+  const lines = sourceLines(source, /^sequenceDiagram\b/);
+  if (!lines) return null;
+  return lines.flatMap((l) => {
+    const m = NOTE.exec(l.text);
+    return m ? [(m[1] as string).split(',').map((id) => id.trim())] : [];
+  });
+}
+
+export function readSequence(svg: SVGSVGElement, source = ''): DiagramMap | null {
   const box = boxer(svg);
   const lifeLines = new Map<string, SVGLineElement>();
   for (const l of ownElements<SVGLineElement>(svg, 'line[data-et="life-line"]')) {
@@ -96,11 +112,19 @@ export function readSequence(svg: SVGSVGElement): DiagramMap | null {
     });
   }
 
-  // Notes, in the order written.
-  const notes: Part[] = ownElements<SVGGElement>(svg, 'g[data-et="note"]').map((g, k) => ({
-    key: keyOf('note', k + 1), role: 'note', id: null, text: Array.from(g.querySelectorAll('text')).map((t) => drawnText(t)).join(' ') || null, number: null, place: false,
-    element: g, box: box(g), outline: shapesIn(g, ':scope > rect, :scope > path'), with: [g], within: [],
-  }));
+  // Notes, in the order written, each drawn while the participants it is beside or over are.
+  const drawnNotes = ownElements<SVGGElement>(svg, 'g[data-et="note"]');
+  const written = notesWritten(source);
+  const beside = written !== null && written.length === drawnNotes.length ? written : null;
+  const notes: Part[] = drawnNotes.map((g, k) => {
+    const b = box(g);
+    const by = beside ? (beside[k] as string[]).map((id) => byId.get(id)?.key).filter((key): key is string => key !== undefined) : [];
+    const nearest = by.length > 0 ? null : byX(centre(b)[0]);
+    return {
+      key: keyOf('note', k + 1), role: 'note', id: null, text: Array.from(g.querySelectorAll('text')).map((t) => drawnText(t)).join(' ') || null, number: null, place: false,
+      element: g, box: b, outline: shapesIn(g, ':scope > rect, :scope > path'), with: [g], within: nearest ? [nearest.key] : [...new Set(by)],
+    };
+  });
 
   return partsMap([...participants, ...messages, ...notes]);
 }

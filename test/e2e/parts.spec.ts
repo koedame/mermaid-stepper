@@ -414,6 +414,58 @@ test('when the outer of two nested subgraphs is hidden, the inner one, its nodes
   expect(await page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg g.node')).map((n) => [n.textContent?.trim(), getComputedStyle(n).visibility]).sort())).toEqual([['Inner node', 'hidden'], ['Out', 'visible'], ['Outer node', 'visible']]);
 });
 
+/** What a sequence diagram shows, read from the page, not by the library: each message (by its text), note, life line and activation bar, and whether it can be seen. */
+const drawnSequence = (page: Page) => page.evaluate(() => {
+  const svg = document.querySelector('#d1 svg') as SVGSVGElement;
+  const seen = (e: Element) => getComputedStyle(e).visibility === 'visible';
+  const out: Record<string, boolean> = {};
+  for (const m of Array.from(svg.querySelectorAll('[data-et="message"]'))) out[`message ${m.getAttribute('data-from')}->${m.getAttribute('data-to')}`] = seen(m);
+  for (const t of Array.from(svg.querySelectorAll('text.messageText'))) out[`text ${(t.textContent ?? '').trim()}`] = seen(t);
+  for (const n of Array.from(svg.querySelectorAll('g[data-et="note"]'))) out[`note ${(n.textContent ?? '').trim()}`] = seen(n);
+  for (const l of Array.from(svg.querySelectorAll('line[data-et="life-line"]'))) out[`life line ${l.getAttribute('data-id')}`] = seen(l);
+  out['activation bars'] = Array.from(svg.querySelectorAll('rect[class^="activation"]')).every(seen);
+  return out;
+});
+
+test('when a participant is hidden, its life line, its activation bars, the messages to and from it with their text, and the notes beside or over it are hidden too', async ({ page, site }) => {
+  const source = [
+    'sequenceDiagram', '  participant A', '  participant B', '  participant C',
+    '  A->>B: one', '  activate B', '  B->>C: two', '  deactivate B', '  C->>A: three',
+    '  Note right of C: by C', '  Note over A,B: over A and B', '  Note left of B: by B',
+    '  %% @step One', '  %% @do hide C', '  %% @step Two', '  %% @do hide A', '  %% @step Three', '  %% @do hide B',
+  ].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  const all = (shown: boolean, names: string[]) => Object.fromEntries(names.map((n) => [n, shown]));
+  await at(page, 0);
+  expect(Object.values(await drawnSequence(page)).every((v) => v)).toBe(true);
+  await at(page, 1);
+  expect(await drawnSequence(page)).toEqual({
+    ...all(true, ['message A->B', 'text one', 'note over A and B', 'note by B', 'life line A', 'life line B', 'activation bars']),
+    ...all(false, ['message B->C', 'text two', 'message C->A', 'text three', 'note by C', 'life line C']),
+  });
+  await at(page, 2);
+  expect(await drawnSequence(page)).toEqual({
+    ...all(true, ['note by B', 'life line B', 'activation bars']),
+    ...all(false, ['message A->B', 'text one', 'message B->C', 'text two', 'message C->A', 'text three', 'note by C', 'note over A and B', 'life line A', 'life line C']),
+  });
+  await at(page, 3);
+  expect(Object.values(await drawnSequence(page)).some((v) => v)).toBe(false);
+});
+
+test('when a state is hidden, its note is hidden too, with the line to it', async ({ page, site }) => {
+  const source = ['stateDiagram-v2', '  [*] --> Idle', '  Idle --> Busy', '  note right of Idle : waits here', '  note left of Busy : works', '  %% @step One', '  %% @do hide Idle'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  const notes = () => page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg g.statediagram-note')).map((n) => [(n.textContent ?? '').trim(), getComputedStyle(n).visibility]).sort());
+  const noteLines = () => page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg path.note-edge')).map((e) => getComputedStyle(e).visibility).sort());
+  await at(page, 0);
+  expect(await notes()).toEqual([['waits here', 'visible'], ['works', 'visible']]);
+  await at(page, 1);
+  expect(await notes()).toEqual([['waits here', 'hidden'], ['works', 'visible']]);
+  expect(await noteLines()).toEqual(['hidden', 'visible']);
+});
+
 test('when a class is named like a part that is not a node (a name in backquotes), the script names that class, not the namespace around it', async ({ page, site }) => {
   const source = ['classDiagram', '  namespace NS {', '    class `@group:1`', '    class C', '  }', '  class B', '  B <|-- `@group:1`', '  %% @step One', '  %% @do hide @group:1'].join('\n');
   await open(page, site, source);
