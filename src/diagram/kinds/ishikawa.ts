@@ -91,6 +91,9 @@ export function readIshikawa(svg: SVGSVGElement): DiagramMap | null {
   }];
   for (const pair of Array.from(root.querySelectorAll<SVGGElement>(':scope > g.ishikawa-pair'))) {
     let cause = -1;
+    // Mermaid draws a cause's sub-causes each before its own, so a sub-cause's parent is the cause or
+    // one of the sub-causes drawn last at each depth so far: those, from the cause down.
+    const open: number[] = [];
     let branch: SVGGraphicsElement | null = null;
     let arrows: SVGGraphicsElement[] = [];
     for (const el of Array.from(pair.children) as SVGGraphicsElement[]) {
@@ -104,24 +107,29 @@ export function readIshikawa(svg: SVGSVGElement): DiagramMap | null {
         // The bone of a cause above the spine goes up, from the spine to its label.
         drawn.push({ element: el, label, with: [el, ...bone.elements], outline: outlineOf(el.querySelector<SVGGraphicsElement>(':scope > .ishikawa-label-box')), bone, parent: 0, upper: bone.b[1] < bone.a[1] });
         cause = drawn.length - 1;
+        open.length = 0;
+        open.push(cause);
         branch = null;
       } else if (el.classList.contains('ishikawa-sub-group')) {
         const line = el.querySelector<SVGGraphicsElement>(':scope > .ishikawa-sub-branch');
         const label = el.querySelector<SVGTextElement>(':scope > text.ishikawa-label');
         const bone = line ? boneOf(line, []) : null;
         if (!bone || !label || cause < 0) return null;
-        // Its parent: the bone, among those of its cause drawn so far, that its own bone starts on.
+        // Its parent: the bone, among those open, that its own bone starts on.
         let best = -1;
         let bestD = Infinity;
-        for (let k = cause; k < drawn.length; k++) {
+        open.forEach((k, depth) => {
           const b = (drawn[k] as Drawn).bone as Bone;
           const d = distanceToSegment(bone.a, b.a, b.b);
           if (d < bestD) {
             bestD = d;
-            best = k;
+            best = depth;
           }
-        }
-        drawn.push({ element: el, label, with: [el], outline: [label], bone, parent: best, upper: (drawn[cause] as Drawn).upper });
+        });
+        if (best < 0) return null;
+        drawn.push({ element: el, label, with: [el], outline: [label], bone, parent: open[best] as number, upper: (drawn[cause] as Drawn).upper });
+        open.length = best + 1;
+        open.push(drawn.length - 1);
       } else if (branch && el.localName === 'g' && !el.getAttribute('class')) {
         // The arrowhead of a cause's bone, when hand-drawn.
         arrows.push(el);

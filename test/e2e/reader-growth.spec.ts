@@ -55,6 +55,12 @@ const CASES: Case[] = [
     reading: true,
   },
   {
+    what: 'an Ishikawa diagram has a cause with many sub-causes',
+    make: (n) => ['ishikawa', ' E', '  C', ...Array.from({ length: n }, () => '   s'), step('#1')].join('\n'),
+    sizes: [1000, 8000],
+    reading: true,
+  },
+  {
     what: 'a Wardley map has many labelled links, and one with an empty label',
     make: (n) => ['wardley-beta', 'component a [0.10, 0.10]', 'component b [0.90, 0.90]', "a+''>b", ...Array.from({ length: n }, () => "a+'x'>b"), step('"a"')].join('\n'),
     sizes: [100, 800],
