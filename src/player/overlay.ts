@@ -125,7 +125,7 @@ export class Overlay {
   /** The box of the text that may show under each node: its notes and the labels of its bars. */
   private readonly notes = new Map<string, Box>();
   /** Mermaid's edges, each with the box around it, which items should rather not cover. */
-  private readonly lines: { box: Box; points: Point[] }[];
+  private readonly lines: DiagramEdge[];
   /** For each node, the distance from the centre of one item to the next at full size: the width of the widest item it has. */
   private readonly pitches = new Map<string, number>();
   /** The width of each edge's line as Mermaid drew it, before any is lit; read only where edge ends are notation. */
@@ -141,7 +141,7 @@ export class Overlay {
     this.edges = scene.map.edges;
     this.direction = scene.script.direction;
     this.texts = [...scene.map.labels, ...scene.map.titles];
-    this.lines = scene.map.edges.map((e) => ({ box: bounds(e.points), points: e.points }));
+    this.lines = scene.map.edges;
     if (scene.map.notation) for (const e of scene.map.edges) this.widths.set(e, parseFloat(getComputedStyle(e.element).strokeWidth) || 1);
     for (const c of scene.script.caps) this.caps.set(c.node, c.value);
     this.group = svgEl('g', { class: 'ms-overlay' });
@@ -381,8 +381,9 @@ export class Overlay {
   /** How many of Mermaid's edges pass through a box. */
   private crossings(region: Box): number {
     let count = 0;
-    for (const { box, points } of this.lines) {
-      if (!meets(region, box)) continue;
+    for (const edge of this.lines) {
+      if (!meets(region, edge.box)) continue;
+      const points = edge.points;
       for (let k = 1; k < points.length; k++) {
         if (crosses(region, points[k - 1] as Point, points[k] as Point)) {
           count++;
@@ -945,15 +946,6 @@ function union(a: Box, b: Box): Box {
 /** True when two boxes touch or overlap; a box may have no width or no height (that of a straight edge). */
 function meets(a: Box, b: Box): boolean {
   return a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
-}
-
-/** The smallest box that holds every point. */
-function bounds(points: Point[]): Box {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const [x, y] of points) {
-    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-  }
-  return { x0, y0, x1, y1 };
 }
 
 /** True when the straight line from `p` to `q` passes through the box (Liang–Barsky clipping). */

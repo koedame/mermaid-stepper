@@ -23,6 +23,9 @@ const CASES: { name: string; source: string; nodes: string[]; edges: string[]; s
   { name: 'node IDs with "-" and ending in digits', source: 'flowchart LR\n  my-node --> n2-3\n  n2-3 --> x10', nodes: ['my-node', 'n2-3', 'x10'], edges: ['my-node>n2-3', 'n2-3>x10'] },
   { name: 'flowchart-elk', source: 'flowchart-elk LR\n  a --> b\n  b --> c', nodes: ['a', 'b', 'c'], edges: ['a>b', 'b>c'] },
   { name: 'blocks side by side whose IDs end in each other', source: 'block-beta\n  columns 3\n  x["One"] xx["Two"] x_x["Three"]\n  x --> xx\n  xx --> x_x', nodes: ['x', 'xx', 'x_x'], edges: ['x>xx', 'xx>x_x'] },
+  { name: 'a block that holds other blocks, with an edge to it (not a place, and its edge is not followed)', source: 'block-beta\n  columns 3\n  a["A"] b_a["BA"] ab["AB"]\n  block:grp:2\n    columns 2\n    c["C"] d["D"]\n  end\n  e["E"]\n  space f(("F")) b["B"]\n  a --> b_a\n  grp --> f', nodes: ['a', 'b_a', 'ab', 'c', 'd', 'e', 'f', 'b'], edges: ['a>b_a'] },
+  { name: 'ER entity names with "-"', source: 'erDiagram\n  LINE-ITEM ||--o{ ORDER-LINE : has\n  ORDER-LINE ||--|| ITEM : names', nodes: ['LINE-ITEM', 'ORDER-LINE', 'ITEM'], edges: ['LINE-ITEM|ORDER-LINE', 'ITEM|ORDER-LINE'], unordered: true },
+  { name: 'flowchart-elk with an edge to a subgraph (not followed)', source: 'flowchart-elk LR\n  b --> S\n  subgraph S\n    a1 --> a2\n  end', nodes: ['b', 'a1', 'a2'], edges: ['a1>a2'] },
   ...KIND_EXAMPLES.map((k) => ({ name: k.name, source: kindExample(k.file), nodes: k.nodes, edges: k.edges, since: k.since, unordered: true })),
 ];
 
