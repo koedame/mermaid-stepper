@@ -14,7 +14,9 @@
 ![Mermaid 11 | 12](https://img.shields.io/badge/mermaid-11%20%7C%2012-2c6cb0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2c6cb0)](./LICENSE)
 
-[Getting started](#getting-started) · [Diagram types](#diagram-types) · [The script](#the-script) · [Controls](#controls) · [API](#api) · [For AI agents](#for-ai-agents) · [Limitations](#limitations)
+[Website](https://mermaid-stepper.koeda.me) · [Getting started](#getting-started) · [Diagram types](#diagram-types) · [The script](#the-script) · [Controls](#controls) · [API](#api) · [For AI agents](#for-ai-agents) · [Limitations](#limitations)
+
+Documentation and a playground: [mermaid-stepper.koeda.me](https://mermaid-stepper.koeda.me)
 
 </div>
 
