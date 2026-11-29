@@ -297,7 +297,7 @@ flowchart LR
 
 <!-- @row events: Hide -->
 
-A hidden part is taken out of the picture, with the lines that end at it. The layout stays as it is, with a gap where the part was.
+A hidden part is taken out of the picture, with the parts in it, its notes and the lines that end at it (at a subgraph or a composite state too). The layout stays as it is, with a gap where the part was.
 
 ```mermaid
 flowchart LR

@@ -229,7 +229,7 @@ The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` 
 | Show | `show x [y…]` | Shows hidden parts from this step on; they fade in and are lit during the step |
 | Hide | `hide x [y…]` | Hides parts from this step on; they fade out |
 
-Hiding takes a part out of the picture (it is not read out, and Tab does not reach a link in it), with the parts in it and the lines that end at it; the layout stays as Mermaid drew it. The Mermaid view and the overview always show every part. An event that touches a hidden part, or hiding a part an item is on, is a `hidden-part`.
+Hiding takes a part out of the picture (it is not read out, and Tab does not reach a link in it), with the parts in it, its notes and the lines that end at it; the layout stays as Mermaid drew it. The Mermaid view and the overview always show every part. An event that touches a hidden part, or hiding a part an item is on, is a `hidden-part`.
 
 Items follow Mermaid's edge between two nodes, in either direction; without an edge they go in a straight line. They wait above a node in a left-to-right diagram and to its right in a top-down one, or, where that would cover another node, another node's items, the text on an edge, a title or the text under another node, on another side or smaller; at each size they keep off the edges where a side allows it, but an edge alone never makes them smaller.
 

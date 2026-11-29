@@ -14,8 +14,8 @@ description: Animating Mermaid sequence diagrams with mermaid-stepper - particip
 
 - **Participants**, **messages** and **notes** can be named. None of them is a place, so items cannot be used.
 - Name a participant by its ID (`B` in `participant B as Browser`) or by its text in quotes (`"Browser"`). Participants are not numbered.
-- Name a message by its text in quotes or by `#n`. `#n` counts the messages in the order written, messages to oneself included. Notes, activations and frames (`loop`, `alt`...) are not counted.
-- A message is drawn only while both its participants are. Hide a participant and the messages that reach it go too.
+- Name a message by its text in quotes or by `#n`. `#n` counts the messages in the order written, messages to oneself included. Notes, activations and frames (`loop`, `alt`...) are not counted. With `autonumber 10 5`, the messages are drawn with 10, 15, 20...; `#2` is still the second one, drawn with 15.
+- A message is drawn only while both its participants are. Hide a participant and the messages that reach it go too, with its activations and the notes written beside or over it.
 - Activations, frames and boxes are not parts. They cannot be lit, shown or hidden.
 - `@item`, `@cap`, `busy` and items in events are mistakes here (`unsupported-event`).
 - `spacing wide` does not change a sequence diagram: it keeps Mermaid's spacing.
