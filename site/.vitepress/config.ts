@@ -3,6 +3,7 @@ import { defineConfig, type HeadConfig } from 'vitepress';
 import { finishBuild } from './build-end.ts';
 import { siteMarkdown } from './markdown.ts';
 import { addScriptColours, scriptColourCheck, scriptLanguages } from './script-colours.ts';
+import { jsonLd, pageAddress, pageStructuredData, socialHead } from './seo.js';
 import { NPM_URL, PACKAGE, REPO_URL, SITE_URL, TAGLINE } from './site.ts';
 
 const src = (file: string) => fileURLToPath(new URL(`../../src/${file}`, import.meta.url));
@@ -62,13 +63,18 @@ export default defineConfig({
   transformHead({ pageData }) {
     const head: HeadConfig[] = [];
     if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex' }]];
-    const pagePath = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '');
-    head.push(['link', { rel: 'canonical', href: `${SITE_URL}/${pagePath}` }]);
+    head.push(['link', { rel: 'canonical', href: `${SITE_URL}${pageAddress(pageData.relativePath)}` }]);
+    const facts = {
+      relativePath: pageData.relativePath,
+      title: pageData.title,
+      description: pageData.description,
+      titleTemplate: typeof pageData.frontmatter.titleTemplate === 'string' ? pageData.frontmatter.titleTemplate : undefined,
+    };
+    head.push(...socialHead(facts));
     // The Markdown version of the page, written beside it by build-end.ts.
     head.push(['link', { rel: 'alternate', type: 'text/markdown', href: `${SITE_URL}/${pageData.relativePath}` }]);
-    if (pageData.relativePath === 'index.md') {
-      head.push(['script', { type: 'application/ld+json' }, JSON.stringify(structuredData).replace(/</g, '\\u003c')]);
-    }
+    const data = pageData.relativePath === 'index.md' ? structuredData : pageStructuredData(facts);
+    head.push(['script', { type: 'application/ld+json' }, jsonLd(data)]);
     return head;
   },
   buildEnd: finishBuild,

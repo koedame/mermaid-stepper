@@ -1,13 +1,16 @@
-// After VitePress has written the pages: checks that every page has what a page needs, writes the
+// After VitePress has written the pages: checks that every page has what a page needs (the basics here, the
+// social cards, structured data and indexing in seo-check.ts), writes the
 // Markdown version of each page (page-markdown.ts), writes the
 // response headers with the hashes of the inline scripts the pages run, and writes llms.txt from
 // the pages that were built.
 import { createHash } from 'node:crypto';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { SiteConfig } from 'vitepress';
 import { loadExamples } from './examples.ts';
 import { pageMarkdown, renderedSources } from './page-markdown.ts';
+import { OG_IMAGE_PATH } from './seo.js';
+import { seoProblems } from './seo-check.js';
 import { REPO_URL, SITE_URL, TAGLINE } from './site.ts';
 
 const HEADERS_TEMPLATE = new URL('../_headers', import.meta.url);
@@ -124,6 +127,8 @@ export async function finishBuild(config: SiteConfig): Promise<void> {
     }
   }
   if (!htmlFiles(out).includes('404.html')) problems.push('no 404.html');
+  const imageFile = path.join(out, OG_IMAGE_PATH);
+  problems.push(...seoProblems(htmlFiles(out).map((file) => ({ file, html: readFileSync(path.join(out, file), 'utf8') })), existsSync(imageFile) ? readFileSync(imageFile) : null));
   if (problems.length > 0) throw new Error(`The built pages are missing parts:\n${problems.join('\n')}`);
 
   // In the order of the sidebar; the pages of the examples follow the gallery, in its order.

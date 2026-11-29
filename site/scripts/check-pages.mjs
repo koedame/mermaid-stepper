@@ -1,7 +1,7 @@
 // Opens every page of the built site in Chromium, served with the headers of _headers, and fails when
 // a page logs an error, breaks the Content-Security-Policy, asks for anything from another site, or has
-// a diagram that is not drawn or lists a mistake it should not. Then uses the playground and the
-// switch between light and dark. With --screenshots <folder>, also saves pictures of the main pages
+// a diagram that is not drawn or lists a mistake it should not, or has no card for a shared link (title,
+// description, a 1200x630 picture that is served). Then uses the playground and the switch between light and dark. With --screenshots <folder>, also saves pictures of the main pages
 // at a desktop and a phone width, light and dark; with --base <address>, checks that server instead.
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -86,6 +86,7 @@ const sitemap = readFileSync(path.join(DIST, 'sitemap.xml'), 'utf8');
 const pages = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].slice(SITE.length) || '/');
 const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
 let diagrams = 0;
+const cards = new Map();
 for (const address of pages) {
   const { page, response } = await open(context, address);
   if (response?.status() !== 200) problems.push(`${address}: status ${response?.status()}`);
@@ -99,6 +100,23 @@ for (const address of pages) {
     if (md.status() !== 200) problems.push(`${address}: the Markdown version ${alternate} answers status ${md.status()}`);
     else if (!(md.headers()['content-type'] ?? '').startsWith('text/markdown')) problems.push(`${address}: ${alternate} is sent as ${md.headers()['content-type']}`);
     else if (!/^# \S/.test(text) || /<!--|<<<|@include|<(Example|Mermaid|ClientOnly)/.test(text.replace(/```[\s\S]*?```/g, ''))) problems.push(`${address}: ${alternate} is not clean Markdown`);
+  }
+  // The card of the page: the picture og:image names is served, as a PNG of 1200x630, and the page's own tags agree with its address.
+  const og = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('meta[property^="og:"], meta[name^="twitter:"]')].map((m) => [m.getAttribute('property') ?? m.getAttribute('name'), m.content])));
+  const canonical = await page.locator('link[rel="canonical"]').first().getAttribute('href');
+  if (!og['og:title'] || !og['og:description']) problems.push(`${address}: no og:title or og:description`);
+  if (og['og:url'] !== canonical) problems.push(`${address}: og:url ${og['og:url']} is not the canonical address ${canonical}`);
+  if (og['twitter:card'] !== 'summary_large_image') problems.push(`${address}: twitter:card is ${og['twitter:card']}`);
+  if (!cards.has(og['og:image'])) {
+    const image = await context.request.get(base + new URL(og['og:image'] ?? SITE).pathname);
+    const bytes = await image.body();
+    // The width and height of a PNG are in its header, after the 8-byte signature and the 8 bytes that open the first chunk.
+    const size = bytes.length >= 24 ? `${bytes.readUInt32BE(16)}x${bytes.readUInt32BE(20)}` : 'not a PNG';
+    cards.set(og['og:image'], true);
+    if (image.status() !== 200) problems.push(`${address}: og:image ${og['og:image']} answers status ${image.status()}`);
+    else if ((image.headers()['content-type'] ?? '') !== 'image/png') problems.push(`og:image is sent as ${image.headers()['content-type']}`);
+    else if (size !== '1200x630') problems.push(`og:image is ${size}, not 1200x630`);
+    else if (bytes.length >= 1_000_000) problems.push(`og:image is ${bytes.length} bytes, not under 1 MB`);
   }
   await page.close();
 }
