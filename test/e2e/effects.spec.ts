@@ -159,6 +159,7 @@ const lighting = (nodes: string[]) => nodes.flatMap((n, k) => [`  %% @step s${k 
 
 /** Diagrams whose nodes have different fills: themes, class definitions and styles, with the nodes each step lights. */
 const FILLS: [string, string][] = [
+  ['nodes whose box Mermaid draws as a group of shapes (a stadium, a double circle, a flag, a document, a delay)', `flowchart LR\n  a([Stadium]) --> b(((Double))) --> c>Flag] --> d@{ shape: doc, label: "Document" } --> e@{ shape: delay, label: "Delay" }\n${lighting(['a', 'b', 'c', 'd', 'e'])}`],
   ['most nodes in a dark class and one plain node', `flowchart LR\n  a[One] --> b[Two] --> c[Three] --> d[Four] --> e[Plain]\n  classDef dark fill:#222,color:#fff\n  class a,b,c,d dark\n${lighting(['a', 'e'])}`],
   ['the dark theme, most nodes in a light class and one plain node', `%%{init: {'theme':'dark'}}%%\nflowchart LR\n  a[One] --> b[Two] --> c[Three] --> d[Plain]\n  classDef light fill:#f5f5f5,color:#111\n  class a,b,c light\n${lighting(['a', 'd'])}`],
   ['one node in a dark class', `flowchart LR\n  a[Plain] --> b[Dark node] --> c[Plain two] --> d[Plain three]\n  classDef dark fill:#222,color:#fff,stroke:#000\n  class b dark\n${lighting(['a', 'b', 'c'])}`],

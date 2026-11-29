@@ -124,6 +124,14 @@ describe('events of @do', () => {
   });
 });
 
+describe('quoted names', () => {
+  test('when an event quotes a name with a space (a quoted entity or requirement name), the name is the text in quotes, which the drawing matches', () => {
+    const { script, errors } = parse(['erDiagram', '  "DELIVERY ADDRESS" ||--o{ ORDER : has', '  %% @step s', '  %% @do x ORDER -> "DELIVERY ADDRESS"'].join('\n'));
+    expect(errors).toEqual([]);
+    expect(script?.steps[0]?.events).toEqual([{ type: 'move', item: 'x', from: 'ORDER', to: '"DELIVERY ADDRESS"', not: [], line: 4 }]);
+  });
+});
+
 describe('reserved words', () => {
   test('when a node is named ok, "X ok -> mgr" is bad-do because words are left over', () => {
     const { errors } = parse('flowchart LR\n ok --> mgr\n %% @step s\n %% @do X ok -> mgr');

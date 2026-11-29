@@ -1,0 +1,20 @@
+radar-beta
+  title Two databases for a new service
+  axis speed["Speed"], scale["Scale"], ops["Easy to run"], cost["Low cost"], tools["Tooling"]
+  curve pg["Postgres"]{4, 3, 5, 4, 5}
+  curve cass["Cassandra"]{4, 5, 2, 3, 2}
+  max 5
+  min 0
+
+  %% @title Which database fits the new service
+  %% @claim Cassandra is ahead only on scale; for a team of three, Postgres is easier to run on every other axis
+  %% @hide cass
+  %% @step Postgres: strong on running it and on its tools
+  %% @do focus pg
+  %% @step Cassandra: wider on one axis only
+  %% @do show cass
+  %% @step Scale: the axis where Cassandra wins
+  %% @do focus scale
+  %% @step Running it: the axis a small team feels every day
+  %% @do focus "Easy to run"
+  %% @do note "Easy to run" on call for three people

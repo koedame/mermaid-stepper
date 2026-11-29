@@ -8,7 +8,7 @@ A diagram that moves is not yet a diagram that explains. When the motion does no
 
 ## When to animate
 
-Animate when the point is a change over time: something arrives, waits, is processed, is sent back, or goes round a loop. When nothing changes over time, a plain diagram says it better. mermaid-stepper animates flowcharts and state diagrams only; see [Other diagram types](/diagrams/other).
+Animate when the point is a change over time: something arrives, waits, is processed, is sent back, or goes round a loop. When nothing changes over time, a plain diagram says it better. mermaid-stepper animates most Mermaid diagram types; [Diagram types](/diagrams/other) lists them.
 
 ## The five steps
 

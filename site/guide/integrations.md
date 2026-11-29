@@ -28,7 +28,7 @@ flowchart LR
   %% @do A -&gt; w
 </pre>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.1.0/dist/mermaid-stepper.min.js" integrity="sha384-QN8UN43C5iG5FtaDlyrvAwK4l+JKlYOb0tCOOuaI/Z+4lD357kmUJ0qIWvPVnISw" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.3.0/dist/mermaid-stepper.min.js" integrity="sha384-hw9s8dBC6PpNioIEyNYEmG2Rcv26EKXkVgo2iy2LDaffvDYAucbKP7A2NdgO6nzM" crossorigin="anonymous"></script>
 ```
 
 Checked with Mermaid 12.4.0 and mermaid-stepper 0.1.0 (the same two files, served from the page's own site).
@@ -40,6 +40,7 @@ Draw in an effect, and draw again when the source changes. The `cancelled` flag 
 ```jsx
 import { useEffect, useRef } from 'react';
 import mermaid from 'mermaid';
+import 'd3-transition';
 import { install } from 'mermaid-stepper';
 
 install(mermaid);
@@ -64,6 +65,8 @@ export function Diagram({ source }) {
 }
 ```
 
+`import 'd3-transition'` is for Mermaid's own tooltips on the nodes of a flowchart. In a production build of Mermaid 12.4.0 from npm, made with Vite 8.4.0 or esbuild 0.28.2, the console shows `TypeError: … transition is not a function` each time the pointer leaves a node of a flowchart, with or without mermaid-stepper; with the import (d3-transition 3.0.2), it does not. Vite's development server does not show it. Install it next to Mermaid (`npm install d3-transition`). Mermaid's `mermaid.min.js`, loaded with a script tag as on the plain HTML page above, does not need it.
+
 Checked with React 19.3.1, Vite 8.4.0 and Mermaid 12.4.0, in a production build and in the development server with Strict Mode: a diagram, a new source given to it, and the component taken out and put back.
 
 ## Vue
@@ -71,6 +74,7 @@ Checked with React 19.3.1, Vite 8.4.0 and Mermaid 12.4.0, in a production build 
 ```vue
 <script>
 import mermaid from 'mermaid';
+import 'd3-transition';
 import { install } from 'mermaid-stepper';
 
 install(mermaid);
@@ -100,6 +104,8 @@ watch(() => props.source, draw);
   <div ref="host"></div>
 </template>
 ```
+
+`import 'd3-transition'` is there for the same reason as in the React example.
 
 Checked with Vue 3.5.46, Vite 8.4.0 and Mermaid 12.4.0, in a production build: a diagram, a new source given to it, and the component taken out and put back.
 
@@ -136,10 +142,13 @@ export default {
 ```js
 // src/mermaid-stepper.js
 import mermaid from 'mermaid';
+import 'd3-transition';
 import { install } from 'mermaid-stepper';
 
 install(mermaid);
 ```
+
+`import 'd3-transition'` is there for the same reason as in the React example: without it, a production build with Docusaurus 3.10.2 (webpack 5.113.0) and Mermaid 11.17.2 shows the same error when the pointer leaves a node of a flowchart.
 
 Install Mermaid in the site itself, next to mermaid-stepper, so the theme and mermaid-stepper share one copy (`npm ls mermaid` shows one, the others "deduped"). With two copies, diagrams drawn by the other copy stay static.
 

@@ -5,9 +5,15 @@ type Stepper = typeof import('mermaid-stepper');
 
 let loading: Promise<{ mermaid: Mermaid; stepper: Stepper }> | undefined;
 
-/** Mermaid with mermaid-stepper attached. Both are loaded the first time a page needs them. */
+/**
+ * Mermaid with mermaid-stepper attached. Both are loaded the first time a page needs them.
+ *
+ * d3-transition is loaded with them: Mermaid's flowchart tooltips call `transition()` on a d3
+ * selection, which d3-transition adds when it loads. Mermaid imports it only through `d3`, whose
+ * package says it has no side effects, so the bundle leaves it out unless it is imported here.
+ */
 export function load(): Promise<{ mermaid: Mermaid; stepper: Stepper }> {
-  loading ??= Promise.all([import('mermaid'), import('mermaid-stepper')]).then(([m, stepper]) => {
+  loading ??= Promise.all([import('mermaid'), import('mermaid-stepper'), import('d3-transition')]).then(([m, stepper]) => {
     const mermaid = m.default;
     stepper.install(mermaid);
     return { mermaid, stepper };

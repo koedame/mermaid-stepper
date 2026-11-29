@@ -1,0 +1,25 @@
+---
+description: Animating Mermaid XY charts with mermaid-stepper - the bars of each category lit, shown and hidden by number or label, to show where a trend breaks.
+---
+
+# XY chart
+
+`xychart` and `xychart-beta` charts can be animated. Nothing moves in an XY chart: a step lights, shows or hides its columns, the bars and the category at one place on the x-axis.
+
+```mermaid
+<!--@include: ../../examples/xychart.mmd-->
+```
+
+## Parts
+
+- **Columns** are the parts: one for each category on the x-axis (or each value, on a numeric x-axis), with the bars of every series there and the texts over them.
+- Columns have no IDs. Name one by its category as drawn, in quotes (`"Mar"`), or by a number. A category written without quotes is drawn without its spaces (`[A long name]` is drawn `Alongname`); quote it in the chart to keep them.
+- `#n` counts the columns from the first category. Ranges are handy here: `@hide #4..` and then `show #4..` brings in the second half of a year.
+- A lit column is outlined around its bars, so their colours stay as they are. A column of a line only is outlined by a box around its category and its points.
+- A line is one path in Mermaid's drawing: hiding a column takes away its bars and its category, but not its point on a line.
+- Items, `@cap` and `busy` cannot be used (`unsupported-event`). `focus`, `show`, `hide`, `note` and `flag` can.
+- A horizontal chart (`xychart horizontal`) works the same way.
+
+## Example
+
+In the gallery: [one month broke the trend](/examples/xychart). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

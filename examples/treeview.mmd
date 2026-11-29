@@ -1,0 +1,28 @@
+treeView-beta
+    my-app/
+        src/
+            app.ts
+            helpers.ts
+            lib/
+                format.ts
+                dates.ts
+        tests/
+            app.test.ts
+        package.json
+
+  %% @title Splitting a helpers file
+  %% @claim One file that does two jobs becomes a folder with a file for each job
+  %% @item F formatting tone=2 w=80
+  %% @item D dates tone=3 w=50
+  %% @hide "lib" "format.ts" "dates.ts"
+  %% @step Before: helpers.ts both formats text and works out dates
+  %% @do F at "helpers.ts"
+  %% @do D at "helpers.ts"
+  %% @step Folder: a lib folder is made for code the app shares
+  %% @do show "lib"
+  %% @step Split: each job moves to a file of its own
+  %% @do show "format.ts" "dates.ts"
+  %% @do F -> "format.ts"
+  %% @do D -> "dates.ts"
+  %% @step Remove: helpers.ts is empty now, so it goes
+  %% @do hide "helpers.ts"

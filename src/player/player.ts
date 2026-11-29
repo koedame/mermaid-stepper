@@ -1,15 +1,18 @@
-import type { DiagramMap } from '../diagram/read.js';
+import type { DiagramMap, Part } from '../diagram/read.js';
 import { hasSize, readDiagram } from '../diagram/read.js';
 import type { Options, Script, ScriptError, ScriptEvent, Step } from '../script/types.js';
 import { LIMITS } from '../script/types.js';
 import type { World } from '../script/timeline.js';
 import { buildTimeline, Notes } from '../script/timeline.js';
 import { isError, parseEvent } from '../script/event.js';
-import { sortErrors } from '../script/parse.js';
+import { syntaxOf } from '../script/kinds.js';
+import { isGraphKind } from '../diagram/kinds/graph.js';
+import { cut, partName, resolveParts, structureOf } from './resolve.js';
+import { dropUnavailableNumbers, sortErrors } from '../script/parse.js';
 import { Budget } from '../script/budget.js';
 import { toNumber } from '../script/options.js';
 import { diagramColors, type NodeColors } from './colors.js';
-import { fillLegend } from './legend.js';
+import { ACTIVE_PARTS, fillLegend } from './legend.js';
 import { Overlay, type Scene } from './overlay.js';
 import type { Busy, StepPlan } from './plan.js';
 import { planSteps, usedEffects } from './plan.js';
@@ -47,6 +50,11 @@ const EVENT = {
 } as const;
 
 const SVG_ATTRS = ['viewBox', 'width', 'height', 'style', 'role', 'aria-label'] as const;
+/** Added to the label of a diagram that hides parts. */
+const HIDDEN_PARTS = 'Some parts appear in later steps; the Mermaid view shows the whole diagram.';
+/** How many parts a sentence read out names before it says how many more there are, and how long a name it reads. */
+const SAID_PARTS = 5;
+const SAID_NAME = 40;
 const PAD = 12;
 /** How many mistakes `push` adds to the list; after them, one entry says that later ones are not listed. @internal */
 export const PUSH_MISTAKES = 100;
@@ -57,46 +65,21 @@ export const PUSH_MISTAKES = 100;
  */
 export const MIN_PLAYED_STEP_MS = 200;
 
-/** Numbers the players, so that each one's highlight rules apply to its own wrapper only. */
-let playerCount = 0;
+/**
+ * Numbers the players, so that each one's highlight rules apply to its own wrapper only. The count
+ * is kept on the global object, so that two copies of the library on one page (a script file and
+ * a module, say) never give two players the same number.
+ */
+const PLAYER_COUNT = Symbol.for('mermaid-stepper.player-count');
+function nextPlayerNumber(): number {
+  const shared = globalThis as unknown as Record<symbol, { n: number } | undefined>;
+  const count = (shared[PLAYER_COUNT] ??= { n: 0 });
+  return ++count.n;
+}
 /** Said once a page: a drawing without a viewBox cannot be widened to hold the items beside its outer nodes. */
 let warnedViewBox = false;
 
 const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-/** Removes events that name nodes the diagram does not have, and reports them. */
-function dropUnknownNodes(script: Script, map: DiagramMap, errors: ScriptError[]): Script {
-  const known = (id: string, line: number | null, what: string): boolean => {
-    if (map.nodes.has(id)) return true;
-    errors.push({ kind: 'unknown-node', line, message: `${what} "${id}" is not a node of this diagram` });
-    return false;
-  };
-  const eventOk = (e: ScriptEvent): boolean => {
-    switch (e.type) {
-      case 'move':
-        return (e.from === null || known(e.from, e.line, 'Node')) && known(e.to, e.line, 'Node') && e.not.every((x) => known(x, e.line, 'Node'));
-      case 'bounce':
-        return (e.from === null || known(e.from, e.line, 'Node')) && known(e.via, e.line, 'Node') && (e.to === null || known(e.to, e.line, 'Node'));
-      case 'at':
-        return known(e.node, e.line, 'Node');
-      case 'copy':
-        return known(e.to, e.line, 'Node');
-      case 'busy':
-      case 'flag':
-      case 'note':
-        return known(e.node, e.line, 'Node');
-      default:
-        return true;
-    }
-  };
-  return {
-    ...script,
-    caps: script.caps.filter((c) => known(c.node, c.line, '@cap node')),
-    notes: script.notes.filter((n) => known(n.node, n.line, '@note node')),
-    items: script.items.map((d) => (d.at !== null && !known(d.at, d.line, `"at" of @item ${d.id}:`) ? { ...d, at: null } : d)),
-    steps: script.steps.map((s) => ({ ...s, events: s.events.filter(eventOk) })),
-  };
-}
 
 /**
  * Plays one scripted diagram: draws the overlay for (step, progress), runs the controls, and
@@ -112,6 +95,8 @@ export class Player {
   private plans: StepPlan[] = [];
   private busy: Busy[] = [];
   private map: DiagramMap;
+  /** The source Mermaid drew the diagram from, which some kinds are read with. */
+  private readonly source: string;
   private overlay: Overlay | null = null;
   /** The colours of each node as Mermaid drew it, read when the diagram is laid out. */
   private colors: { nodes: Map<string, NodeColors>; dark: boolean } = { nodes: new Map(), dark: false };
@@ -164,11 +149,12 @@ export class Player {
   private readonly onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void;
 
   /** @internal Players are made by the library; pages get them from `attach`, `get` and `players`. */
-  constructor(host: HTMLElement, svg: SVGSVGElement, script: Script, errors: ScriptError[], map: DiagramMap, options: Options, onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void) {
+  constructor(host: HTMLElement, svg: SVGSVGElement, script: Script, errors: ScriptError[], map: DiagramMap, source: string, options: Options, onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void) {
     this.element = host;
     this.svg = svg;
     this.options = options;
     this.map = map;
+    this.source = source;
     this.onDestroy = onDestroy;
     this.errorList = errors.slice();
     this.speed = options.speed;
@@ -177,13 +163,13 @@ export class Player {
 
     this.budget.take(script.items.map((d) => d.id), script.notes.map((n) => n.node));
     for (const s of script.steps) this.budget.takeEvents(s.events);
-    const checked = dropUnknownNodes(script, map, this.errorList);
+    const checked = resolveParts(script, map, this.errorList);
     this.script = this.replay(checked);
     this.errorList = sortErrors(this.errorList);
 
     ensureStyles(host);
     this.saved = { attrs: new Map(SVG_ATTRS.map((a) => [a, svg.getAttribute(a)])), parent: svg.parentNode ?? host };
-    this.root = htmlEl('div', { class: 'ms-player', 'data-ms-player': ++playerCount });
+    this.root = htmlEl('div', { class: 'ms-player', 'data-ms-player': nextPlayerNumber() });
     const title = this.script.title;
     if (title) htmlEl('div', { 'data-ms-part': 'title' }, title, this.root);
     if (this.script.claim) htmlEl('p', { 'data-ms-part': 'claim' }, this.script.claim, this.root);
@@ -199,12 +185,15 @@ export class Player {
 
     this.saved.parent.insertBefore(this.root, svg);
     this.stage.appendChild(svg);
+    // A diagram that hides parts says that the Mermaid view has them all.
+    const hiding = this.script.hidden.length > 0 || this.script.steps.some((s) => s.events.some((e) => e.type === 'show' || e.type === 'hide'));
+    const label = `${title || 'Diagram'}${hiding ? `${/[.!?]$/.test(title ?? '') ? '' : '.'} ${HIDDEN_PARTS}` : ''}`;
     svg.setAttribute('role', 'img');
-    svg.setAttribute('aria-label', title || 'Diagram');
+    svg.setAttribute('aria-label', label);
     if (this.controlsShown) {
       this.stage.tabIndex = 0;
       this.stage.setAttribute('role', 'group');
-      this.stage.setAttribute('aria-label', title || 'Diagram');
+      this.stage.setAttribute('aria-label', label);
       this.stage.setAttribute('aria-keyshortcuts', 'ArrowLeft ArrowRight Space Home');
       this.stage.addEventListener('keydown', this.onKey);
     }
@@ -220,9 +209,10 @@ export class Player {
       else if (options.view === 'mermaid') this.setView('mermaid');
       else this.render();
     } catch (error) {
-      // The caller puts the drawing back; nothing of this player may carry on.
+      // The caller puts the drawing back; nothing of this player may carry on, nor stay on Mermaid's elements.
       this.resizeWatch?.disconnect();
       this.resizeWatch = null;
+      this.overlay?.remove();
       throw error;
     }
     this.building = false;
@@ -374,7 +364,10 @@ export class Player {
     const step = this.readPushed(input);
     if (step) {
       const lines = this.errorList.length;
-      const checked = dropUnknownNodes({ ...this.script, steps: [step] }, this.map, this.errorList);
+      // Numbers the source says cannot be trusted are refused as in the script written in it, then
+      // the names are matched with the drawing, which refuses numbers it does not keep.
+      const read = dropUnavailableNumbers(this.source, { ...this.script, items: [], caps: [], notes: [], hidden: [], steps: [step] }, this.errorList);
+      const checked = resolveParts(read, this.map, this.errorList);
       const added = checked.steps[0] as Step;
       const atEnd = this.stepNo === this.total && this.progress >= 1;
       this.script = this.replay({ ...this.script, steps: [...this.script.steps, added] });
@@ -460,7 +453,7 @@ export class Player {
 
   /** Plays the script through and keeps the result; adds any `unknown-item` it finds. */
   private replay(script: Script): Script {
-    const timeline = buildTimeline(script);
+    const timeline = buildTimeline(script, structureOf(this.map));
     this.errorList.push(...timeline.errors);
     this.worlds = timeline.worlds;
     this.notes = timeline.notes;
@@ -500,10 +493,12 @@ export class Player {
   private warnStraightLines(): void {
     if (this.warnedStraight || this.map.unmatched === 0) return;
     const straight = new Set<string>();
+    const byKey = new Map(this.map.parts.map((p) => [p.key, p]));
+    const name = (key: string) => (isGraphKind(this.script.kind) ? key : partName(byKey.get(key) as Part));
     for (const plan of this.plans) {
       for (const m of plan.moves) {
         const to = m.via ?? m.to;
-        if (!m.copy && !edgeBetween(this.map.edges, m.from, to)) straight.add(`${m.from} -> ${to}`);
+        if (!m.copy && !edgeBetween(this.map.edges, m.from, to)) straight.add(`${name(m.from)} -> ${name(to)}`);
       }
     }
     if (straight.size === 0) return;
@@ -546,7 +541,7 @@ export class Player {
   /** A diagram drawn while hidden has no sizes yet; lay it out once it is shown. */
   private waitForSize(): void {
     this.resizeWatch = new ResizeObserver(() => this.guard('layout', () => {
-      const map = readDiagram(this.svg);
+      const map = readDiagram(this.svg, this.script.kind, this.source);
       if (!map || !hasSize(map)) {
         // Shown, but still no node to read: the drawing has a shape this library does not know.
         const box = this.svg.getBoundingClientRect();
@@ -625,7 +620,14 @@ export class Player {
     legend.open = this.options.legend === 'open';
     this.parts.legend = legend;
     this.parts.legendList = list;
-    fillLegend(list, usedEffects(this.script), this.script.legend);
+    this.fillLegendList();
+  }
+
+  /** The legend's rows: in the kinds that are not nodes and edges, parts are outlined, and items are there only when the script has some. */
+  private fillLegendList(): void {
+    if (!this.parts.legendList) return;
+    const graph = isGraphKind(this.script.kind);
+    fillLegend(this.parts.legendList, usedEffects(this.script, graph), this.script.legend, graph ? {} : { active: ACTIVE_PARTS });
   }
 
   private fillSteps(): void {
@@ -643,7 +645,7 @@ export class Player {
 
   private refreshParts(): void {
     this.fillSteps();
-    if (this.parts.legendList) fillLegend(this.parts.legendList, usedEffects(this.script), this.script.legend);
+    this.fillLegendList();
     this.overlay?.setScene(this.scene());
     this.fitViewBox();
     this.warnStraightLines();
@@ -702,7 +704,7 @@ export class Player {
     const events: ScriptEvent[] = [];
     const mistakes: ScriptError[] = [];
     for (const text of list) {
-      const e = parseEvent(text, null);
+      const e = parseEvent(text, null, syntaxOf(this.script.kind));
       if (!isError(e)) events.push(e);
       else if (e.kind === 'over-limit') return refuse('over-limit', e.message);
       else mistakes.push(e);
@@ -846,8 +848,25 @@ export class Player {
     if (this.overlay) {
       if (this.currentView === 'overview') this.overlay.draw(0, 1, this.overviewGroup);
       else if (this.currentView === 'anim') this.overlay.draw(this.stepNo, this.progress);
+      if (this.overlay.waitsForLayout) this.drawWhenShown();
     }
     this.sync();
+  }
+
+  /**
+   * A part was to be outlined while the drawing was hidden (in a closed details element, say), with
+   * no positions to copy: draws again once the drawing has a size, as for a diagram drawn while hidden.
+   */
+  private drawWhenShown(): void {
+    if (this.resizeWatch || typeof ResizeObserver !== 'function') return;
+    this.resizeWatch = new ResizeObserver(() => this.guard('layout', () => {
+      const box = this.svg.getBoundingClientRect();
+      if (!(box.width > 0 && box.height > 0)) return;
+      this.resizeWatch?.disconnect();
+      this.resizeWatch = null;
+      this.render();
+    }));
+    this.resizeWatch.observe(this.svg);
   }
 
   /** Brings the controls in line with the state. */
@@ -888,8 +907,31 @@ export class Player {
     if (p.live && this.announced !== this.stepNo && this.currentView === 'anim' && !this.playing) {
       this.announced = this.stepNo;
       const step = this.script.steps[this.stepNo - 1];
-      if (!this.building) p.live.textContent = step ? (step.caption ? `${step.name}: ${step.caption}` : step.name) : 'Before start';
+      const said = step ? (step.caption ? `${step.name}: ${step.caption}` : step.name) : 'Before start';
+      const changes = this.changesSaid(this.plans[this.stepNo - 1]);
+      if (!this.building) p.live.textContent = changes === '' ? said : `${said}${/[.!?]$/.test(said) ? '' : '.'} ${changes}`;
     }
+  }
+
+  /** What a step lights, shows and hides, in sentences read out with its name; empty when it does none of these. */
+  private changesSaid(plan: StepPlan | undefined): string {
+    if (!plan) return '';
+    const byKey = new Map(this.map.parts.map((p) => [p.key, p]));
+    const names = (keys: string[]): string => {
+      const said = keys.slice(0, SAID_PARTS).map((k) => {
+        const p = byKey.get(k);
+        // A part with no text and no ID (a commit written without one) is read out by its role and number.
+        const name = p ? (p.text ?? p.id ?? (p.number !== null ? `${p.role} ${p.number}` : partName(p))) : k;
+        return cut(name, SAID_NAME);
+      });
+      const more = keys.length - said.length;
+      return more > 0 ? `${said.join(', ')} and ${more} more` : said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said.join('');
+    };
+    const out: string[] = [];
+    if (plan.focused.length > 0) out.push(`Look at: ${names(plan.focused)}.`);
+    if (plan.shown.length > 0) out.push(`Now shown: ${names(plan.shown)}.`);
+    if (plan.hidden.length > 0) out.push(`No longer shown: ${names(plan.hidden)}.`);
+    return out.join(' ');
   }
 
   private readonly onKey = (ev: KeyboardEvent): void => {

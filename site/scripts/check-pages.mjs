@@ -41,6 +41,22 @@ async function open(context, address, { missing = false } = {}) {
   return { page, response };
 }
 
+/**
+ * For each element matching `selector`, the labels of its drawing that are larger where they are drawn
+ * than the box Mermaid made for them. Mermaid sizes a box from its label measured outside the page, so a
+ * style of the page that changes the label (the line height of a paragraph, say) makes it stick out of
+ * the box. Runs in the page.
+ */
+const spillOf = (selector) => [...document.querySelectorAll(selector)].map((root) => [...root.querySelectorAll('svg foreignObject')].flatMap((fo) => {
+  const label = fo.firstElementChild;
+  if (!label) return [];
+  const height = Number(fo.getAttribute('height'));
+  const width = Number(fo.getAttribute('width'));
+  return label.offsetHeight > height + 0.5 || label.offsetWidth > width + 0.5
+    ? [`"${(label.textContent ?? '').trim()}" is ${label.offsetWidth}x${label.offsetHeight} in a ${width}x${height} box`]
+    : [];
+}));
+
 /** Waits until every diagram of the page is drawn or has failed, and checks what it shows. */
 async function checkDiagrams(page, where) {
   await page.waitForFunction(() => document.querySelectorAll('.ms-figure.is-drawing').length === 0, null, { timeout: 30_000 }).catch(() => {
@@ -54,11 +70,13 @@ async function checkDiagrams(page, where) {
     mistakes: [...f.querySelectorAll('[data-ms-part="errors"] li')].map((li) => li.textContent),
     player: f.querySelector('[data-ms-part="stage"]') !== null,
   })));
+  const spills = await page.evaluate(spillOf, '.ms-figure');
   found.forEach((f, i) => {
     const which = `${where}: diagram ${i + 1}`;
     if (f.failed !== null) problems.push(`${which} was not drawn: ${f.failed}`);
     else if (f.expected && f.mistakes.length === 0) problems.push(`${which} is an example of a mistake, but none is listed`);
     else if (!f.expected && f.mistakes.length > 0) problems.push(`${which} lists mistakes: ${f.mistakes.join(' / ')}`);
+    if (spills[i].length > 0) problems.push(`${which} has a label that does not fit its box: ${spills[i].join('; ')}`);
   });
   return found;
 }
@@ -72,6 +90,16 @@ for (const address of pages) {
   const { page, response } = await open(context, address);
   if (response?.status() !== 200) problems.push(`${address}: status ${response?.status()}`);
   diagrams += (await checkDiagrams(page, address)).length;
+  // The Markdown version the page names in its <head> is there, is Markdown, and opens with the page's heading.
+  const alternate = await page.locator('link[rel="alternate"][type="text/markdown"]').first().getAttribute('href');
+  if (alternate === null) problems.push(`${address}: no link to a Markdown version`);
+  else {
+    const md = await context.request.get(base + alternate.slice(SITE.length));
+    const text = await md.text();
+    if (md.status() !== 200) problems.push(`${address}: the Markdown version ${alternate} answers status ${md.status()}`);
+    else if (!(md.headers()['content-type'] ?? '').startsWith('text/markdown')) problems.push(`${address}: ${alternate} is sent as ${md.headers()['content-type']}`);
+    else if (!/^# \S/.test(text) || /<!--|<<<|@include|<(Example|Mermaid|ClientOnly)/.test(text.replace(/```[\s\S]*?```/g, ''))) problems.push(`${address}: ${alternate} is not clean Markdown`);
+  }
   await page.close();
 }
 {
@@ -109,7 +137,162 @@ for (const address of pages) {
   await page.locator('.ms-playground-diagram [data-ms-part="title"]', { hasText: 'How a cache works' }).waitFor({ timeout: 10_000 }).catch(() => {
     problems.push(`${where}: choosing an example does not draw it`);
   });
+  for (const label of (await page.evaluate(spillOf, '.ms-playground-diagram')).flat()) problems.push(`${where}: a label does not fit its box: ${label}`);
   await page.close();
+}
+
+// The playground's editor: the coloured copy under the transparent textarea follows typing, pasting and
+// undoing, is as wide and tall as the textarea's own text and moves with its scrolling, gives way to an
+// input method while it composes, marks the lines with a mistake, and draws again only the lines that
+// changed in a source at the length limit. Tab leaves the editor.
+{
+  const where = '/playground (editor)';
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
+  const { page } = await open(ctx, '/playground');
+  const area = page.locator('textarea:not([disabled])');
+  await area.waitFor();
+  const copy = '.ms-playground-paint > div';
+  const shown = () => page.evaluate((c) => document.querySelector(c).textContent === `${document.querySelector('textarea').value}\n`, copy);
+  const lastLine = () => page.evaluate((c) => [...document.querySelector(c).lastElementChild.children].map((p) => `${p.className}:${p.textContent}`).join(' '), copy);
+  const paste = async (text) => {
+    await page.evaluate((t) => navigator.clipboard.writeText(t), text);
+    await page.keyboard.press('Control+V');
+  };
+  if ((await page.getByRole('textbox', { name: 'Source', exact: true }).count()) !== 1) problems.push(`${where}: the textarea is not named "Source"`);
+
+  await area.focus();
+  await page.keyboard.press('Control+End');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('  %% @do F -> w');
+  if (!(await shown()) || (await lastLine()) !== 'ms-hl-directive:%% ms-hl-directive:@do ms-hl-item:F ms-hl-word:-> ms-hl-node:w') {
+    problems.push(`${where}: a typed script line is not shown with its colours (${await lastLine()})`);
+  }
+  const typed = await area.inputValue();
+  await paste('\n  %% @step Pasted: from the clipboard');
+  if (!(await shown()) || !(await lastLine()).startsWith('ms-hl-directive:%% ms-hl-directive:@step ms-hl-name:Pasted ms-hl-word::')) {
+    problems.push(`${where}: a pasted script line is not shown with its colours (${await lastLine()})`);
+  }
+  await page.keyboard.press('Control+Z');
+  if ((await area.inputValue()) !== typed || !(await shown())) problems.push(`${where}: undoing the paste does not bring back the text before it, with its colours`);
+
+  // A line that cannot be read: its number is marked once the diagram is drawn again.
+  await page.keyboard.type('\n  %% @do F');
+  const line = typed.split('\n').length + 1;
+  await page.waitForFunction((n) => document.querySelector('.ms-playground-gutter .is-mistake')?.textContent === String(n), line, { timeout: 10_000 }).catch(() => {
+    problems.push(`${where}: the number of line ${line}, which has a mistake, is not marked`);
+  });
+
+  // A long line: the copy's letters are as wide as the textarea's, its lines as tall, and it moves with the scrolling.
+  await page.keyboard.type(`\n  %% @step Long: ${'a caption that goes on, '.repeat(6)}end`);
+  const fit = await page.evaluate((c) => {
+    const t = document.querySelector('textarea');
+    const root = document.querySelector(c);
+    const style = getComputedStyle(t);
+    const range = document.createRange();
+    let widest = 0;
+    for (const l of root.children) {
+      range.selectNodeContents(l);
+      const rects = [...range.getClientRects()];
+      if (rects.length > 0) widest = Math.max(widest, Math.max(...rects.map((r) => r.right)) - Math.min(...rects.map((r) => r.left)));
+    }
+    // Chromium counts the left padding of a textarea in its scroll width, and both paddings in its scroll height.
+    return {
+      width: [t.scrollWidth - parseFloat(style.paddingLeft), widest],
+      height: [t.scrollHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom), root.getBoundingClientRect().height],
+    };
+  }, copy);
+  for (const [what, [own, copied]] of Object.entries(fit)) {
+    if (Math.abs(own - copied) > 1) problems.push(`${where}: the textarea's text is ${own}px in ${what}, its coloured copy ${copied}px`);
+  }
+  await area.evaluate((t) => {
+    t.scrollLeft = t.scrollWidth;
+    t.scrollTop = t.scrollHeight;
+  });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  // Where the textarea's first letter is: its content box, less what it is scrolled by.
+  const moved = await page.evaluate((c) => {
+    const t = document.querySelector('textarea');
+    const style = getComputedStyle(t);
+    const box = t.getBoundingClientRect();
+    const at = document.querySelector(c).getBoundingClientRect();
+    return {
+      copy: [at.left, at.top],
+      textarea: [box.left + t.clientLeft + parseFloat(style.paddingLeft) - t.scrollLeft, box.top + t.clientTop + parseFloat(style.paddingTop) - t.scrollTop],
+    };
+  }, copy);
+  if (moved.copy.some((v, i) => Math.abs(v - moved.textarea[i]) > 0.5)) {
+    problems.push(`${where}: scrolled to the end, the coloured copy starts at ${moved.copy}, the textarea's text at ${moved.textarea}`);
+  }
+
+  // An input method (Chromium's, through the DevTools protocol): while it composes, the textarea shows its own text.
+  const cdp = await ctx.newCDPSession(page);
+  await page.keyboard.press('Control+End');
+  await page.keyboard.type('\n  %% @step ');
+  await cdp.send('Input.imeSetComposition', { text: 'とうちゃく', selectionStart: 5, selectionEnd: 5 });
+  const during = await page.evaluate(() => ({
+    composing: document.querySelector('.ms-playground-code').classList.contains('is-composing'),
+    fill: getComputedStyle(document.querySelector('textarea')).webkitTextFillColor,
+  }));
+  if (!during.composing || during.fill === 'rgba(0, 0, 0, 0)') problems.push(`${where}: while an input method composes, the textarea does not show its own text`);
+  await cdp.send('Input.insertText', { text: '到着' });
+  await page.keyboard.type(': A が並ぶ');
+  if (!(await shown()) || !(await lastLine()).includes('ms-hl-name:到着') || (await page.locator('.ms-playground-code.is-composing').count()) > 0) {
+    problems.push(`${where}: after an input method, the text is not shown with its colours (${await lastLine()})`);
+  }
+
+  // Tab leaves the editor, and types nothing.
+  const before = await area.inputValue();
+  await page.keyboard.press('Tab');
+  if ((await page.evaluate(() => document.activeElement?.id)) === 'ms-playground-source' || (await area.inputValue()) !== before) problems.push(`${where}: Tab does not leave the editor`);
+
+  // A source of 50,000 characters, the most Mermaid draws: a key draws one line again.
+  let long = `${before}\n`;
+  for (let i = 0; long.length < 50_000; i++) long += i % 2 ? `  %% a comment that Mermaid skips, line ${i}\n` : `  %% @note w line ${i}\n`;
+  long = long.slice(0, 50_000);
+  await area.focus();
+  await page.keyboard.press('Control+A');
+  await paste(long);
+  if ((await area.inputValue()).length !== 50_000 || !(await shown())) problems.push(`${where}: a source of 50,000 characters is not shown whole`);
+  await page.waitForTimeout(2000);
+  await page.evaluate((c) => {
+    window.msDrawn = 0;
+    window.msKeys = [];
+    new MutationObserver((records) => records.forEach((r) => (window.msDrawn += r.addedNodes.length))).observe(document.querySelector(c), { childList: true });
+    document.querySelector('textarea').addEventListener('keydown', () => {
+      const start = performance.now();
+      requestAnimationFrame(() => window.msKeys.push(performance.now() - start));
+    });
+  }, copy);
+  await area.evaluate((t) => t.setSelectionRange(25_000, 25_000));
+  await page.keyboard.type('abcdefghij', { delay: 30 });
+  const keys = await page.evaluate(() => ({ drawn: window.msDrawn, times: window.msKeys }));
+  if (keys.drawn !== 10 || !(await shown())) problems.push(`${where}: 10 keys in a source of 50,000 characters drew ${keys.drawn} lines again, not 10`);
+  console.log(`Playground: in a source of 50,000 characters, a key is shown in ${Math.round(keys.times.reduce((a, b) => a + b, 0) / keys.times.length)} ms on average (the longest ${Math.round(Math.max(...keys.times))} ms).`);
+  await ctx.close();
+}
+
+// The pointer moved onto a node of each diagram and off it again: Mermaid's own handlers for that (its
+// tooltips) run, and nothing may fail in them.
+{
+  let pointed = 0;
+  for (const address of MAIN_PAGES.filter((a) => a !== '/no-such-page')) {
+    const where = `${address} (pointer on a node and off)`;
+    const { page } = await open(context, address);
+    await checkDiagrams(page, where);
+    if (address === '/playground') await page.locator('.ms-playground-diagram svg g.node').first().waitFor({ timeout: 30_000 }).catch(() => {});
+    const drawings = page.locator('.ms-figure-diagram, .ms-playground-diagram');
+    for (let i = 0; i < (await drawings.count()); i++) {
+      const node = drawings.nth(i).locator('svg g.node').filter({ visible: true }).first();
+      if ((await node.count()) === 0) continue;
+      await node.hover();
+      await page.mouse.move(0, 0);
+      pointed++;
+    }
+    await page.waitForTimeout(300);
+    await page.close();
+  }
+  if (pointed === 0) problems.push('no node of any diagram on the main pages could be pointed at');
 }
 
 // Switching to dark draws the diagrams again, and they keep their players.

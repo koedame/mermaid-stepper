@@ -1,0 +1,36 @@
+classDiagram
+  direction LR
+  class OrderController {
+    +getOrder(id) Order
+  }
+  class OrderService {
+    +findOrder(id) Order
+  }
+  class OrderRepository {
+    +load(id) Order
+  }
+  class Database {
+    <<external>>
+  }
+  OrderController --> OrderService : calls
+  OrderService "1" --> "1" OrderRepository : uses
+  OrderRepository ..> Database : reads
+
+  %% @title One request through the layers
+  %% @claim A call goes down from the controller to the database, and the order comes back up the same way
+  %% @item call getOrder(7) w=96
+  %% @step Request: the controller takes getOrder(7)
+  %% @do call at OrderController
+  %% @step Service: it asks the service for the order
+  %% @do call -> OrderService
+  %% @step Repository: the service asks the repository
+  %% @do call -> OrderRepository
+  %% @step Query: the repository reads one row
+  %% @do call ~> Database
+  %% @do busy Database 1 SELECT
+  %% @step Back up: the order goes back to the controller
+  %% @do call = Order 7
+  %% @do call -> OrderService
+  %% @step Answer: the controller returns it
+  %% @do call -> OrderController
+  %% @do call ok

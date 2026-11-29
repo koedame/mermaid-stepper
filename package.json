@@ -1,12 +1,14 @@
 {
   "name": "mermaid-stepper",
-  "version": "0.1.0",
-  "description": "Step-by-step animation for Mermaid flowcharts and state diagrams, written as %% @ comment lines",
+  "version": "0.3.0",
+  "description": "Step-by-step animation for Mermaid diagrams, written as %% @ comment lines",
   "keywords": [
     "mermaid",
     "diagram",
     "flowchart",
     "state-diagram",
+    "class-diagram",
+    "er-diagram",
     "animation",
     "step",
     "visualization"
@@ -16,7 +18,7 @@
     "type": "git",
     "url": "git+https://github.com/koedame/mermaid-stepper.git"
   },
-  "homepage": "https://github.com/koedame/mermaid-stepper#readme",
+  "homepage": "https://mermaid-stepper.koeda.me",
   "bugs": {
     "url": "https://github.com/koedame/mermaid-stepper/issues"
   },

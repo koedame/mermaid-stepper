@@ -11,8 +11,8 @@ const pkg = JSON.parse(read('package.json')) as { version: string };
 describe('pinned URLs and integrity', () => {
   test('when the README, the examples and the documents for AI agents are searched, every URL that loads mermaid-stepper pins major.minor.patch', () => {
     const urls = ['README.md', 'examples/index.html', 'skills/mermaid-stepper/SKILL.md', 'docs/syntax.md', 'llms.txt'].flatMap((f) => (read(f).match(/https?:\/\/[^\s"'`<>)]*mermaid-stepper[^\s"'`<>)]*/g) ?? []).map((u) => [f, u]));
-    // Links to the repository and the npm page, and badges, name the package but load nothing from it.
-    const loading = urls.filter(([, u]) => !/^https?:\/\/(github\.com\/koedame\/mermaid-stepper|www\.npmjs\.com\/package\/mermaid-stepper|img\.shields\.io\/)/.test(u as string));
+    // Links to the repository, the website and the npm page, and badges, name the package but load nothing from it.
+    const loading = urls.filter(([, u]) => !/^https?:\/\/(github\.com\/koedame\/mermaid-stepper|mermaid-stepper\.koeda\.me|www\.npmjs\.com\/package\/mermaid-stepper|img\.shields\.io\/)/.test(u as string));
     expect(loading.length).toBeGreaterThan(0);
     for (const [file, url] of loading) expect(url, `${file}: ${url}`).toMatch(/mermaid-stepper@\d+\.\d+\.\d+\//);
   });

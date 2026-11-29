@@ -1,0 +1,24 @@
+sankey-beta
+
+Salary,Budget,3000
+Freelance,Budget,800
+Budget,Rent,1200
+Budget,Savings,1000
+Budget,Food,600
+Budget,Other,1000
+
+  %% @title Where a month's income goes
+  %% @claim Rent is the largest cost, yet a quarter of the income is saved before anything else is spent
+  %% @item M 100 € tone=4 w=50
+  %% @hide #3..
+  %% @step In: the salary and freelance work go into one budget
+  %% @do focus #1 #2
+  %% @do M "Salary" -> "Budget"
+  %% @step Save first: a quarter goes to savings at once
+  %% @do show #4
+  %% @do M -> "Savings"
+  %% @step Rent: the largest cost
+  %% @do show #3
+  %% @do focus #3
+  %% @step The rest: food and everything else
+  %% @do show #5 #6

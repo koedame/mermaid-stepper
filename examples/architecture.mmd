@@ -1,0 +1,25 @@
+architecture-beta
+  group cloud(cloud)[Cloud]
+  service web(internet)[Browser]
+  service api(server)[API] in cloud
+  service db(database)[Database] in cloud
+  service cache(disk)[Cache] in cloud
+  web:R --> L:api
+  api:R --> L:db
+  api:B --> T:cache
+
+  %% @title A cache takes reads off the database
+  %% @claim Once the cache is there, a repeated read stops at it and never reaches the database
+  %% @hide cache
+  %% @step Read: a read arrives at the API
+  %% @do R1 web -> api
+  %% @step Database: without a cache, every read goes on to the database
+  %% @do R1 -> db
+  %% @step Add: a cache is put next to the API
+  %% @do R1 end
+  %% @do show cache
+  %% @step Read again: the same read arrives
+  %% @do R2 web -> api
+  %% @step Hit: the cache has the answer, so the database is not asked
+  %% @do R2 ~> cache
+  %% @do flag cache ok

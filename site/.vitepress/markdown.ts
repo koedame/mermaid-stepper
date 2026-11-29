@@ -16,6 +16,7 @@ import path from 'node:path';
 import type MarkdownIt from 'markdown-it';
 import type Token from 'markdown-it/lib/token.mjs';
 import { parse } from '../../src/script/parse.js';
+import { renderedSources } from './page-markdown.ts';
 import { REPO_URL, ROOT } from './site.ts';
 import { key, syntaxTables, type Table } from './syntax-tables.ts';
 
@@ -36,6 +37,8 @@ const FILE_PAGES: Record<string, string> = {
 /** The pages of the site that hold the sections of docs/syntax.md, for links to `#<section>` in it. */
 const SYNTAX_SECTIONS: Record<string, string> = {
   'legend-effects': '/syntax/legend',
+  'naming-parts': '/syntax/naming',
+  'diagram-types': '/diagrams/other',
 };
 
 /** Where a link written in a file of the repository goes on the site. */
@@ -130,10 +133,20 @@ function flags(info: string): Set<string> {
 
 export function siteMarkdown(md: MarkdownIt): void {
   const renderAsync = md.renderAsync.bind(md);
-  md.renderAsync = async (src: string, env: { relativePath?: string; path?: string }) =>
-    renderAsync(expandRows(src, env?.relativePath ?? env?.path ?? 'a page'), env);
+  md.renderAsync = async (src: string, env: { relativePath?: string; path?: string }) => {
+    const expanded = expandRows(src, env?.relativePath ?? env?.path ?? 'a page');
+    return renderAsync(expanded, env);
+  };
 
   includedParts(md);
+
+  // The Markdown version of the page (page-markdown.ts) is made from the text the parser gets: the page after
+  // the @include parts and the @row rows are put in. VitePress also renders a page again with nothing, or a
+  // part of it, for its own uses; the whole page is the longest.
+  md.core.ruler.before('normalize', 'ms_rendered_source', (state) => {
+    const file = (state.env as { relativePath?: string } | undefined)?.relativePath;
+    if (file && state.src.length > (renderedSources.get(file)?.length ?? -1)) renderedSources.set(file, state.src);
+  });
 
   const fence = md.renderer.rules.fence!;
   md.renderer.rules.fence = (tokens, idx, options, env, self) => {

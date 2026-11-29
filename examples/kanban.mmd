@@ -1,0 +1,20 @@
+kanban
+  todo[To do]
+    t1[Write the docs]
+    t2[Fix the login bug]
+  doing[Doing]
+    t3[Review the API]
+  done[Done]
+    t4[Set up CI]
+
+  %% @title A card crosses the board
+  %% @claim A card leaves one column when work on it starts, and arrives in Done only when it is finished
+  %% @item B Login bug tone=5 w=90
+  %% @step Pick: the login bug is next
+  %% @do focus t2
+  %% @step Start: the card leaves To do and goes into Doing
+  %% @do B todo -> doing
+  %% @do hide t2
+  %% @step Finish: once fixed, it moves on to Done
+  %% @do B -> done
+  %% @do B ok

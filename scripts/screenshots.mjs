@@ -8,7 +8,9 @@ import { fileURLToPath } from 'node:url';
 const root = fileURLToPath(new URL('..', import.meta.url));
 const out = path.join(root, 'screenshots');
 const versions = ['mermaid-11', 'mermaid-12'];
-const examples = ['queue', 'approval', 'cpu', 'cache'];
+const examples = ['queue', 'approval', 'cpu', 'cache', 'class', 'er', 'requirement', 'block', 'swimlane', 'usecase', 'agentflow'];
+/** Examples of kinds that only Mermaid 12 has. */
+const since12 = new Set(['usecase', 'agentflow']);
 const widths = [400, 1200];
 
 const escape = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -44,6 +46,7 @@ for (const version of versions) {
       return route.abort();
     });
     for (const name of examples) {
+      if (since12.has(name) && version === 'mermaid-11') continue;
       const source = readFileSync(path.join(root, 'examples', `${name}.mmd`), 'utf8');
       for (const [variant, text] of [['', source], ['-wide', wide(source)]]) {
         html = page(text);

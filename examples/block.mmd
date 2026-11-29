@@ -1,0 +1,25 @@
+block-beta
+  columns 3
+  browser["Browser"] lb["Load balancer"] app["App server"]
+  space:2 db[("Database")]
+  browser --> lb
+  lb --> app
+  app --> db
+
+  %% @title A request through the parts
+  %% @claim A request passes each part in turn, and only the app server talks to the database
+  %% @step Send: the browser sends a request
+  %% @do R browser -> lb
+  %% @step Route: the load balancer picks a server
+  %% @do R -> app
+  %% @step Query: the app server asks the database
+  %% @do R -> db
+  %% @do busy db 1 query
+  %% @step Rows: the rows come back to the app server
+  %% @do R = reply
+  %% @do R -> app
+  %% @step Back: the reply goes back through the load balancer
+  %% @do R -> lb
+  %% @step Answer: the browser has its reply
+  %% @do R -> browser
+  %% @do R ok

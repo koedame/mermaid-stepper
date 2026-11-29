@@ -1,0 +1,164 @@
+// The colours of script lines on the website (site/.vitepress/theme/script-highlight.ts): the rules the
+// playground's editor colours a source with, and the code blocks too (the website's build checks that
+// its highlighter gives the same colours, on the same samples and on every block).
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, test } from 'vitest';
+import { isError, parseEvent } from '../../src/script/event.js';
+import { parse } from '../../src/script/parse.js';
+import type { ScriptEvent } from '../../src/script/types.js';
+import { DIRECTIVES, EFFECTS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES } from '../../src/script/vocabulary.js';
+import { marksOf, MARK_LETTERS, SAMPLES } from '../../site/.vitepress/script-samples.js';
+import { FLAG_MARKS, FORMS, highlightLine, highlightLines, ITEM_EVENT_FORMS, KEY, KINDS, type Kind } from '../../site/.vitepress/theme/script-highlight.js';
+import { codeBlocks } from '../support/markdown.js';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+
+/** The kind of each word of `line` (split at spaces), or null; throws when a word has more than one. */
+function wordKinds(line: string): (Kind | null)[] {
+  const spans = highlightLine(line);
+  const out: (Kind | null)[] = [];
+  for (const m of line.matchAll(/\S+/g)) {
+    const kinds = new Set<Kind | null>();
+    for (let k = m.index; k < m.index + m[0].length; k++) kinds.add(spans.find((s) => s.start <= k && k < s.end)?.kind ?? null);
+    if (kinds.size !== 1) throw new Error(`"${m[0]}" in "${line}" has the colours of ${[...kinds].join(' and ')}`);
+    out.push([...kinds][0] as Kind | null);
+  }
+  return out;
+}
+
+/** What each word after `@do` is, as the parser read the event. */
+function eventKinds(event: ScriptEvent, words: string[]): Kind[] {
+  const rest = (n: number, kind: Kind) => words.slice(n).map(() => kind);
+  switch (event.type) {
+    case 'move': {
+      const head: Kind[] = event.from === null ? ['item', 'word', 'node'] : ['item', 'node', 'word', 'node'];
+      return words.length > head.length ? [...head, 'word', ...rest(head.length + 1, 'node')] : head;
+    }
+    case 'bounce': {
+      const head: Kind[] = event.from === null ? ['item', 'word', 'node'] : ['item', 'node', 'word', 'node'];
+      return event.to === null ? head : [...head, 'word', 'node'];
+    }
+    case 'at': return ['item', 'word', 'node'];
+    case 'copy': return ['item', 'word', 'item', 'word', 'node'];
+    case 'label': return ['item', 'word', ...rest(2, 'text')];
+    case 'tone': return ['item', 'word', 'value'];
+    case 'mark':
+    case 'end':
+    case 'lost': return ['item', 'word'];
+    case 'busy': return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(words[2] ?? '') ? ['word', 'node', 'value', ...rest(3, 'text')] : ['word', 'node', ...rest(2, 'text')];
+    case 'flag': return words.length === 3 ? ['word', 'node', 'word'] : ['word', 'node'];
+    case 'note': return event.text === null ? ['word', 'node', 'word'] : ['word', 'node', ...rest(2, 'text')];
+    case 'focus':
+    case 'show':
+    case 'hide': return ['word', ...rest(1, 'node')];
+  }
+}
+
+/** Every sequence of up to `max` of these words. */
+function* sequences(words: readonly string[], max: number): Generator<string[]> {
+  if (max === 0) return;
+  for (const w of words) {
+    yield [w];
+    for (const tail of sequences(words, max - 1)) yield [w, ...tail];
+  }
+}
+
+describe('the colours of script lines', () => {
+  test('when the sample lines are coloured, each character is marked as the samples say', () => {
+    for (const sample of SAMPLES) {
+      const lines = sample.lines.map(([line]) => line);
+      const spans = highlightLines(lines);
+      const got = lines.map((line, i) => marksOf(line, (k) => spans[i]?.find((s) => s.start <= k && k < s.end)?.kind ?? null));
+      expect(got, sample.name).toEqual(sample.lines.map(([, marks]) => marks));
+    }
+  });
+
+  test('when an @do line is coloured, it is read as an event exactly when the parser reads one, and each word takes the colour of what the parser reads it as', () => {
+    // Every line of up to three words, and up to five of the words that make the longer events.
+    const words = ['A', 'x', '3', '-', 'not', ...NODE_EVENT_WORDS, ...ITEM_EVENT_WORDS];
+    const longer = ['A', 'x', '3', 'not', 'copy', 'note', '->', '~>'];
+    const bodies = [...sequences(words, 3), ...[...sequences(longer, 5)].filter((b) => b.length > 3), ['busy', 'x', '2', 'working', 'on', 'it'], ['A', '=', 'Paid', 'in', 'full']];
+    const wrong: string[] = [];
+    let events = 0;
+    for (const body of bodies) {
+      const line = `  %% @do ${body.join(' ')}`;
+      const kinds = wordKinds(line).slice(2);
+      const read = parseEvent(body.join(' '), 1);
+      let wanted: (Kind | null)[] | null;
+      if (isError(read)) wanted = read.kind === 'bad-do' ? body.map(() => 'comment') : null;
+      else {
+        wanted = eventKinds(read, body);
+        events++;
+      }
+      if (wanted === null ? kinds.includes('comment') : kinds.join(' ') !== wanted.join(' ')) wrong.push(`${line}: ${kinds.join(' ')}; the parser reads ${wanted?.join(' ') ?? 'an event'}`);
+    }
+    expect(wrong).toEqual([]);
+    expect(events).toBeGreaterThan(1000);
+    // Tens of thousands of lines: a busy machine takes longer than the usual five seconds.
+  }, 60_000);
+
+  test('when the forms are compared with the parser’s words, there is one for each directive, and the event forms name every event word', () => {
+    expect(Object.keys(FORMS).sort()).toEqual([...DIRECTIVES].sort());
+    expect(Object.values(ITEM_EVENT_FORMS).flat().sort()).toEqual([...ITEM_EVENT_WORDS].sort());
+    for (const word of NODE_EVENT_WORDS) expect(wordKinds(`%% @do ${word} x ok`)[2], word).toBe('word');
+    for (const mark of ['ok', 'ng', 'wait', 'clear', 'done']) {
+      const read = parseEvent(`flag x ${mark}`, 1);
+      expect((FLAG_MARKS as readonly string[]).includes(mark), mark).toBe(!isError(read));
+    }
+  });
+
+  test('when @legend and @option name an effect or option the parser knows, it is coloured as a word, and one it does not know leaves the rest of the line in the comment colour', () => {
+    for (const effect of EFFECTS) expect(wordKinds(`%% @legend ${effect} A thing`), effect).toEqual(['directive', 'directive', 'word', 'text', 'text']);
+    for (const name of OPTION_NAMES) expect(wordKinds(`%% @option ${name} 1`), name).toEqual(['directive', 'directive', 'word', 'value']);
+    expect(wordKinds('%% @legend sparkle A thing')).toEqual(['directive', 'directive', 'comment', 'comment', 'comment']);
+    expect(wordKinds('%% @option colour red')).toEqual(['directive', 'directive', 'comment', 'comment']);
+  });
+
+  test('when a comment line is not a script line, it is all in the comment colour: an ordinary comment, an unknown directive, a directive without a space after it, a line with only "%%", and a script line with "%%{"', () => {
+    for (const line of ['  %% memo', '%% @todo later', '%% @step:Go', '%%', '  %% @title %%{init: {}}%%', '%%{init: {"theme": "dark"}}%%']) {
+      expect(highlightLine(line), line).toEqual([{ start: line.indexOf('%%'), end: line.length, kind: 'comment' }]);
+    }
+  });
+
+  test('when "%% @" follows diagram code on the same line, nothing on that line is coloured as script', () => {
+    expect(highlightLine('  a --> b %% @do A a -> b')).toEqual([]);
+    expect(highlightLine('  a --> b %% @step Go')).toEqual([]);
+  });
+
+  test('when a script line is in the front matter, it is not coloured, and the lines after the closing "---" are', () => {
+    const lines = ['---', 'title: A queue', '%% @title In the front matter', '---', 'flowchart LR', '  %% @step Go'];
+    expect(highlightLines(lines).map((s) => s.length)).toEqual([0, 0, 0, 0, 0, 3]);
+    expect(highlightLines(['---', '%% @step Go', 'flowchart LR']).map((s) => s.length)).toEqual([0, 0, 0]);
+  });
+
+  test('when the examples of the website, the docs and the skill are coloured, no line of a script without mistakes has a part in the comment colour', () => {
+    const files = [
+      ...readdirSync(path.join(ROOT, 'examples')).map((f) => `examples/${f}`),
+      ...readdirSync(path.join(ROOT, 'site/examples')).filter((f) => f.endsWith('.mmd')).map((f) => `site/examples/${f}`),
+    ];
+    const sources = files.map((f) => readFileSync(path.join(ROOT, f), 'utf8'));
+    for (const f of ['docs/syntax.md', 'README.md', 'skills/mermaid-stepper/SKILL.md', ...readdirSync(path.join(ROOT, 'site'), { recursive: true, encoding: 'utf8' }).filter((p) => p.endsWith('.md') && !p.startsWith('node_modules')).map((p) => `site/${p}`)]) {
+      sources.push(...codeBlocks(readFileSync(path.join(ROOT, f), 'utf8')).filter((b) => b.lang === 'mermaid' && !b.invalid).map((b) => b.source));
+    }
+    let lines = 0;
+    for (const source of sources) {
+      if (parse(source).errors.length > 0) continue;
+      const split = source.split('\n');
+      highlightLines(split).forEach((spans, i) => {
+        if (!/^\s*%%\s*@/.test(split[i] as string)) return;
+        expect(spans.filter((s) => s.kind === 'comment'), split[i]).toEqual([]);
+        expect(spans[0]?.kind, split[i]).toBe('directive');
+        lines++;
+      });
+    }
+    expect(lines).toBeGreaterThan(300);
+  });
+
+  test('when the key to the colours and the letters of the samples are read, each names every kind once', () => {
+    expect(new Set(KEY.flatMap((row) => row.samples.map(([kind]) => kind)))).toEqual(new Set(KINDS));
+    expect(Object.keys(MARK_LETTERS).sort()).toEqual([...KINDS].sort());
+    expect(new Set(Object.values(MARK_LETTERS)).size).toBe(KINDS.length);
+  });
+});

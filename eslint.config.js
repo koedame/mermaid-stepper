@@ -1,7 +1,7 @@
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['dist/', 'test-dist/', 'node_modules/', 'playwright-report/', 'test-results/', 'screenshots/', 'site/.vitepress/dist/', 'site/.vitepress/cache/'] },
+  { ignores: ['dist/', 'test-dist/', 'test/e2e/support/baseline/', 'node_modules/', 'playwright-report/', 'test-results/', 'screenshots/', 'site/.vitepress/dist/', 'site/.vitepress/cache/'] },
   ...tseslint.configs.recommended,
   {
     rules: {

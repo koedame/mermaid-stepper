@@ -1,9 +1,10 @@
-// The examples of the gallery and the playground: the four in the repository's examples/ folder
+// The examples of the gallery and the playground: the ones in the repository's examples/ folder
 // (they are also in the npm package) and the ones written for the site in site/examples/.
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { deflateRawSync } from 'node:zlib';
 import { parse } from '../../src/script/parse.js';
+import type { DiagramKind } from '../../src/script/types.js';
 import { ROOT } from './site.ts';
 
 export interface Example {
@@ -14,7 +15,7 @@ export interface Example {
   source: string;
   title: string;
   claim: string;
-  /** `Flowchart` or `State diagram`. */
+  /** The name of its diagram type: `Flowchart`, `Class diagram`… */
   kind: string;
   /** The kind of subject, from the table of shapes in "Designing a diagram". */
   shape: string;
@@ -41,9 +42,70 @@ export const ORDER: [id: string, shape: string][] = [
   ['circuit-breaker', 'Failure and recovery'],
   ['cpu', 'Loop'],
   ['ci', 'Loop'],
+  ['class', 'Other diagram types'],
+  ['er', 'Other diagram types'],
+  ['requirement', 'Other diagram types'],
+  ['block', 'Other diagram types'],
+  ['swimlane', 'Other diagram types'],
+  ['usecase', 'Other diagram types'],
+  ['agentflow', 'Other diagram types'],
+  ['sequence', 'Other diagram types'],
+  ['gantt', 'Other diagram types'],
+  ['journey', 'Other diagram types'],
+  ['timeline', 'Other diagram types'],
+  ['gitgraph', 'Other diagram types'],
+  ['pie', 'Other diagram types'],
+  ['xychart', 'Other diagram types'],
+  ['quadrant', 'Other diagram types'],
+  ['radar', 'Other diagram types'],
+  ['packet', 'Other diagram types'],
+  ['venn', 'Other diagram types'],
+  ['cynefin', 'Other diagram types'],
+  ['sankey', 'Other diagram types'],
+  ['treemap', 'Other diagram types'],
+  ['kanban', 'Other diagram types'],
+  ['mindmap', 'Other diagram types'],
+  ['treeview', 'Other diagram types'],
+  ['ishikawa', 'Other diagram types'],
+  ['architecture', 'Other diagram types'],
+  ['c4', 'Other diagram types'],
+  ['eventmodeling', 'Other diagram types'],
+  ['wardley', 'Other diagram types'],
 ];
 
-const KIND_NAMES = { flowchart: 'Flowchart', stateDiagram: 'State diagram' } as const;
+const KIND_NAMES: Record<DiagramKind, string> = {
+  flowchart: 'Flowchart',
+  stateDiagram: 'State diagram',
+  classDiagram: 'Class diagram',
+  erDiagram: 'ER diagram',
+  requirementDiagram: 'Requirement diagram',
+  block: 'Block diagram',
+  swimlane: 'Swimlane',
+  usecase: 'Use case diagram',
+  agentflow: 'Agentflow',
+  sequenceDiagram: 'Sequence diagram',
+  gantt: 'Gantt chart',
+  journey: 'User journey',
+  timeline: 'Timeline',
+  gitGraph: 'Git graph',
+  pie: 'Pie chart',
+  xychart: 'XY chart',
+  quadrantChart: 'Quadrant chart',
+  radar: 'Radar chart',
+  packet: 'Packet diagram',
+  venn: 'Venn diagram',
+  cynefin: 'Cynefin diagram',
+  sankey: 'Sankey diagram',
+  treemap: 'Treemap',
+  kanban: 'Kanban',
+  mindmap: 'Mindmap',
+  treeView: 'Tree view',
+  ishikawa: 'Ishikawa diagram',
+  architecture: 'Architecture diagram',
+  c4: 'C4 diagram',
+  eventmodeling: 'Event modeling',
+  wardley: 'Wardley map',
+};
 
 export function loadExamples(): Example[] {
   const found = new Map<string, Example>();

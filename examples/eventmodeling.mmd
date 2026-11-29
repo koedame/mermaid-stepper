@@ -1,0 +1,26 @@
+eventmodeling
+tf 01 ui CartScreen
+tf 02 cmd AddItem
+tf 03 evt ItemAdded
+tf 04 rmo CartItems
+tf 05 ui CartScreen
+
+%% @title One click on Add to cart
+%% @claim The screen does not change the cart itself: it sends a command, and what it shows next comes from the event
+%% @item K click tone=4 w=50
+%% @hide #2..
+%% @step Click: the customer presses Add to cart
+%% @do K at #1
+%% @step Command: the screen sends AddItem
+%% @do show #2
+%% @do K -> #2
+%% @step Event: the command is accepted and ItemAdded is recorded
+%% @do show #3
+%% @do K -> #3
+%% @step Read model: the list of cart items is updated from the event
+%% @do show #4
+%% @do K -> #4
+%% @step Screen: the cart shows the new item
+%% @do show #5
+%% @do K -> #5
+%% @do K ok

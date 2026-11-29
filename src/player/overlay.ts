@@ -1,7 +1,9 @@
-import type { Box, DiagramEdge, DiagramMap, Point } from '../diagram/read.js';
+import type { Box, DiagramEdge, DiagramMap, Part, Point } from '../diagram/read.js';
 import { ownElements } from '../diagram/read.js';
 import type { Direction, Mark, Script } from '../script/types.js';
-import type { ItemState, Notes, World } from '../script/timeline.js';
+import type { ItemState, Notes, Parts, World } from '../script/timeline.js';
+import { isDrawn } from '../script/timeline.js';
+import { structureOf } from './resolve.js';
 import type { Busy, Move, StepPlan } from './plan.js';
 import { ARRIVE, DEPART, declaredLook } from './plan.js';
 import { centre, clamp01, ease, edgeBetween, lengthOf, pathBetween, pointAt, shift } from './geometry.js';
@@ -43,6 +45,61 @@ const NOTE_OUTLINE = 2;
 const CROSS_AT = [0.18, 0.12, 0.25, 0.08, 0.32, 0.05, 0.4, 0.6, 0.75, 0.9];
 /** Half the width and half the height of the ×, with its outline. */
 const CROSS_HALF: Point = [9, 11];
+/** A part that is shown fades in from the start of its step until this point of it. */
+const FADE_IN = 0.3;
+/** A part that is hidden fades out between these points of its step, as an item that ends does. */
+const FADE_OUT: [number, number] = [0.5, 0.75];
+/**
+ * How an element of the drawing is hidden or faded: an attribute of a fixed name whose value is a
+ * mark made at random for each overlay (never anything from the source, and not one a page or a
+ * source can write beforehand: Mermaid keeps `data-*` attributes in labels), which three rules act
+ * on, limited to the player's own svg. The rules go into a <style> of the overlay the first time a
+ * part is hidden, and the overlay takes the marks off again (in the Mermaid view, the overview and
+ * on removal). How far a fade has gone is a custom property of the diagram's svg, so a frame of a
+ * fade changes two values, not the rules.
+ */
+const HIDDEN = 'data-ms-hidden';
+const FADE = 'data-ms-fade';
+
+/** The rules that hide and fade the elements marked with `mark`, in the player that `scope` selects. */
+function hideCss(scope: string, mark: string): string {
+  const inside = `${scope} > [data-ms-part="stage"] > svg`;
+  return `${inside} [${HIDDEN}="${mark}"], ${inside} [${HIDDEN}="${mark}"] * { visibility: hidden !important; }
+${inside} [${FADE}="${mark}-in"] { opacity: var(--ms-fade-in, 1) !important; }
+${inside} [${FADE}="${mark}-out"] { opacity: var(--ms-fade-out, 1) !important; }`;
+}
+
+/** Sixteen hexadecimal digits made at random. */
+function randomMark(): string {
+  const words = new Uint32Array(2);
+  if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') crypto.getRandomValues(words);
+  else for (let k = 0; k < words.length; k++) words[k] = Math.floor(Math.random() * 2 ** 32);
+  return Array.from(words, (w) => w.toString(16).padStart(8, '0')).join('');
+}
+
+/** How a part (or a line) is drawn at a point of a step. */
+type Shown = 'shown' | 'in' | 'out' | 'hidden';
+/** Which of two ways of being drawn hides more: a line with a hidden end is hidden. */
+const RANK: Record<Shown, number> = { shown: 0, in: 1, out: 2, hidden: 3 };
+const worse = (a: Shown, b: Shown): Shown => (RANK[a] >= RANK[b] ? a : b);
+
+/** The width of the outline of a lit part, and of the line in the colour of the surface around it. */
+const TRACE = 2.5;
+const HALO = 4.5;
+/** How wide on screen a line drawn without a fill is at least to be a band (a flow of a Sankey diagram), outlined along its two edges. */
+const BAND = 12;
+/** Numbers the masks that outline bands, so that their ids differ on the page. */
+let bands = 0;
+/** The attributes that give each kind of shape its geometry, copied to draw its outline. */
+const GEOMETRY: Record<string, string[]> = {
+  rect: ['x', 'y', 'width', 'height', 'rx', 'ry'],
+  circle: ['cx', 'cy', 'r'],
+  ellipse: ['cx', 'cy', 'rx', 'ry'],
+  line: ['x1', 'y1', 'x2', 'y2'],
+  polygon: ['points'],
+  polyline: ['points'],
+  path: ['d'],
+};
 /** How far an item's mark reaches out of its tag (up and to the right), and room kept around each tag. */
 const MARK_OUT = 7;
 const MARGIN = 2;
@@ -125,9 +182,30 @@ export class Overlay {
   /** The box of the text that may show under each node: its notes and the labels of its bars. */
   private readonly notes = new Map<string, Box>();
   /** Mermaid's edges, each with the box around it, which items should rather not cover. */
-  private readonly lines: { box: Box; points: Point[] }[];
+  private readonly lines: DiagramEdge[];
   /** For each node, the distance from the centre of one item to the next at full size: the width of the widest item it has. */
   private readonly pitches = new Map<string, number>();
+  /** The width of each edge's line as Mermaid drew it, before any is lit; read only where edge ends are notation. */
+  private readonly widths = new Map<DiagramEdge, number>();
+  /** Every part a script can name, by key, and what is drawn within what. */
+  private readonly parts: Map<string, Part>;
+  private readonly structure: Parts;
+  /** The layer that outlines lit parts, made the first time one is lit (under the items). */
+  private lights: SVGGElement | null = null;
+  /** The outline of each part that has been lit, by key. */
+  private readonly outlines = new Map<string, SVGGElement>();
+  /** The elements of the drawing that are hidden or fading now, with how, and the values their attributes had before. */
+  private readonly marked = new Map<Element, { shown: Shown; hidden: string | null; fade: string | null }>();
+  /** The <style> with the rules that hide and fade, made the first time a part is hidden. */
+  private hideStyle: SVGStyleElement | null = null;
+  /** The value of the attributes that hide and fade the elements of this overlay's drawing. */
+  private readonly hideMark = randomMark();
+  /** How many outlines have areas left undrawn, which their masks are numbered by. */
+  private clears = 0;
+  /** Whether the script hides any part at any step. */
+  private hides = false;
+  /** Set when a part was to be outlined while the drawing had no layout (it was hidden): the player draws again once it has. */
+  waitsForLayout = false;
 
   /**
    * `scope` is a selector for the player's own wrapper around the SVG. The highlight rules are
@@ -139,7 +217,10 @@ export class Overlay {
     this.edges = scene.map.edges;
     this.direction = scene.script.direction;
     this.texts = [...scene.map.labels, ...scene.map.titles];
-    this.lines = scene.map.edges.map((e) => ({ box: bounds(e.points), points: e.points }));
+    this.lines = scene.map.edges;
+    this.parts = new Map(scene.map.parts.map((p) => [p.key, p]));
+    this.structure = structureOf(scene.map);
+    if (scene.map.notation) for (const e of scene.map.edges) this.widths.set(e, parseFloat(getComputedStyle(e.element).strokeWidth) || 1);
     for (const c of scene.script.caps) this.caps.set(c.node, c.value);
     this.group = svgEl('g', { class: 'ms-overlay' });
     this.style = svgEl('style', {}, this.group);
@@ -167,14 +248,33 @@ export class Overlay {
     this.placeItems();
     this.indexBars();
     this.createItems();
+    this.readPaths();
+    this.hides = scene.worlds.some((w) => w.hidden.size > 0);
   }
 
   /** Replaces the played-out script (after steps are pushed). Where items wait is worked out again. */
   setScene(scene: Scene): void {
     this.scene = scene;
+    this.hides = scene.worlds.some((w) => w.hidden.size > 0);
     this.placeItems();
     this.indexBars();
     this.createItems();
+    this.readPaths();
+  }
+
+  /**
+   * Reads the points of the edges the script's items travel along, now rather than in the first
+   * picture of the step that uses them, so that a step does not start late. Other edges are read
+   * only if an item waits near them.
+   */
+  private readPaths(): void {
+    for (const plan of this.scene.plans) {
+      for (const m of plan.moves) {
+        if (m.copy) continue;
+        this.path(m.from, m.via ?? m.to);
+        for (const x of m.not) if (this.boxes.has(x)) this.path(m.from, x);
+      }
+    }
   }
 
   private indexBars(): void {
@@ -378,8 +478,9 @@ export class Overlay {
   /** How many of Mermaid's edges pass through a box. */
   private crossings(region: Box): number {
     let count = 0;
-    for (const { box, points } of this.lines) {
-      if (!meets(region, box)) continue;
+    for (const edge of this.lines) {
+      if (!meets(region, edge.box)) continue;
+      const points = edge.points;
       for (let k = 1; k < points.length; k++) {
         if (crosses(region, points[k - 1] as Point, points[k] as Point)) {
           count++;
@@ -459,10 +560,17 @@ export class Overlay {
 
   setVisible(visible: boolean): void {
     this.group.style.display = visible ? '' : 'none';
-    if (!visible) this.setHighlight('');
+    if (!visible) {
+      this.setHighlight('');
+      this.mark(null, 1, 1);
+    }
   }
 
+  /** Takes the overlay out of the drawing, and the marks off Mermaid's elements: the drawing is as Mermaid drew it. */
   remove(): void {
+    this.mark(null, 1, 1);
+    this.svg.style.removeProperty('--ms-fade-in');
+    this.svg.style.removeProperty('--ms-fade-out');
     this.group.remove();
   }
 
@@ -587,11 +695,16 @@ export class Overlay {
 
   /**
    * A copy of an arrowhead in an item's tone. `flip` points it the other way, for travel against
-   * the edge. `null` when the arrowhead is not in the drawing (the edge then keeps its own).
+   * the edge. `null` when the arrowhead is not in the drawing (the edge then keeps its own). Where
+   * the ends of edges are notation, a mark keeps its shape and size: a hollow one (an inheritance
+   * triangle, the circle of "zero or more") stays hollow, with only its lines and the parts filled in
+   * the colour of its lines in the tone, and one sized by the edge's line (`width`) keeps the size it
+   * was drawn at, rather than growing with the lit edge's thicker line.
    */
-  private toneMarker(id: string | null, tone: number, flip = false): string | null {
+  private toneMarker(id: string | null, tone: number, flip = false, width = 1): string | null {
     if (!id) return 'none';
-    const key = `${id}-ms${tone}${flip ? 'r' : ''}`;
+    const notation = this.scene.map.notation;
+    const key = `${id}-ms${tone}${flip ? 'r' : ''}${notation ? `-w${width}` : ''}`;
     const known = this.tonedMarkers.get(key);
     if (known !== undefined) return known;
     // Only an arrowhead Mermaid defined itself, never one inside a label.
@@ -606,17 +719,27 @@ export class Overlay {
     if (flip) copy.setAttribute('orient', 'auto-start-reverse');
     const vb = (copy.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
     const K = 1.4;
-    if (vb.length === 4 && vb.every(Number.isFinite)) {
+    if (notation) {
+      if (copy.getAttribute('markerUnits') !== 'userSpaceOnUse') {
+        copy.setAttribute('markerUnits', 'userSpaceOnUse');
+        copy.setAttribute('markerWidth', String((Number(copy.getAttribute('markerWidth')) || 3) * width));
+        copy.setAttribute('markerHeight', String((Number(copy.getAttribute('markerHeight')) || 3) * width));
+      }
+    } else if (vb.length === 4 && vb.every(Number.isFinite)) {
       const refX = Number(copy.getAttribute('refX')) || 0;
       const tip = /End/.test(id) ? (vb[0] as number) + (vb[2] as number) : (vb[0] as number);
       copy.setAttribute('refX', String(tip - (tip - refX) / K));
       copy.setAttribute('markerWidth', String((Number(copy.getAttribute('markerWidth')) || 8) * K));
       copy.setAttribute('markerHeight', String((Number(copy.getAttribute('markerHeight')) || 8) * K));
     }
-    for (const child of Array.from(copy.querySelectorAll<SVGElement>('*'))) {
-      child.style.setProperty('fill', toneVar(tone), 'important');
+    const originals = Array.from(source.querySelectorAll<SVGElement>('*'));
+    Array.from(copy.querySelectorAll<SVGElement>('*')).forEach((child, k) => {
+      const original = originals[k];
+      const style = original ? getComputedStyle(original) : null;
+      const solid = !notation || !style || style.fill === style.stroke || style.stroke === 'none';
+      if (solid) child.style.setProperty('fill', toneVar(tone), 'important');
       child.style.setProperty('stroke', toneVar(tone), 'important');
-    }
+    });
     this.defs.appendChild(copy);
     const url = `url(#${CSS.escape(key)})`;
     this.tonedMarkers.set(key, url);
@@ -670,29 +793,36 @@ export class Overlay {
 
     const rules: string[] = [];
     const tone = plan ? plan.tone : 1;
+    const active = new Set(plan ? plan.active : []);
+    // The overview shows the whole diagram; the other views hide what the script hides at this point.
+    const shownAt = overview === null && this.hides ? this.shownAt(before, after, t) : null;
+    const shows = (key: string): boolean => shownAt === null || shownAt(key) !== 'hidden';
     for (const [id, parts] of this.nodeParts) {
       const node = this.scene.map.nodes.get(id);
-      if (node?.element.id && plan?.active.includes(id)) {
+      const { shapes, outlines } = this.scene.map.paint;
+      if (node?.element.id && shapes.length > 0 && active.has(id)) {
         const n = `${this.scope} #${CSS.escape(node.element.id)}`;
-        const shapes = ['> rect', '> polygon', '> circle', '> ellipse', '> path', '.label-container', '.label-container > path'].map((s) => `${n} ${s}`).join(', ');
         const paint = this.paintOf(id, tone);
-        rules.push(`${shapes} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important;${paint.fill === null ? '' : ` fill: ${paint.fill} !important;`} }`);
+        rules.push(`${shapes.map((s) => `${n} ${s}`).join(', ')} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important;${paint.fill === null ? '' : ` fill: ${paint.fill} !important;`} }`);
+        if (outlines.length > 0) rules.push(`${outlines.map((s) => `${n} ${s}`).join(', ')} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important; }`);
       }
       const bar = step > 0 ? this.bars.get(id)?.find((b) => step >= b.start && step < b.start + b.count) : undefined;
       const working = !!bar && !(step === bar.start + bar.count - 1 && t >= 1);
-      show(parts.track, working);
-      show(parts.fill, working);
+      // What is drawn on a part goes with it.
+      const drawn = shows(id);
+      show(parts.track, working && drawn);
+      show(parts.fill, working && drawn);
       parts.fill.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
       if (bar && working) {
         const full = Number(parts.track.getAttribute('width'));
         parts.fill.setAttribute('width', String(full * clamp01((step - bar.start + Math.min(1, t / ARRIVE)) / bar.count)));
       }
       const label = working && bar?.label ? bar.label : this.scene.notes.at(id, arrived ? step : Math.max(0, step - 1)) ?? '';
-      parts.note.textContent = label;
+      parts.note.textContent = drawn ? label : '';
       parts.note.setAttribute('class', working && bar?.label ? 'ms-note ms-working' : 'ms-note');
       parts.note.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
       const flag = plan?.flags.get(id);
-      show(parts.flag, !!flag && (touched.has(id) ? touched.get(id) === true : arrived));
+      show(parts.flag, drawn && !!flag && (touched.has(id) ? touched.get(id) === true : arrived));
       if (flag) {
         parts.flag.setAttribute('class', `ms-flag ms-${flag}`);
         parts.flagText.textContent = MARK_TEXT[flag];
@@ -727,9 +857,12 @@ export class Overlay {
         this.drawUntaken(rules, m, itemTone, decided);
       }
     }
+    if (this.hides) this.mark(shownAt, clamp01(t / FADE_IN), 1 - clamp01((t - FADE_OUT[0]) / (FADE_OUT[1] - FADE_OUT[0])));
     this.setHighlight(rules.join('\n'));
+    this.lightParts(plan ? plan.active : [], tone);
 
     this.drawCells(before, after, e);
+    if (this.hides) for (const [id, cells] of this.cells) for (const r of cells.rects) show(r, shows(id));
     for (const parts of this.itemParts.values()) show(parts.g, false);
     const ids = new Set([...before.items.keys(), ...after.items.keys()]);
     for (const id of ids) {
@@ -795,6 +928,166 @@ export class Overlay {
   }
 
   /**
+   * How each part is drawn at progress `t` of the step from `before` to `after`: shown, hidden, or
+   * fading in (shown at this step) or out (hidden at it). Asked once for each part in a picture.
+   */
+  private shownAt(before: World, after: World, t: number): (key: string) => Shown {
+    const known = new Map<string, Shown>();
+    return (key) => {
+      let s = known.get(key);
+      if (s !== undefined) return s;
+      const was = isDrawn(before, this.structure, key);
+      const now = isDrawn(after, this.structure, key);
+      if (was === now) s = now ? 'shown' : 'hidden';
+      else if (now) s = t <= 0 ? 'hidden' : t >= FADE_IN ? 'shown' : 'in';
+      else s = t >= FADE_OUT[1] ? 'hidden' : t <= FADE_OUT[0] ? 'shown' : 'out';
+      known.set(key, s);
+      return s;
+    };
+  }
+
+  /**
+   * Marks the elements of the parts (and of the lines between them) that are not drawn, or that
+   * fade, and takes the marks off the others; with `null`, off all of them. Only the elements whose
+   * marks change are touched, so a frame costs as many steps as there are parts, and what is drawn
+   * on it changes the drawing only where it must. A hidden element and everything in it is
+   * `visibility: hidden`: it is neither seen, nor read out, nor reached with Tab.
+   */
+  private mark(shownAt: ((key: string) => Shown) | null, fadeIn: number, fadeOut: number): void {
+    const wanted = new Map<Element, Shown>();
+    if (shownAt !== null) {
+      const want = (elements: Element[], how: Shown) => {
+        if (how === 'shown') return;
+        for (const el of elements) wanted.set(el, worse(wanted.get(el) ?? 'shown', how));
+      };
+      for (const p of this.parts.values()) want(p.with, shownAt(p.key));
+      for (const l of this.scene.map.links) want(l.with, worse(shownAt(l.from), shownAt(l.to)));
+    }
+    for (const [el, m] of this.marked) {
+      if (wanted.has(el)) continue;
+      put(el, HIDDEN, m.hidden);
+      put(el, FADE, m.fade);
+      this.marked.delete(el);
+    }
+    let fading = false;
+    for (const [el, how] of wanted) {
+      fading ||= how !== 'hidden';
+      const m = this.marked.get(el);
+      if (m?.shown === how) continue;
+      if (m) m.shown = how;
+      else this.marked.set(el, { shown: how, hidden: el.getAttribute(HIDDEN), fade: el.getAttribute(FADE) });
+      put(el, HIDDEN, how === 'hidden' ? this.hideMark : null);
+      put(el, FADE, how === 'hidden' ? null : `${this.hideMark}-${how}`);
+    }
+    if (wanted.size > 0 && !this.hideStyle) {
+      this.hideStyle = svgEl('style', {});
+      this.hideStyle.textContent = hideCss(this.scope, this.hideMark);
+      this.group.insertBefore(this.hideStyle, this.style);
+    }
+    if (fading) {
+      this.svg.style.setProperty('--ms-fade-in', fadeIn.toFixed(3));
+      this.svg.style.setProperty('--ms-fade-out', fadeOut.toFixed(3));
+    }
+  }
+
+  /**
+   * Outlines the lit parts that are not nodes of the kinds of nodes and edges (those are lit by
+   * restyling their own shapes): a copy of each of their shapes, in the tone over a line in the
+   * colour of the surface, drawn in the overlay, so that a fill that shows a value keeps its colour.
+   */
+  private lightParts(keys: string[], tone: number): void {
+    for (const g of this.outlines.values()) show(g, false);
+    const lit = keys.map((key) => this.parts.get(key)).filter((p): p is Part => p !== undefined && p.outline.length > 0);
+    const missing = lit.filter((p) => !this.outlines.has(p.key));
+    if (missing.length > 0) {
+      // A drawing that is not laid out (inside a hidden element) has no positions to copy: the
+      // outlines are made once it is shown, when the player draws again.
+      const box = this.svg.getBoundingClientRect();
+      if (!(box.width > 0 && box.height > 0)) {
+        this.waitsForLayout = true;
+        return;
+      }
+      this.makeOutlines(missing);
+    }
+    this.waitsForLayout = false;
+    for (const part of lit) {
+      const g = this.outlines.get(part.key) as SVGGElement;
+      show(g, true);
+      g.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
+    }
+  }
+
+  /**
+   * Makes the outlines of parts lit for the first time. Where each shape is on screen is read for
+   * all of them first, and the copies are added after: reading after adding would lay the drawing
+   * out again for each part.
+   */
+  private makeOutlines(parts: Part[]): void {
+    const root = this.svg.getScreenCTM()?.inverse() ?? null;
+    const placed = parts.map((part) => ({ part, shapes: part.outline.map((shape) => ({ shape, ctm: shape.getScreenCTM(), band: bandOf(shape) })) }));
+    if (!this.lights) {
+      this.lights = svgEl('g', {});
+      this.group.insertBefore(this.lights, this.layers.links);
+    }
+    for (const { part, shapes } of placed) this.outlines.set(part.key, this.outlineOf(part, shapes, root));
+  }
+
+  /** The outline of a part, from where its shapes are on screen. */
+  private outlineOf(part: Part, shapes: { shape: SVGGraphicsElement; ctm: DOMMatrix | null; band: number | null }[], root: DOMMatrix | null): SVGGElement {
+    const g = svgEl('g', { class: 'ms-outline', 'data-ms-outline': part.key }, this.lights as SVGGElement);
+    for (const { shape, ctm, band } of shapes) {
+      const geometry = GEOMETRY[shape.localName];
+      if (!geometry || !root || !ctm) {
+        // A shape that cannot be copied (a group): a rounded box around the part.
+        const b = part.box;
+        for (const [cls, w] of [['ms-halo', HALO], ['ms-trace', TRACE]] as const) {
+          svgEl('rect', { class: cls, x: b.x0 - 3, y: b.y0 - 3, width: b.x1 - b.x0 + 6, height: b.y1 - b.y0 + 6, rx: 4, style: `stroke-width: ${w}px` }, g);
+        }
+        continue;
+      }
+      const m = root.multiply(ctm);
+      const scale = Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) || 1;
+      const transform = `matrix(${[m.a, m.b, m.c, m.d, m.e, m.f].join(' ')})`;
+      const d = shape.getAttribute('d');
+      if (band !== null && band * scale >= BAND && d !== null) {
+        // A band: the line drawn wider than it, with the band itself masked out, leaves its two edges.
+        for (const [cls, w] of [['ms-halo', HALO], ['ms-trace', TRACE]] as const) {
+          // With the overlay's own random mark: another copy of the library on the page numbers its masks too.
+          const id = `ms-band-${this.hideMark}-${++bands}`;
+          const mask = svgEl('mask', { id, maskUnits: 'userSpaceOnUse', x: -1e6, y: -1e6, width: 2e6, height: 2e6 }, g);
+          svgEl('rect', { x: -1e6, y: -1e6, width: 2e6, height: 2e6, fill: 'white' }, mask);
+          svgEl('path', { d, fill: 'none', stroke: 'black', 'stroke-width': band - w / scale }, mask);
+          svgEl('path', { class: cls, d, transform, mask: `url(#${id})`, style: `stroke-width: ${band + w / scale}px` }, g);
+        }
+        continue;
+      }
+      for (const [cls, w] of [['ms-halo', HALO], ['ms-trace', TRACE]] as const) {
+        const copy = svgEl(shape.localName as keyof SVGElementTagNameMap, { class: cls, transform, style: `stroke-width: ${w / scale}px` }, g);
+        for (const name of geometry) {
+          const value = shape.getAttribute(name);
+          if (value !== null) copy.setAttribute(name, value);
+        }
+      }
+    }
+    if (part.clear && part.clear.length > 0) this.clearOutline(g, part, part.clear);
+    return g;
+  }
+
+  /** Leaves round areas of an outline undrawn (the number of a message), with a mask of numbers only. */
+  private clearOutline(g: SVGGElement, part: Part, areas: Box[]): void {
+    const id = `ms-clear-${this.hideMark}-${++this.clears}`;
+    const b = [part.box, ...areas].reduce((u, a) => ({ x0: Math.min(u.x0, a.x0), y0: Math.min(u.y0, a.y0), x1: Math.max(u.x1, a.x1), y1: Math.max(u.y1, a.y1) }));
+    const pad = 20;
+    const area = { x: b.x0 - pad, y: b.y0 - pad, width: b.x1 - b.x0 + 2 * pad, height: b.y1 - b.y0 + 2 * pad };
+    const mask = svgEl('mask', { id, maskUnits: 'userSpaceOnUse', ...area });
+    // First, so that the copies of the shapes stay the last children, as for every outline.
+    g.insertBefore(mask, g.firstChild);
+    svgEl('rect', { ...area, fill: 'white' }, mask);
+    for (const a of areas) svgEl('circle', { cx: (a.x0 + a.x1) / 2, cy: (a.y0 + a.y1) / 2, r: Math.max(a.x1 - a.x0, a.y1 - a.y0) / 2, fill: 'black' }, mask);
+    g.setAttribute('mask', `url(#${id})`);
+  }
+
+  /**
    * Lights up Mermaid's own edge between two nodes. Returns `false` when there is no such edge,
    * or it has no id to style it by; the caller then draws its own line.
    */
@@ -809,9 +1102,12 @@ export class Overlay {
       rules.push(`${sel} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important; stroke-dasharray: 5 5 !important; }`);
     } else {
       const anyEnd = this.edges.find((x) => x.markerEnd)?.markerEnd ?? null;
-      // One-way travel shows a head only at the end it goes to; a round trip keeps the edge's own heads.
-      const start = oneWay ? (forward ? 'none' : this.toneMarker(edge.markerEnd ?? anyEnd, tone, true)) : this.toneMarker(edge.markerStart, tone);
-      const end = oneWay ? (forward ? this.toneMarker(edge.markerEnd ?? anyEnd, tone) : 'none') : this.toneMarker(edge.markerEnd, tone);
+      // One-way travel shows a head only at the end it goes to; a round trip keeps the edge's own heads,
+      // and so does an edge whose ends are part of the notation (a class diagram's inheritance, say).
+      const own = !oneWay || this.scene.map.notation;
+      const width = this.widths.get(edge) ?? 1;
+      const start = own ? this.toneMarker(edge.markerStart, tone, false, width) : forward ? 'none' : this.toneMarker(edge.markerEnd ?? anyEnd, tone, true);
+      const end = own ? this.toneMarker(edge.markerEnd, tone, false, width) : forward ? this.toneMarker(edge.markerEnd ?? anyEnd, tone) : 'none';
       // Without a toned copy of an arrowhead, the edge keeps the arrowheads it was drawn with.
       const heads = start !== null && end !== null ? ` marker-start: ${start} !important; marker-end: ${end} !important;` : '';
       rules.push(`${sel} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important;${heads} }`);
@@ -865,7 +1161,7 @@ export class Overlay {
       const moves = plan.moves.filter((m) => !m.copy);
       if (moves.length === 0) {
         const id = plan.active[0];
-        const box = id === undefined ? undefined : this.boxes.get(id);
+        const box = id === undefined ? undefined : this.boxes.get(id) ?? this.parts.get(id)?.box;
         if (!id || !box) return;
         const c = (corner.get(id) ?? 0) + 1;
         corner.set(id, c);
@@ -910,6 +1206,12 @@ function arrowTransform(points: Point[]): string {
   return `translate(${b[0]},${b[1]}) rotate(${(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI})`;
 }
 
+/** Sets an attribute to a value, or removes it for `null`. */
+function put(el: Element, name: string, value: string | null): void {
+  if (value === null) el.removeAttribute(name);
+  else el.setAttribute(name, value);
+}
+
 /** The area two boxes share. */
 function overlap(a: Box, b: Box): number {
   return Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
@@ -923,15 +1225,6 @@ function union(a: Box, b: Box): Box {
 /** True when two boxes touch or overlap; a box may have no width or no height (that of a straight edge). */
 function meets(a: Box, b: Box): boolean {
   return a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
-}
-
-/** The smallest box that holds every point. */
-function bounds(points: Point[]): Box {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const [x, y] of points) {
-    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-  }
-  return { x0, y0, x1, y1 };
 }
 
 /** True when the straight line from `p` to `q` passes through the box (Liang–Barsky clipping). */
@@ -951,4 +1244,12 @@ function crosses(box: Box, p: Point, q: Point): boolean {
     if (t0 > t1) return false;
   }
   return true;
+}
+
+/** The width of a path drawn as a line with no fill, in its own units (a band, when wide), or `null` for any other shape. */
+function bandOf(shape: SVGGraphicsElement): number | null {
+  if (shape.localName !== 'path') return null;
+  const style = getComputedStyle(shape);
+  const width = parseFloat(style.strokeWidth);
+  return style.fill === 'none' && width > 0 ? width : null;
 }

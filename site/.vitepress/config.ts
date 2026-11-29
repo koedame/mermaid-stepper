@@ -2,6 +2,7 @@ import { fileURLToPath } from 'node:url';
 import { defineConfig, type HeadConfig } from 'vitepress';
 import { finishBuild } from './build-end.ts';
 import { siteMarkdown } from './markdown.ts';
+import { addScriptColours, scriptColourCheck, scriptLanguages } from './script-colours.ts';
 import { NPM_URL, PACKAGE, REPO_URL, SITE_URL, TAGLINE } from './site.ts';
 
 const src = (file: string) => fileURLToPath(new URL(`../../src/${file}`, import.meta.url));
@@ -33,6 +34,10 @@ export default defineConfig({
   sitemap: { hostname: SITE_URL },
   markdown: {
     config: siteMarkdown,
+    // The script lines of a ```mermaid block have colours of their own (script-colours.ts).
+    languages: scriptLanguages,
+    shikiSetup: addScriptColours,
+    codeTransformers: [scriptColourCheck()],
   },
   vite: {
     // The site runs the library from its source, the same code the npm package is built from.
@@ -59,6 +64,8 @@ export default defineConfig({
     if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex' }]];
     const pagePath = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '');
     head.push(['link', { rel: 'canonical', href: `${SITE_URL}/${pagePath}` }]);
+    // The Markdown version of the page, written beside it by build-end.ts.
+    head.push(['link', { rel: 'alternate', type: 'text/markdown', href: `${SITE_URL}/${pageData.relativePath}` }]);
     if (pageData.relativePath === 'index.md') {
       head.push(['script', { type: 'application/ld+json' }, JSON.stringify(structuredData).replace(/</g, '\\u003c')]);
     }
@@ -91,6 +98,7 @@ export default defineConfig({
           { text: 'Your first diagram', link: '/guide/first-diagram' },
           { text: 'Designing a diagram', link: '/guide/design' },
           { text: 'Using it on a site', link: '/guide/integrations' },
+          { text: 'How it works', link: '/guide/how-it-works' },
         ],
       },
       {
@@ -99,6 +107,7 @@ export default defineConfig({
           { text: 'Script lines', link: '/syntax/' },
           { text: 'Directives', link: '/syntax/directives' },
           { text: 'Events', link: '/syntax/events' },
+          { text: 'Naming parts', link: '/syntax/naming' },
           { text: 'Legend', link: '/syntax/legend' },
           { text: 'Mistakes', link: '/syntax/mistakes' },
           { text: 'Limits', link: '/syntax/limits' },
@@ -110,7 +119,36 @@ export default defineConfig({
         items: [
           { text: 'Flowchart', link: '/diagrams/flowchart' },
           { text: 'State diagram', link: '/diagrams/state' },
-          { text: 'Other diagram types', link: '/diagrams/other' },
+          { text: 'Class diagram', link: '/diagrams/class' },
+          { text: 'ER diagram', link: '/diagrams/er' },
+          { text: 'Requirement diagram', link: '/diagrams/requirement' },
+          { text: 'Block diagram', link: '/diagrams/block' },
+          { text: 'Swimlane', link: '/diagrams/swimlane' },
+          { text: 'Use case diagram', link: '/diagrams/usecase' },
+          { text: 'Agentflow', link: '/diagrams/agentflow' },
+          { text: 'Sequence diagram', link: '/diagrams/sequence' },
+          { text: 'Gantt chart', link: '/diagrams/gantt' },
+          { text: 'User journey', link: '/diagrams/journey' },
+          { text: 'Timeline', link: '/diagrams/timeline' },
+          { text: 'Git graph', link: '/diagrams/gitgraph' },
+          { text: 'Pie chart', link: '/diagrams/pie' },
+          { text: 'XY chart', link: '/diagrams/xychart' },
+          { text: 'Quadrant chart', link: '/diagrams/quadrant' },
+          { text: 'Radar chart', link: '/diagrams/radar' },
+          { text: 'Packet diagram', link: '/diagrams/packet' },
+          { text: 'Venn diagram', link: '/diagrams/venn' },
+          { text: 'Cynefin diagram', link: '/diagrams/cynefin' },
+          { text: 'Sankey diagram', link: '/diagrams/sankey' },
+          { text: 'Treemap', link: '/diagrams/treemap' },
+          { text: 'Kanban', link: '/diagrams/kanban' },
+          { text: 'Mindmap', link: '/diagrams/mindmap' },
+          { text: 'Tree view', link: '/diagrams/treeview' },
+          { text: 'Ishikawa diagram', link: '/diagrams/ishikawa' },
+          { text: 'Architecture diagram', link: '/diagrams/architecture' },
+          { text: 'C4 diagram', link: '/diagrams/c4' },
+          { text: 'Event modeling', link: '/diagrams/eventmodeling' },
+          { text: 'Wardley map', link: '/diagrams/wardley' },
+          { text: 'All diagram types', link: '/diagrams/other' },
         ],
       },
       {
