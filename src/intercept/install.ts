@@ -1,4 +1,4 @@
-import type { Direction, Options, ParseResult, ScriptError } from '../script/types.js';
+import type { DiagramKind, Direction, Options, ParseResult, ScriptError } from '../script/types.js';
 import { FATAL_KINDS } from '../script/types.js';
 import { hasScript, parse } from '../script/parse.js';
 import { isOptionName, optionRange, readOption } from '../script/options.js';
@@ -23,6 +23,7 @@ interface MermaidLike {
   run: (options?: RunOptions) => Promise<void>;
   render: (id: string, text: string, container?: Element) => Promise<RenderResult>;
   init?: (config?: unknown, nodes?: unknown, callback?: Callback) => Promise<void>;
+  detectType?: (text: string) => string;
 }
 
 const INSTALLED = Symbol.for('mermaid-stepper.installed');
@@ -84,7 +85,7 @@ interface Pending {
 interface Prepared {
   pending: Pending[];
   /** Diagrams that write `spacing wide`: they get a spacing directive once Mermaid can take it. */
-  wide: { item: Pending; direction: Direction }[];
+  wide: { item: Pending; kind: DiagramKind; direction: Direction }[];
   /** Elements whose source could not be read; their mistake is shown once Mermaid has drawn them. */
   failed: { element: Element; entry: ScriptError }[];
 }
@@ -121,7 +122,7 @@ function prepare(elements: Element[]): Prepared {
       const parsed = parse(source);
       const item: Pending = { element, source, parsed, drawn: false };
       prepared.pending.push(item);
-      if (parsed.script && wantsWideSpacing(parsed)) prepared.wide.push({ item, direction: parsed.script.direction });
+      if (parsed.script && wantsWideSpacing(parsed)) prepared.wide.push({ item, kind: parsed.script.kind, direction: parsed.script.direction });
     } catch (error) {
       prepared.failed.push({ element, entry: internalError(error, { phase: 'prepare', element }) });
     }
@@ -164,11 +165,11 @@ async function withSpacing(m: MermaidLike, prepared: Prepared): Promise<void> {
  * take one, keeps Mermaid's spacing and lists why (the diagram is still animated).
  */
 function applySpacing(prepared: Prepared, possible: boolean): void {
-  for (const { item, direction } of prepared.wide) {
+  for (const { item, kind, direction } of prepared.wide) {
     // Another call has handed the element to Mermaid meanwhile; its text must not change under it.
     if (item.element.getAttribute('data-processed')) continue;
     if (possible) {
-      const text = withWideSpacing(item.source, direction);
+      const text = withWideSpacing(item.source, kind, direction);
       item.element.textContent = text;
       spaced.set(item.element, { text, source: item.source });
       continue;
@@ -221,8 +222,26 @@ function drawn(id: string, pending: Pending[]): void {
   }
 }
 
+/**
+ * The mistake for a scripted diagram Mermaid could not draw because it does not know its type: a
+ * use case diagram or an agentflow with Mermaid 11, say. `null` when Mermaid knows the type (and
+ * failed for another reason), or cannot be asked. Asked only once Mermaid has tried to draw, when
+ * it has registered its diagram types.
+ */
+function unknownToMermaid(m: MermaidLike, source: string, parsed: ParseResult | null): ScriptError | null {
+  const script = parsed?.script;
+  if (!script || typeof m.detectType !== 'function') return null;
+  try {
+    m.detectType(source);
+    return null;
+  } catch (error) {
+    if (!(error instanceof Error) || error.name !== 'UnknownDiagramError') return null;
+    return { kind: 'unsupported-diagram', line: null, message: `This Mermaid does not have ${script.kind} diagrams, so it could not draw this one (use case diagrams and agentflows need Mermaid 12)` };
+  }
+}
+
 /** After Mermaid has finished: report diagrams it could not draw, sandboxed ones, and ones that could not be read. */
-function finish({ pending, failed }: Prepared): void {
+function finish({ pending, failed }: Prepared, m: MermaidLike): void {
   for (const { element, entry } of failed) showStaticErrors(element, [entry]);
   for (const item of pending) {
     if (item.drawn) continue;
@@ -235,7 +254,9 @@ function finish({ pending, failed }: Prepared): void {
       showStaticErrors(item.element, [SANDBOXED], item.element.querySelector(':scope > iframe'));
     } else {
       const errors = item.parsed.errors.filter((e) => FATAL_KINDS.has(e.kind));
+      const unknown = errors.length > 0 ? null : unknownToMermaid(m, item.source, item.parsed);
       if (errors.length > 0) showStaticErrors(item.element, item.parsed.errors);
+      else if (unknown) showStaticErrors(item.element, [...item.parsed.errors, unknown]);
     }
   }
 }
@@ -252,10 +273,10 @@ function chainCallback(pending: Pending[], user: Callback | undefined): Callback
   };
 }
 
-function settle(result: Promise<void>, prepared: Prepared): Promise<void> {
+function settle(result: Promise<void>, prepared: Prepared, m: MermaidLike): Promise<void> {
   const done = () => {
     try {
-      finish(prepared);
+      finish(prepared, m);
     } catch (error) {
       internalError(error, { phase: 'attach' });
     }
@@ -275,9 +296,13 @@ function settle(result: Promise<void>, prepared: Prepared): Promise<void> {
 /**
  * Mermaid could not draw a scripted diagram from a string. There is no element to list the
  * mistakes under, so the ones that keep a diagram static (some of which break Mermaid) go to
- * the console.
+ * the console, and so does a type of diagram this Mermaid does not have.
  */
-function warnBreaking(id: string, parsed: ParseResult | null): void {
+function warnBreaking(id: string, parsed: ParseResult | null, unknown: ScriptError | null): void {
+  if (unknown) {
+    console.warn(`mermaid-stepper: Mermaid could not draw the diagram "${id}". ${unknown.message}.`);
+    return;
+  }
   const fatal = parsed?.errors.filter((e) => FATAL_KINDS.has(e.kind)) ?? [];
   if (fatal.length === 0) return;
   const lines = fatal.map((e) => (e.line === null ? e.message : `Line ${e.line}: ${e.message}`)).join('\n');
@@ -305,7 +330,7 @@ export function install<T>(mermaid: T, options?: InstallOptions): T {
   m.run = function (this: unknown, options?: RunOptions) {
     let call = options;
     let prepared = NOTHING;
-    const run = () => settle(originalRun.call(this, call), prepared);
+    const run = () => settle(originalRun.call(this, call), prepared, m);
     try {
       // Called with no argument, Mermaid draws `.mermaid`. Passing our callback needs an object,
       // so that default is written out; any object the page passes is left as it is.
@@ -324,7 +349,7 @@ export function install<T>(mermaid: T, options?: InstallOptions): T {
     m.init = function (this: unknown, config?: unknown, nodes?: unknown, callback?: Callback) {
       let wrapped = callback;
       let prepared = NOTHING;
-      const init = () => settle(originalInit.call(this, config, nodes, wrapped), prepared);
+      const init = () => settle(originalInit.call(this, config, nodes, wrapped), prepared, m);
       try {
         // The same targets Mermaid's init picks: a selector, one element, or a list of them.
         const list = typeof nodes === 'string'
@@ -355,7 +380,7 @@ export function install<T>(mermaid: T, options?: InstallOptions): T {
       if (typeof text === 'string' && hasScript(text)) {
         scripted = true;
         parsed = parse(text);
-        if (parsed.script && wantsWideSpacing(parsed)) call = withWideSpacing(text, parsed.script.direction);
+        if (parsed.script && wantsWideSpacing(parsed)) call = withWideSpacing(text, parsed.script.kind, parsed.script.direction);
         watchPage();
       }
     } catch (error) {
@@ -404,7 +429,12 @@ export function install<T>(mermaid: T, options?: InstallOptions): T {
       },
       (error: unknown) => {
         setRendering(id, false);
-        warnBreaking(id, parsed);
+        try {
+          const fatal = parsed?.errors.some((e) => FATAL_KINDS.has(e.kind)) ?? false;
+          warnBreaking(id, parsed, fatal || !scripted ? null : unknownToMermaid(m, text, parsed));
+        } catch (failure) {
+          internalError(failure, { phase: 'render', id });
+        }
         throw error;
       },
     );
