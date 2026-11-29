@@ -23,16 +23,17 @@ import { sourceLines } from './drawn.js';
 
 const isMessageText = (e: Element | null): boolean => e instanceof SVGTextElement && e.classList.contains('messageText');
 
-/** A note in the source: `Note right of A: …`, `note over A,B: …`. */
-const NOTE = /^\s*note\s+(?:left\s+of|right\s+of|over)\s+([^:]+?)\s*:/i;
+/** The start of a note in the source: `Note right of A: …`, `note over A,B: …`; the participants come next, up to the colon. */
+const NOTE = /^\s*note\s+(?:left\s+of|right\s+of|over)\s/i;
 
 /** The participants each note of the source is written beside or over, in the order written; `null` without a source. */
-function notesWritten(source: string): string[][] | null {
+export function notesWritten(source: string): string[][] | null {
   const lines = sourceLines(source, /^sequenceDiagram\b/);
   if (!lines) return null;
-  return lines.flatMap((l) => {
-    const m = NOTE.exec(l.text);
-    return m ? [(m[1] as string).split(',').map((id) => id.trim())] : [];
+  return lines.flatMap(({ text }) => {
+    const m = NOTE.exec(text);
+    const colon = m ? text.indexOf(':', m[0].length) : -1;
+    return colon < 0 ? [] : [text.slice((m as RegExpExecArray)[0].length, colon).split(',').map((id) => id.trim())];
   });
 }
 
