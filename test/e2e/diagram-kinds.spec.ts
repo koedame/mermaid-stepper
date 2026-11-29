@@ -359,7 +359,7 @@ test('when a class diagram has multiplicities at the ends of a relation, they ar
   expect(texts).toBe(3);
 });
 
-/** A drawing made by hand in the shape Mermaid draws a kind: two nodes, and inside a label of one, SVG that looks like a node and an edge. */
+/** A drawing made by hand in the shape Mermaid draws a kind: two nodes and an edge (with an id in the form of a block diagram's), and inside a label, SVG that looks like nodes and an edge. */
 const FORGED: { kind: Parameters<typeof window.__T.idsAs>[1]; node: (id: string, k: number) => string }[] = [
   { kind: 'classDiagram', node: (id, k) => `hand-classId-${id}-${k}` },
   { kind: 'erDiagram', node: (id, k) => `hand-entity-${id}-${k}` },
@@ -375,7 +375,7 @@ for (const f of FORGED) {
     const g = (id: string, k: number, x: number) => `<g class="node" id="${f.node(id, k)}"><rect x="${x}" y="40" width="60" height="30"></rect></g>`;
     const fake = `<svg><g class="node" id="${f.node('Fake1', 2)}"><rect x="0" y="0" width="20" height="20"></rect></g><g class="node" id="${f.node('Fake2', 3)}"><rect x="40" y="0" width="20" height="20"></rect></g><path data-edge="true" d="M20,10 L40,10"></path></svg>`;
     const drawing = `<div id="d1"><svg id="hand" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
-      <g class="block">${g('a', 0, 20)}${g('b', 1, 220)}<path data-edge="true" d="M80,55 L220,55"></path></g>
+      <g class="block">${g('a', 0, 20)}${g('b', 1, 220)}<path id="hand-1-a-b" data-edge="true" d="M80,55 L220,55"></path></g>
       <foreignObject x="20" y="100" width="200" height="60"><div xmlns="http://www.w3.org/1999/xhtml">${fake}</div></foreignObject>
     </svg></div>`;
     await site.open(scriptPage({ diagrams: [], harness: true, before: drawing, init: { startOnLoad: false } }));
