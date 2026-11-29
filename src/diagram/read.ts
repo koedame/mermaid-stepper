@@ -16,7 +16,9 @@
  *           other way). The ends of an edge are found by geometry, the node nearest to each end of
  *           the path, except in a block diagram: there blocks touch, and an edge between two of
  *           them is a few units long, so its ends are read from its id, which ends in
- *           "-<from>-<to>" (with the SVG's id once or twice before it).
+ *           "-<from>-<to>" (with the SVG's id once or twice before it). An edge whose id names
+ *           a block that holds other blocks, or (where ids are "L_<from>_<to>_<n>") a subgraph,
+ *           is not followed: ELK ends such an edge close to a node inside it.
  *   label   <g class="edgeLabel"> (the text written on an edge), and the multiplicities at the
  *           ends of a class diagram's relations, read only for where they are.
  *   title   <g class="cluster-label"> (the title of a subgraph, a composite state, a lane or a
@@ -63,7 +65,7 @@ export interface DiagramMap {
   labels: Box[];
   /** Where the titles of subgraphs and composite states are. */
   titles: Box[];
-  /** Edges Mermaid drew whose ends are not both at a node (an edge to a subgraph, say); they are not followed. */
+  /** Edges Mermaid drew whose ends are not both at a place (an edge to a subgraph or to a block that holds blocks, say); they are not followed. */
   unmatched: number;
   /** How a lit node is painted: selectors, inside a node, of its shapes to outline and fill, and of those only to outline. */
   paint: { shapes: string[]; outlines: string[] };
