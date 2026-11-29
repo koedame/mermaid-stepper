@@ -74,7 +74,7 @@
     "mermaid-11-min": "npm:mermaid@11.16.1",
     "mermaid-12": "npm:mermaid@12.4.0",
     "mermaid-12-min": "npm:mermaid@12.2.0",
-    "typescript": "6.0.3",
+    "typescript": "7.0.2",
     "typescript-eslint": "8.74.0",
     "vitest": "5.1.2"
   }
