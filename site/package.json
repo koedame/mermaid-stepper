@@ -16,6 +16,6 @@
   "devDependencies": {
     "playwright": "1.65.1",
     "vitepress": "2.0.0-alpha.21",
-    "wrangler": "4.166.0"
+    "wrangler": "4.168.0"
   }
 }
