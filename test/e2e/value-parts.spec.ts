@@ -294,6 +294,8 @@ test('when each example is drawn by Mermaid without the library, with and withou
 });
 
 test('when a diagram of each of these kinds that hides and lights parts is destroyed, its SVG is again the one Mermaid drew', async ({ page, site }) => {
+  // Eighteen pages: one with the library and one without for each kind.
+  test.setTimeout(180_000);
   for (const name of EXAMPLES) {
     await open(page, site, kindExample(name), 'none');
     const drawn = await page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML);
