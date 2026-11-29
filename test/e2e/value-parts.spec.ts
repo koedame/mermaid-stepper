@@ -1,0 +1,315 @@
+import type { Page } from '@playwright/test';
+import { test, expect, waitForDone } from './support/fixtures';
+import { scriptPage, type AddOn } from './support/pages';
+import { kindExample, withoutScript } from './support/examples';
+import type { PartSeen } from './support/harness';
+
+/*
+ * The kinds that show values and regions, played: what can be seen and what is outlined at each
+ * step of their examples, how parts are named, what cannot be used in them, and that the drawing
+ * stays Mermaid's own.
+ */
+
+const EXAMPLES = ['pie', 'xychart', 'quadrant', 'radar', 'packet', 'venn', 'cynefin', 'sankey', 'treemap'] as const;
+
+const open = async (page: Page, site: { open(html: string): Promise<void> }, sources: string | string[], addOn: AddOn = 'sync') => {
+  await site.open(scriptPage({ diagrams: Array.isArray(sources) ? sources : [sources], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true }, script: 'mermaid.run().then(() => { window.done = true; }, (e) => { window.failure = String(e); window.done = true; });' }));
+  await waitForDone(page);
+};
+const seen = (page: Page) => page.evaluate(() => window.__T.partsSeen('#d1'));
+const at = (page: Page, step: number, t = 1) => page.evaluate(([s, p]) => window.mermaidStepper.players[0]!.goto(s!, p), [step, t]);
+const keys = (parts: Record<string, PartSeen>, test: (p: PartSeen) => boolean) => Object.values(parts).filter(test).map((p) => p.key).sort();
+const errors = (page: Page, id = 'd1') => page.evaluate((i) => window.__T.shownErrors(i).map((e) => [e.kind, e.line, e.text]), id);
+
+/** For each example: the parts that are hidden, and those outlined, after each step. */
+const STEPS: Record<(typeof EXAMPLES)[number], { hidden: string[]; outlined: string[] }[]> = {
+  pie: [
+    { hidden: [], outlined: [] },
+    { hidden: [], outlined: ['slice:1'] },
+    { hidden: [], outlined: ['slice:2', 'slice:3'] },
+    { hidden: [], outlined: ['slice:1', 'slice:2', 'slice:3'] },
+    { hidden: [], outlined: ['slice:4', 'slice:5'] },
+  ],
+  xychart: [
+    { hidden: ['column:4', 'column:5', 'column:6'], outlined: [] },
+    { hidden: ['column:4', 'column:5', 'column:6'], outlined: ['column:1', 'column:2'] },
+    { hidden: ['column:4', 'column:5', 'column:6'], outlined: ['column:3'] },
+    { hidden: [], outlined: ['column:4', 'column:5', 'column:6'] },
+  ],
+  quadrant: [
+    { hidden: [], outlined: [] },
+    { hidden: [], outlined: ['quadrant:2'] },
+    { hidden: [], outlined: ['point:2'] },
+    { hidden: ['point:2'], outlined: ['point:2', 'quadrant:2'] },
+  ],
+  radar: [
+    { hidden: ['curve:2'], outlined: [] },
+    { hidden: ['curve:2'], outlined: ['curve:1'] },
+    { hidden: [], outlined: ['curve:2'] },
+    { hidden: [], outlined: ['axis:2'] },
+    { hidden: [], outlined: ['axis:3'] },
+  ],
+  packet: [
+    { hidden: [], outlined: [] },
+    { hidden: [], outlined: ['field:1', 'field:2'] },
+    { hidden: [], outlined: ['field:3', 'field:4'] },
+    { hidden: [], outlined: ['field:8'] },
+    { hidden: [], outlined: ['field:9'] },
+  ],
+  venn: [
+    { hidden: ['overlap:2', 'set:3'], outlined: [] },
+    { hidden: ['overlap:2', 'set:3'], outlined: ['set:1'] },
+    { hidden: ['overlap:2', 'set:3'], outlined: ['overlap:1', 'set:1'] },
+    { hidden: [], outlined: ['set:3'] },
+    { hidden: [], outlined: ['overlap:1', 'overlap:2'] },
+  ],
+  cynefin: [
+    { hidden: ['item:4'], outlined: [] },
+    { hidden: ['item:4'], outlined: ['domain:3', 'item:1'] },
+    { hidden: ['item:4'], outlined: ['domain:1', 'domain:3', 'item:2'] },
+    { hidden: ['item:4'], outlined: ['domain:1', 'domain:2', 'item:3'] },
+    { hidden: [], outlined: ['domain:2', 'domain:4', 'item:4'] },
+  ],
+  sankey: [
+    { hidden: ['flow:3', 'flow:4', 'flow:5', 'flow:6'], outlined: [] },
+    { hidden: ['flow:3', 'flow:4', 'flow:5', 'flow:6'], outlined: ['flow:1', 'flow:2', 'node:1', 'node:2'] },
+    { hidden: ['flow:3', 'flow:5', 'flow:6'], outlined: ['flow:4', 'node:2', 'node:5'] },
+    { hidden: ['flow:5', 'flow:6'], outlined: ['flow:3'] },
+    { hidden: [], outlined: ['flow:5', 'flow:6'] },
+  ],
+  treemap: [
+    { hidden: [], outlined: [] },
+    { hidden: [], outlined: ['section:2'] },
+    { hidden: [], outlined: ['leaf:4'] },
+    { hidden: ['leaf:3'], outlined: [] },
+    { hidden: ['leaf:3'], outlined: ['leaf:6'] },
+  ],
+};
+
+for (const name of EXAMPLES) {
+  test(`when the ${name} example is shown step by step, the parts it hides cannot be seen, the parts it lights are outlined inside the drawing around their own shapes, and the rest can be seen`, async ({ page, site }) => {
+    await open(page, site, kindExample(name));
+    expect(await errors(page)).toEqual([]);
+    for (const [step, want] of STEPS[name].entries()) {
+      await at(page, step);
+      const parts = await seen(page);
+      expect(keys(parts, (p) => p.hidden), `step ${step}: hidden`).toEqual(want.hidden);
+      expect(keys(parts, (p) => !p.hidden && !p.seen), `step ${step}: neither hidden nor seen`).toEqual([]);
+      expect(keys(parts, (p) => p.outlined), `step ${step}: outlined`).toEqual(want.outlined);
+      expect(await page.evaluate(() => document.querySelectorAll('#d1 .ms-outline:not([display="none"])').length), `step ${step}: outlines drawn`).toBe(want.outlined.length);
+      for (const p of Object.values(parts).filter((x) => x.outlined)) expect(p.inside, `step ${step}: ${p.key} is inside the drawing`).toBe(true);
+    }
+    await page.evaluate(() => window.mermaidStepper.players[0]!.view('mermaid'));
+    const whole = await seen(page);
+    expect(keys(whole, (p) => !p.seen), 'Mermaid view: everything can be seen').toEqual([]);
+    expect(keys(whole, (p) => p.outlined), 'Mermaid view: nothing is outlined').toEqual([]);
+  });
+}
+
+test('when a part is lit, its outline follows its own shape: a wedge of a pie, a curve of a radar chart, the lens of an overlap, the blocks of a field across two rows', async ({ page, site }) => {
+  const sources = [
+    ['pie', '  "A" : 30', '  "B" : 70', '  %% @step s', '  %% @do focus #1'],
+    ['radar-beta', '  axis a, b, c', '  curve x{1, 2, 3}', '  %% @step s', '  %% @do focus x'],
+    ['venn-beta', '  set A', '  set B', '  union A,B["Both"]', '  %% @step s', '  %% @do focus "Both"'],
+    ['packet-beta', '  0-23: "Head"', '  24-47: "Across"', '  %% @step s', '  %% @do focus #2'],
+  ].map((l) => l.join('\n'));
+  await open(page, site, sources);
+  const shapes = await page.evaluate(() => [1, 2, 3, 4].map((i) => {
+    window.mermaidStepper.players[i - 1]!.goto(1);
+    const g = document.querySelector(`#d${i} .ms-outline:not([display="none"])`);
+    // Each shape is copied twice (a line in the colour of the surface under one in the item's colour).
+    return Array.from(g?.querySelectorAll('.ms-trace') ?? []).map((s) => s.localName + (s.getAttribute('d')?.includes('A') ? ' (arcs)' : ''));
+  }));
+  expect(shapes).toEqual([['path (arcs)', 'rect'], ['path'], ['path (arcs)'], ['rect', 'rect']]);
+  // A lit wedge keeps the colour it shows: only its outline is drawn over it.
+  const fill = await page.evaluate(() => getComputedStyle(document.querySelector('#d1 path.pieCircle') as Element).fill);
+  await open(page, site, sources[0]!, 'none');
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('#d1 path.pieCircle') as Element).fill)).toBe(fill);
+});
+
+test('when a script names a part of these kinds by a word without quotes where they have no IDs, by a text no part shows, by a text two parts show, or by a number past the last, the event is dropped with the mistake that says so', async ({ page, site }) => {
+  const source = ['packet-beta', '  0-15: "Same"', '  16-31: "Same"', '  32-63: "Data"', '  %% @step s', '  %% @do focus Data', '  %% @do focus "Body"', '  %% @do focus "Same"', '  %% @do focus #4', '  %% @do focus "Data" #1..#9'].join('\n');
+  await open(page, site, source);
+  expect(await errors(page)).toEqual([
+    ['unsupported-name', 6, 'Line 6: @do focus Data: "Data" is read as an ID, and the parts of a packet diagram have none: write it in quotes ("Data") or by its number (#1)'],
+    ['unknown-text', 7, 'Line 7: @do focus: "Body": no part of this diagram shows that text; quote the text as it is drawn (case counts; spaces between words count as one)'],
+    ['ambiguous-text', 8, 'Line 8: @do focus: "Same" is the text of 2 fields (#1 and #2): name the one you mean by its number'],
+    ['unknown-number', 9, 'Line 9: @do focus: "#4" is past the last field: this diagram has 3 fields'],
+  ]);
+  await at(page, 1);
+  expect(keys(await seen(page), (p) => p.outlined)).toEqual(['field:1', 'field:2', 'field:3']);
+});
+
+test('when a text in quotes is shown by an axis and a curve of a radar chart, it is ambiguous-text, and the message lists both; their IDs name them apart', async ({ page, site }) => {
+  const source = ['radar-beta', '  axis a["Same"], b["B"], c["C"]', '  curve s["Same"]{1, 2, 3}', '  %% @step s', '  %% @do focus "Same"', '  %% @step t', '  %% @do focus a s'].join('\n');
+  await open(page, site, source);
+  expect(await errors(page)).toEqual([
+    ['ambiguous-text', 5, 'Line 5: @do focus: "Same" is the text of 2 parts (the axis "a" and curve #1): name the one you mean by its number or its ID, or give it another text in Mermaid'],
+  ]);
+  await at(page, 2);
+  expect(keys(await seen(page), (p) => p.outlined)).toEqual(['axis:1', 'curve:1']);
+});
+
+test('when a pie, XY, radar, packet or treemap script uses items or busy, each such line is unsupported-event, says why, and the diagram still plays its other steps', async ({ page, site }) => {
+  const sources = [
+    ['pie', '  "A" : 1', '  "B" : 2', '  %% @item P', '  %% @step s', '  %% @do P "A" -> "B"', '  %% @do busy "A"', '  %% @do focus "A"'],
+    ['xychart-beta', '  x-axis [a, b]', '  bar [1, 2]', '  %% @cap #1 2', '  %% @step s', '  %% @do P at #1', '  %% @do focus #2'],
+    ['treemap-beta', '"S"', '    "a": 1', '  %% @step s', '  %% @do busy "a" 2', '  %% @do focus "a"'],
+  ].map((l) => l.join('\n'));
+  await open(page, site, sources);
+  expect(await errors(page, 'd1')).toEqual([
+    ['unsupported-event', 4, 'Line 4: @item: items cannot be used in a pie chart; light its slices with focus, or bring them in with show'],
+    ['unsupported-event', 6, 'Line 6: @do P "A" -> "B": items cannot be used in a pie chart; light its slices with focus, or bring them in with show'],
+    ['unsupported-event', 7, 'Line 7: @do busy "A": "busy" cannot be used in a pie chart: its slices are shares of a whole, where no work is done'],
+  ]);
+  expect(await errors(page, 'd2')).toEqual([
+    ['unsupported-event', 4, 'Line 4: @cap: items cannot be used in an XY chart; light its columns with focus, or bring them in with show'],
+    ['unsupported-event', 6, 'Line 6: @do P at #1: items cannot be used in an XY chart; light its columns with focus, or bring them in with show'],
+  ]);
+  expect(await errors(page, 'd3')).toEqual([
+    ['unsupported-event', 5, 'Line 5: @do busy "a" 2: "busy" cannot be used in a treemap: its sections are shares of a whole, where no work is done'],
+  ]);
+  expect(await page.evaluate(() => window.mermaidStepper.players.map((p) => p.state.total))).toEqual([1, 1, 1]);
+});
+
+test('when a quadrant or a Cynefin domain is shown or hidden, it is unsupported-event: it is the background of the chart; it can still be lit, and items can go there', async ({ page, site }) => {
+  const sources = [
+    ['quadrantChart', '  quadrant-2 Do now', '  A: [0.2, 0.8]', '  %% @step s', '  %% @do X "A" -> "Do now"', '  %% @do focus "Do now"'],
+    ['quadrantChart', '  quadrant-2 Do now', '  A: [0.2, 0.8]', '  %% @step s', '  %% @do hide "Do now"'],
+    ['cynefin-beta', '  complex', '    "Probe"', '  %% @hide "Complex"', '  %% @step s', '  %% @do hide "Complex" "Probe"'],
+  ].map((l) => l.join('\n'));
+  await open(page, site, sources);
+  expect(await errors(page, 'd1')).toEqual([]);
+  expect(await errors(page, 'd2')).toEqual([
+    ['unsupported-event', 5, 'Line 5: @do hide: "Do now" cannot be shown or hidden: the quadrants of a quadrant chart are its background'],
+  ]);
+  expect(await errors(page, 'd3')).toEqual([
+    ['unsupported-event', 4, 'Line 4: @hide: "Complex" cannot be shown or hidden: the domains of a Cynefin diagram are its background'],
+    ['unsupported-event', 6, 'Line 6: @do hide: "Complex" cannot be shown or hidden: the domains of a Cynefin diagram are its background'],
+  ]);
+  await at(page, 1);
+  expect(keys(await seen(page), (p) => p.outlined)).toEqual(['point:1', 'quadrant:2']);
+  expect(await page.evaluate(() => window.__T.itemNodes('#d1'))).toEqual({ X: '@quadrant:2' });
+});
+
+test('when an item goes along a flow of a Sankey diagram, it follows the flow, and the path it takes is drawn on it', async ({ page, site }) => {
+  await open(page, site, kindExample('sankey'));
+  await at(page, 1, 0.5);
+  const { item, flow, drawn } = await page.evaluate(() => {
+    const svg = document.querySelector('#d1 svg') as SVGSVGElement;
+    const map = window.__T.readDiagram(svg)!;
+    const d = svg.querySelector('.ms-line-on:not([display="none"])')?.getAttribute('d') ?? '';
+    return {
+      item: window.__T.items('#d1')['M']!,
+      flow: map.edges.find((e) => e.from === '@node:1' && e.to === '@node:2')!.points,
+      drawn: [...d.matchAll(/(-?[\d.]+),(-?[\d.]+)/g)].map((m) => [Number(m[1]), Number(m[2])] as [number, number]),
+    };
+  });
+  expect(item.visible).toBe(true);
+  expect(drawn.length).toBeGreaterThan(1);
+  const far = await page.evaluate(([pts, line]) => Math.max(...pts.map((p) => window.__T.distanceToPolyline(p, line))), [drawn, flow] as const);
+  expect(far).toBeLessThan(1);
+  await at(page, 1);
+  expect(await page.evaluate(() => window.__T.itemNodes('#d1'))).toEqual({ M: '@node:2' });
+});
+
+test('when a drawing does not match its source in the order the parts are written (a point drawn elsewhere than written), it stays static and says it cannot be read', async ({ page, site }) => {
+  // The drawing is of another source than the one the script is read with: the points are swapped
+  // in the source the library is given.
+  const drawn = ['quadrantChart', '  A: [0.2, 0.2]', '  B: [0.8, 0.8]', '  %% @step s', '  %% @do focus #1'].join('\n');
+  const said = drawn.replace('A: [0.2, 0.2]', 'A: [0.8, 0.8]').replace('B: [0.8, 0.8]', 'B: [0.2, 0.2]');
+  await site.open(scriptPage({ diagrams: [], harness: true, init: { startOnLoad: false }, script: `mermaid.render('q', ${JSON.stringify(withoutScript(drawn))}).then((r) => { document.body.insertAdjacentHTML('beforeend', '<div id="host">' + r.svg + '</div>'); window.done = true; });` }));
+  await waitForDone(page);
+  const r = await page.evaluate((source) => {
+    const host = document.getElementById('host')!;
+    const player = window.mermaidStepper.attach(host, source);
+    return { player: player !== null, errors: window.__T.shownErrors('host').map((e) => e.kind) };
+  }, said);
+  expect(r).toEqual({ player: false, errors: ['unreadable-diagram'] });
+  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not find the nodes/)]);
+});
+
+test('when a label of these kinds holds HTML, or a text in quotes does, nothing is made of the HTML, and it is matched as text', async ({ page, site }) => {
+  const sources = [
+    ['pie', '  "<img src=x onerror=window.hacked=1>" : 1', '  "B" : 2', '  %% @step s', '  %% @do focus "<img src=x onerror=window.hacked=1>"'],
+    ['sankey-beta', '"<b onmouseover=window.hacked=2>x</b>",B,1', '  %% @step s', '  %% @do focus "<b onmouseover=window.hacked=2>x</b>" "<script>window.hacked=3</script>"'],
+  ].map((l) => l.join('\n'));
+  await open(page, site, sources);
+  expect(await errors(page, 'd1')).toEqual([]);
+  expect((await errors(page, 'd2')).map((e) => [e[0], e[1]])).toEqual([['unknown-text', 4]]);
+  expect(await page.evaluate(() => [document.querySelectorAll('#d1 img, #d2 b, #d2 script').length, (window as unknown as { hacked?: number }).hacked])).toEqual([0, undefined]);
+  await at(page, 1);
+  expect(keys(await seen(page), (p) => p.outlined)).toEqual(['slice:1']);
+});
+
+test('when each example is drawn by Mermaid without the library, with and without its script lines, the two drawings are the same', async ({ page, site }) => {
+  const sources = EXAMPLES.flatMap((n) => [kindExample(n), withoutScript(kindExample(n))]);
+  await open(page, site, sources, 'none');
+  expect(await page.evaluate(() => (window as unknown as { failure?: string }).failure ?? null)).toBeNull();
+  const drawings = await page.evaluate((n) => Array.from({ length: n }, (_, i) => {
+    const svg = document.querySelector(`#d${i + 1} svg`);
+    // The ids carry the element's id (and a count over the page in a Sankey diagram), and Mermaid
+    // draws the boundaries of a Cynefin diagram with a random wobble each time; everything else
+    // must be the same.
+    return svg ? svg.outerHTML.replaceAll(`mermaid-${i}`, 'mermaid-x').replace(/(<path class="cynefinBoundary" d=")[^"]*/g, '$1').replace(/(node|linearGradient)-\d+/g, '$1-n') : 'not drawn';
+  }), sources.length);
+  EXAMPLES.forEach((name, i) => {
+    expect(drawings[i * 2], `${name} is drawn`).toContain('<svg');
+    expect(drawings[i * 2 + 1], `${name}: the script lines do not change the drawing`).toBe(drawings[i * 2]);
+  });
+});
+
+test('when a diagram of each of these kinds that hides and lights parts is destroyed, its SVG is again the one Mermaid drew', async ({ page, site }) => {
+  for (const name of EXAMPLES) {
+    await open(page, site, kindExample(name), 'none');
+    const drawn = await page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML);
+    await open(page, site, kindExample(name));
+    await page.evaluate(() => {
+      const p = window.mermaidStepper.players[0]!;
+      p.goto(1, 0.5);
+      p.goto(2, 0.1);
+      p.destroy();
+    });
+    expect(await page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML), name).toBe(drawn);
+  }
+});
+
+/** For each kind, a source of about 500 elements a reader goes through, the part a script lights in it, and how many parts it has at least. */
+const LARGE: Record<string, { source: string; target: string; parts: number }> = {
+  pie: { source: ['pie', ...Array.from({ length: 500 }, (_, i) => `  "Section ${i + 1}" : ${1 + (i % 7)}`)].join('\n'), target: '#1', parts: 500 },
+  xychart: { source: ['xychart-beta', `  x-axis [${Array.from({ length: 500 }, (_, i) => `c${i + 1}`).join(', ')}]`, `  bar [${Array.from({ length: 500 }, (_, i) => 1 + (i % 9)).join(', ')}]`].join('\n'), target: '#1', parts: 500 },
+  quadrantChart: { source: ['quadrantChart', ...Array.from({ length: 496 }, (_, i) => `  P${i + 1}: [${((i * 37) % 100) / 100}, ${((i * 61) % 100) / 100}]`)].join('\n'), target: '#1', parts: 500 },
+  radar: { source: ['radar-beta', `  axis ${Array.from({ length: 10 }, (_, i) => `a${i}["Axis ${i + 1}"]`).join(', ')}`, ...Array.from({ length: 245 }, (_, k) => `  curve c${k}["Curve ${k + 1}"]{${Array.from({ length: 10 }, (_, i) => 1 + ((i + k) % 9)).join(', ')}}`)].join('\n'), target: '#1', parts: 255 },
+  packet: { source: ['packet-beta', ...Array.from({ length: 500 }, (_, i) => `  +${1 + (i % 5) * 3}: "Field ${i + 1}"`)].join('\n'), target: '#1', parts: 500 },
+  // The many elements of a Venn diagram are its text items, which go with the areas they are in.
+  venn: { source: ['venn-beta', ...[1, 2, 3, 4, 5].flatMap((s) => [`  set S${s}`, ...Array.from({ length: 55 }, (_, i) => `    text s${s}i${i}["S${s} item ${i}"]`)]), ...[1, 2, 3, 4].flatMap((s) => [`  union S${s},S${s + 1}`, ...Array.from({ length: 55 }, (_, i) => `    text u${s}i${i}["Both ${s} item ${i}"]`)])].join('\n'), target: 'S1', parts: 9 },
+  cynefin: { source: ['cynefin-beta', ...['complex', 'complicated', 'chaotic', 'clear'].flatMap((d, k) => [`  ${d}`, ...Array.from({ length: 125 }, (_, i) => `    "${d} item ${k * 125 + i + 1}"`)])].join('\n'), target: '"Complex"', parts: 505 },
+  sankey: { source: ['sankey-beta', '', ...[0, 1, 2, 3].flatMap((l) => Array.from({ length: 38 }, (_, k) => [`L${l}N${k},L${l + 1}N${k},${1 + (k % 5)}`, `L${l}N${k},L${l + 1}N${(k + 1) % 38},${1 + ((k + 2) % 3)}`]).flat())].join('\n'), target: '#1', parts: 494 },
+  treemap: { source: ['treemap-beta', ...Array.from({ length: 50 }, (_, s) => [`"Section ${s + 1}"`, ...Array.from({ length: 9 }, (_, l) => `    "Leaf ${s + 1}.${l + 1}": ${1 + ((s * 9 + l) % 13)}`)]).flat()].join('\n'), target: '"Section 1"', parts: 500 },
+};
+
+for (const [kind, big] of Object.entries(LARGE)) {
+  test(`when a ${kind} of about 500 elements is given a script, the library attaches to it within a second, and reads all its parts`, async ({ page, site }) => {
+    test.setTimeout(120_000);
+    // Drawn without the script, so that nothing attaches before the library is timed attaching it.
+    const scripted = `${big.source}\n  %% @step s\n  %% @do focus ${big.target}`;
+    await site.open(scriptPage({
+      diagrams: [],
+      harness: true,
+      init: { startOnLoad: false, maxTextSize: 1_000_000 },
+      script: `mermaid.render('big', ${JSON.stringify(big.source)}).then((r) => { document.body.insertAdjacentHTML('beforeend', '<div id="host">' + r.svg + '</div>'); window.done = true; });`,
+    }));
+    await waitForDone(page);
+    const r = await page.evaluate((s) => {
+      const host = document.getElementById('host')!;
+      const t0 = performance.now();
+      const player = window.mermaidStepper.attach(host, s);
+      const ms = performance.now() - t0;
+      return { ms, player: player !== null, errors: player ? player.errors.map((e) => e.kind) : window.__T.shownErrors('host').map((e) => e.kind), parts: window.__T.readDiagram(host.querySelector('svg') as SVGSVGElement, s)?.parts.length ?? 0 };
+    }, scripted);
+    expect(r.player, JSON.stringify(r.errors)).toBe(true);
+    expect(r.errors).toEqual([]);
+    expect(r.parts).toBeGreaterThanOrEqual(big.parts);
+    expect(r.ms).toBeLessThan(1000);
+  });
+}
