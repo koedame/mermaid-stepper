@@ -164,6 +164,33 @@ test('when two copies of the library are on one page (the script file and the mo
   expect(await hiddenIn(page, 'd2')).toBe(0);
 });
 
+test('when two copies of the library light bands and numbered messages on one page, every mask they draw outlines with has an id of its own', async ({ page, site }) => {
+  const numbered = ['sequenceDiagram', '  autonumber', '  A->>B: one', '  B->>A: two', '  %% @step s', '  %% @do focus #1..'].join('\n');
+  const html = `<!doctype html><html><head><meta charset="utf-8"><title>test</title>
+<script type="importmap">${JSON.stringify({ imports: { mermaid: '/node_modules/mermaid/dist/mermaid.esm.min.mjs', 'mermaid-stepper': '/dist/index.js', 'mermaid-stepper/mermaid': '/dist/mermaid.js' } })}</script></head><body>
+<div id="wrap">${diagramsHtml([kindExample('sankey'), kindExample('sankey'), numbered, numbered])}</div>
+<script src="/node_modules/mermaid/dist/mermaid.min.js"></script>
+<script>mermaid.initialize({ startOnLoad: false });</script>
+<script src="/dist/mermaid-stepper.min.js"></script>
+<script type="module">
+  import other from 'mermaid-stepper/mermaid';
+  import * as library from 'mermaid-stepper';
+  window.other = library;
+  other.initialize({ startOnLoad: false });
+  await window.mermaid.run({ nodes: [document.getElementById('d1'), document.getElementById('d3')] });
+  await other.run({ nodes: [document.getElementById('d2'), document.getElementById('d4')] });
+  window.done = true;
+</script></body></html>`;
+  await site.open(html);
+  await waitForDone(page);
+  const ids = await page.evaluate(() => {
+    for (const p of [...window.mermaidStepper.players, ...(window as unknown as { other: typeof window.mermaidStepper }).other.players]) p.goto(1);
+    return Array.from(document.querySelectorAll('.ms-overlay mask')).map((m) => m.id);
+  });
+  expect(ids.length).toBeGreaterThan(4);
+  expect(new Set(ids).size).toBe(ids.length);
+});
+
 test('when parts are hidden and faded, only the elements of that drawing get the marks, of fixed names and of one value made at random for the drawing, and they come off in the Mermaid view, in the overview and when the player is destroyed', async ({ page, site }) => {
   const source = ['flowchart LR', '  a["} * { display: none } @import url(x);"] --> b[Two] --> c[Three]', '  %% @hide b', '  %% @step One', '  %% @do show b', '  %% @step Two', '  %% @do hide c'].join('\n');
   await open(page, site, [source, kindExample('timeline')]);

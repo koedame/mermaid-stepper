@@ -1052,7 +1052,8 @@ export class Overlay {
       if (band !== null && band * scale >= BAND && d !== null) {
         // A band: the line drawn wider than it, with the band itself masked out, leaves its two edges.
         for (const [cls, w] of [['ms-halo', HALO], ['ms-trace', TRACE]] as const) {
-          const id = `ms-band-${++bands}`;
+          // With the overlay's own random mark: another copy of the library on the page numbers its masks too.
+          const id = `ms-band-${this.hideMark}-${++bands}`;
           const mask = svgEl('mask', { id, maskUnits: 'userSpaceOnUse', x: -1e6, y: -1e6, width: 2e6, height: 2e6 }, g);
           svgEl('rect', { x: -1e6, y: -1e6, width: 2e6, height: 2e6, fill: 'white' }, mask);
           svgEl('path', { d, fill: 'none', stroke: 'black', 'stroke-width': band - w / scale }, mask);
