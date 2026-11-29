@@ -1,0 +1,31 @@
+flowchart LR
+  client[Client] <--> server[Server]
+
+  %% @title The TCP three-way handshake
+  %% @claim Each side waits to hear back from the other before any data is sent
+  %% @note client CLOSED
+  %% @note server LISTEN
+  %% @item syn SYN
+  %% @item synack SYN-ACK tone=2
+  %% @item ack ACK tone=3
+  %% @item data data tone=4
+  %% @option item 72
+  %% @legend gone A message that fades out has been received
+  %% @legend note The text under each side is the state of its connection
+
+  %% @step SYN: the client asks to open a connection
+  %% @do syn client -> server
+  %% @do note client SYN-SENT
+  %% @step SYN-ACK: the server agrees, and asks back
+  %% @do syn end
+  %% @do synack server -> client
+  %% @do note server SYN-RECEIVED
+  %% @step ACK: the client confirms. Its side is open
+  %% @do synack end
+  %% @do ack client -> server
+  %% @do note client ESTABLISHED
+  %% @step Open: the server hears the confirmation. Its side is open too
+  %% @do ack end
+  %% @do note server ESTABLISHED
+  %% @step Data: only now does data flow
+  %% @do data client -> server

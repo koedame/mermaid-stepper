@@ -1,0 +1,35 @@
+stateDiagram-v2
+  direction LR
+  out: Signed out
+  code: Waiting for the code
+  in: Signed in
+  out --> code: right password
+  code --> in: right code
+  code --> out: wrong code
+
+  %% @title Signing in with a second factor
+  %% @claim Getting in takes both the password and the code; a wrong code sends you back to the start
+  %% @item s session at=out
+  %% @legend bounce Going and turning back means the password was wrong
+
+  %% @beat First try
+  %% @step Password: the password is wrong, so nothing changes
+  %% @do s ~> code
+  %% @do flag out ng
+  %% @step Password: the right password. A code is sent to the phone
+  %% @do s -> code
+  %% @do note code code sent
+  %% @step Code: the code is wrong, so it is back to the start
+  %% @do s -> out not in
+  %% @do s ng
+  %% @do note code -
+
+  %% @beat Second try
+  %% @step Password: the right password again, and a new code
+  %% @do s clear
+  %% @do s -> code
+  %% @do note code new code sent
+  %% @step Code: the right code. Signed in
+  %% @do s -> in not out
+  %% @do s ok
+  %% @do note code -

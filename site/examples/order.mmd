@@ -1,0 +1,30 @@
+stateDiagram-v2
+  direction LR
+  placed: Placed
+  paid: Paid
+  shipped: Shipped
+  delivered: Delivered
+  cancelled: Cancelled
+  placed --> paid: payment
+  paid --> shipped: ship
+  shipped --> delivered: deliver
+  placed --> cancelled: cancel
+  paid --> cancelled: cancel and refund
+
+  %% @title The states of an order
+  %% @claim An order can be cancelled until it ships; once shipped, the only way on is delivery
+  %% @item o1 order 1 at=placed
+  %% @item o2 order 2 at=placed tone=3
+  %% @option item 72
+
+  %% @step Pay: both orders are paid
+  %% @do o1 -> paid
+  %% @do o2 -> paid
+  %% @step Ship: order 1 is shipped
+  %% @do o1 -> shipped not cancelled
+  %% @step Cancel: order 2 is cancelled before it ships, and refunded
+  %% @do o2 -> cancelled not shipped
+  %% @do note cancelled refunded
+  %% @step Deliver: order 1 arrives. There was no way to cancel it after it shipped
+  %% @do o1 -> delivered
+  %% @do o1 ok

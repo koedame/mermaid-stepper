@@ -1,0 +1,28 @@
+flowchart LR
+  browser[Browser] <--> server[Web server]
+  server <--> app[App]
+  app <--> db[(Database)]
+
+  %% @title An HTTP request and its response
+  %% @claim A request goes only as far in as it needs to, and its response comes back the same way
+  %% @option item 84
+  %% @item req GET /cart
+  %% @note db 0 queries
+  %% @legend bounce Going to the database and back is a query
+
+  %% @step Send: the browser asks for the cart page
+  %% @do req browser -> server
+  %% @step Route: the web server passes the request to the app
+  %% @do req -> app
+  %% @step Query: the app asks the database what is in the cart
+  %% @do req ~> db
+  %% @do note db 1 query
+  %% @step Render: the app writes the page
+  %% @do busy app rendering…
+  %% @do req = 200 OK
+  %% @do req tone 2
+  %% @step Respond: the response goes back through the web server
+  %% @do req -> server
+  %% @step Show: the browser shows the page
+  %% @do req -> browser
+  %% @do req ok

@@ -1,0 +1,40 @@
+flowchart LR
+  q[Queue] --> w[Worker] --> api[Payment API]
+  w --> done[Done]
+  w -. after 3 tries .-> dlq[Dead-letter queue]
+
+  %% @title Retries and a dead-letter queue
+  %% @claim A job that keeps failing is tried three times, then set aside, so the jobs behind it are not held up
+  %% @option item 64
+  %% @item j1 job 1 at=q
+  %% @item j2 job 2 at=q tone=2
+  %% @note w tries: 0
+  %% @legend bounce Going to the API and back with no answer is a failed try
+
+  %% @step Take: the worker takes job 1
+  %% @do j1 -> w
+  %% @step Try 1: the API does not answer in time
+  %% @do j1 ~> api
+  %% @do flag api ng
+  %% @do note w tries: 1
+  %% @step Try 2: it fails again
+  %% @do j1 ~> api
+  %% @do flag api ng
+  %% @do note w tries: 2
+  %% @step Try 3: and a third time
+  %% @do j1 ~> api
+  %% @do flag api ng
+  %% @do note w tries: 3
+  %% @step Set aside: after three tries, job 1 goes to the dead-letter queue
+  %% @do j1 -> dlq not done
+  %% @do j1 ng
+  %% @do note w tries: 0
+  %% @step Next: the worker is free for job 2
+  %% @do j2 -> w
+  %% @step Try 1: the API answers
+  %% @do j2 ~> api
+  %% @do flag api ok
+  %% @do note w tries: 1
+  %% @step Done: job 2 is paid; job 1 waits for someone to look at it
+  %% @do j2 -> done not dlq
+  %% @do j2 ok

@@ -1,0 +1,80 @@
+// The examples of the gallery and the playground: the four in the repository's examples/ folder
+// (they are also in the npm package) and the ones written for the site in site/examples/.
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+import { deflateRawSync } from 'node:zlib';
+import { parse } from '../../src/script/parse.js';
+import { ROOT } from './site.ts';
+
+export interface Example {
+  /** The file name without `.mmd`; the page is /examples/<id>. */
+  id: string;
+  /** Where the source lives, from the repository root. */
+  file: string;
+  source: string;
+  title: string;
+  claim: string;
+  /** `Flowchart` or `State diagram`. */
+  kind: string;
+  /** The kind of subject, from the table of shapes in "Designing a diagram". */
+  shape: string;
+  steps: number;
+}
+
+const FOLDERS = ['examples', 'site/examples'];
+
+/**
+ * The gallery, in order, with the kind of subject each example is (the shapes of "Designing a
+ * diagram"). Every example file must be listed, and every listed one must exist.
+ */
+export const ORDER: [id: string, shape: string][] = [
+  ['http', 'Hand-over'],
+  ['tcp', 'Hand-over'],
+  ['git', 'Transformation'],
+  ['queue', 'Build-up and draw-down'],
+  ['approval', 'States'],
+  ['login', 'States'],
+  ['order', 'States'],
+  ['cache', 'Decision'],
+  ['load-balancer', 'Decision'],
+  ['retry', 'Failure and recovery'],
+  ['circuit-breaker', 'Failure and recovery'],
+  ['cpu', 'Loop'],
+  ['ci', 'Loop'],
+];
+
+const KIND_NAMES = { flowchart: 'Flowchart', stateDiagram: 'State diagram' } as const;
+
+export function loadExamples(): Example[] {
+  const found = new Map<string, Example>();
+  for (const folder of FOLDERS) {
+    for (const name of readdirSync(path.join(ROOT, folder)).filter((f) => f.endsWith('.mmd')).sort()) {
+      const id = name.replace(/\.mmd$/, '');
+      const file = `${folder}/${name}`;
+      const source = readFileSync(path.join(ROOT, file), 'utf8').replace(/\n+$/, '');
+      const { script, errors } = parse(source);
+      if (!script || errors.length > 0) {
+        throw new Error(`${file}: an example needs a script without mistakes:\n${errors.map((e) => `  line ${e.line ?? '-'}: ${e.kind}: ${e.message}`).join('\n')}`);
+      }
+      if (!script.title || !script.claim) throw new Error(`${file}: an example needs @title and @claim`);
+      if (found.has(id)) throw new Error(`${file}: two examples are called "${id}"`);
+      const shape = ORDER.find(([listed]) => listed === id)?.[1] ?? '';
+      found.set(id, { id, file, source, title: script.title, claim: script.claim, kind: KIND_NAMES[script.kind], shape, steps: script.steps.length });
+    }
+  }
+  const ids = ORDER.map(([id]) => id);
+  const unlisted = [...found.keys()].filter((id) => !ids.includes(id));
+  const missing = ids.filter((id) => !found.has(id));
+  if (unlisted.length > 0 || missing.length > 0) {
+    throw new Error(`site/.vitepress/examples.ts: ORDER must list every example once (not listed: ${unlisted.join(', ') || 'none'}; no file: ${missing.join(', ') || 'none'})`);
+  }
+  return ids.map((id) => found.get(id)!);
+}
+
+/**
+ * The address fragment the playground reads a source from: `#code=` and the source, compressed
+ * with raw deflate and written in base64url. The playground's own links are made the same way.
+ */
+export function playgroundHash(source: string): string {
+  return `#code=${deflateRawSync(Buffer.from(source, 'utf8')).toString('base64url')}`;
+}
