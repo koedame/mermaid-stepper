@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (unreleased)
+## 0.2.0 (2026-11-29)
 
 - Animate seven more types of Mermaid diagram with the same script: class, ER, requirement and block diagrams, swimlanes (`swimlane-beta`), and, with Mermaid 12, use case diagrams (`usecase-beta`) and agentflows (`agentflow-beta`; `agentflow` from Mermaid 12.4). `flowchart-elk` is read as a flowchart. Places are named by the IDs written in the source (class, entity, requirement and element names, block, node, actor and use case IDs), and items follow the lines Mermaid draws between them. The README, the syntax page, the skill and `llms.txt` list every type of Mermaid diagram with whether it is animated, what its places are and which lines items follow, and there is an example of each new type in `examples/`.
 - Each type takes its direction where Mermaid does: after the first word for flowcharts, swimlanes and agentflows; from the last `direction` line outside `{ … }` blocks for state, class, ER, requirement and use case diagrams (a use case diagram is left to right without one); a block diagram has none, and its items wait as in a left-to-right diagram.
