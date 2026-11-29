@@ -32,7 +32,7 @@ for (const k of KIND_EXAMPLES) {
     expect(r.read.edges).toEqual([...k.edges].sort());
   });
 
-  test(`when each step of the ${k.name} example is shown at progress 0.5, every item moving between two nodes joined by a line is within 30 of that line, measured on screen, once its resting offset is taken away`, async ({ page, site, mermaid }) => {
+  test(`when each step of the ${k.name} example is shown at progress 0.5, every item moving between two nodes follows a line between them, within 30 of it, measured on screen once its resting offset is taken away`, async ({ page, site, mermaid }) => {
     test.info().annotations.push({ type: 'kind', description: k.name });
     await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: RUN }));
     await waitForDone(page);
@@ -64,7 +64,11 @@ for (const k of KIND_EXAMPLES) {
           const b = to[item];
           if (!b || a === b || !before.items[item] || !after.items[item] || !middle.items[item]) continue;
           const edge = T.edges('#d1').find((e) => (e.from === a && e.to === b) || (e.from === b && e.to === a));
-          if (!edge) continue;
+          // Every way an example sends an item has a line to follow.
+          if (!edge) {
+            out.push({ step, item, from: a, to: b, distance: Infinity });
+            continue;
+          }
           const points = (edge.from === a ? edge.points : edge.points.slice().reverse()).map(toScreen);
           const line: P[] = [centre(before.nodes[a]!), ...points, centre(after.nodes[b]!)];
           const o0 = [centre(before.items[item]!)[0] - line[0]![0], centre(before.items[item]!)[1] - line[0]![1]];

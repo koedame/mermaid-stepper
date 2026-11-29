@@ -13,8 +13,13 @@ block-beta
   %% @step Route: the load balancer picks a server
   %% @do R -> app
   %% @step Query: the app server asks the database
-  %% @do R ~> db
+  %% @do R -> db
   %% @do busy db 1 query
-  %% @step Answer: the reply goes back
+  %% @step Rows: the rows come back to the app server
+  %% @do R = reply
+  %% @do R -> app
+  %% @step Back: the reply goes back through the load balancer
   %% @do R -> lb
+  %% @step Answer: the browser has its reply
   %% @do R -> browser
+  %% @do R ok
