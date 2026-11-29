@@ -18,7 +18,7 @@ for (const k of KIND_EXAMPLES) {
       await waitForProcessed(page);
       const shown = await page.evaluate(() => window.__T.shownErrors('d1'));
       expect(shown.map((e) => [e.kind, e.line])).toEqual([['unsupported-diagram', null]]);
-      expect(shown[0]!.text).toContain('Mermaid 12');
+      expect(shown[0]!.text).toContain(`"${k.file}-beta" needs Mermaid 12.0 or later`);
       expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
       return;
     }
@@ -261,6 +261,31 @@ for (const k of KIND_EXAMPLES) {
     expect(r.wide).toBeGreaterThan(r.plain);
   });
 }
+
+test('when an agentflow starts with "agentflow" (without "-beta"), Mermaid 12.4 animates it, and an older Mermaid lists one unsupported-diagram mistake that names the release it needs', async ({ page, site, mermaid }) => {
+  const source = kindExample('agentflow').replace(/^agentflow-beta TB/, 'agentflow TB');
+  await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: RUN }));
+  await waitForDone(page);
+  await waitForProcessed(page);
+  if (mermaid === 'mermaid-12') {
+    expect(await page.evaluate(() => window.mermaidStepper.players[0]?.errors ?? null)).toEqual([]);
+    return;
+  }
+  const shown = await page.evaluate(() => window.__T.shownErrors('d1'));
+  expect(shown.map((e) => [e.kind, e.text])).toEqual([['unsupported-diagram', 'This Mermaid does not know "agentflow" diagrams, so it could not draw this one ("agentflow" needs Mermaid 12.4 or later)']]);
+});
+
+test('when a use case diagram is drawn from a string by a Mermaid that does not know it, the console names the release it needs', async ({ page, site, mermaid }) => {
+  await site.open(scriptPage({ diagrams: [], harness: true, init: { startOnLoad: false }, script: `mermaid.render('uc', ${JSON.stringify(kindExample('usecase'))}).then(() => { window.drawn = 'drawn'; }, () => { window.drawn = 'failed'; }).then(() => { window.done = true; });` }));
+  await waitForDone(page);
+  const drawn = await page.evaluate(() => window.drawn);
+  if (seriesOf(mermaid) >= 12) {
+    expect(drawn).toBe('drawn');
+    return;
+  }
+  expect(drawn).toBe('failed');
+  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: Mermaid could not draw the diagram "uc"\. This Mermaid does not know "usecase-beta" diagrams, so it could not draw this one \("usecase-beta" needs Mermaid 12\.0 or later\)\.$/)]);
+});
 
 /** A drawing made by hand in the shape Mermaid draws a kind: two nodes, and inside a label of one, SVG that looks like a node and an edge. */
 const FORGED: { kind: Parameters<typeof window.__T.idsAs>[1]; node: (id: string, k: number) => string }[] = [

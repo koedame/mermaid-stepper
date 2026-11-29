@@ -156,6 +156,11 @@ function toDirection(word: string | undefined): Direction | null {
   return word === 'TD' ? 'TB' : (word as Direction);
 }
 
+/** The first word of the diagram's first line (after any front matter, directives and comments). */
+export function diagramWord(source: string): string {
+  return readHeader(splitLines(source)).word;
+}
+
 /**
  * Reads the diagram type and direction. Skips the front matter, directives (`%%{…}%%`),
  * comments and blank lines before the first line of the diagram.

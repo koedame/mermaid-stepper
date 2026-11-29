@@ -29,6 +29,9 @@ export const KINDS: readonly KindSyntax[] = [
   { kind: 'agentflow', words: ['agentflow-beta', 'agentflow'], direction: 'header', fallback: 'TB' },
 ];
 
+/** The first Mermaid release that takes a first word, for the words that Mermaid 11 does not take. */
+export const WORD_SINCE: Readonly<Record<string, string>> = { 'usecase-beta': '12.0', 'agentflow-beta': '12.0', agentflow: '12.4' };
+
 /** Every first word of a diagram that can be animated. */
 export const KIND_WORDS: readonly string[] = KINDS.flatMap((k) => k.words);
 

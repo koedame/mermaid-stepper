@@ -1,6 +1,7 @@
 import type { DiagramKind, Direction, Options, ParseResult, ScriptError } from '../script/types.js';
 import { FATAL_KINDS } from '../script/types.js';
-import { hasScript, parse } from '../script/parse.js';
+import { diagramWord, hasScript, parse } from '../script/parse.js';
+import { WORD_SINCE } from '../script/kinds.js';
 import { isOptionName, optionRange, readOption } from '../script/options.js';
 import { attachInserted, attachRendered, internalError, isDrawing, pageOptions, rememberSandboxed, rememberSource, renderFinished, sandboxedInserted, setDefaults, setRendering, showStaticErrors, watchPage } from '../registry.js';
 import { SANDBOXED } from '../report.js';
@@ -223,8 +224,8 @@ function drawn(id: string, pending: Pending[]): void {
 }
 
 /**
- * The mistake for a scripted diagram Mermaid could not draw because it does not know its type: a
- * use case diagram or an agentflow with Mermaid 11, say. `null` when Mermaid knows the type (and
+ * The mistake for a scripted diagram Mermaid could not draw because it does not know its first
+ * word: a use case diagram with Mermaid 11, or `agentflow` without "-beta" before Mermaid 12.4. `null` when Mermaid knows the type (and
  * failed for another reason), or cannot be asked. Asked only once Mermaid has tried to draw, when
  * it has registered its diagram types.
  */
@@ -236,7 +237,9 @@ function unknownToMermaid(m: MermaidLike, source: string, parsed: ParseResult | 
     return null;
   } catch (error) {
     if (!(error instanceof Error) || error.name !== 'UnknownDiagramError') return null;
-    return { kind: 'unsupported-diagram', line: null, message: `This Mermaid does not have ${script.kind} diagrams, so it could not draw this one (use case diagrams and agentflows need Mermaid 12)` };
+    const word = diagramWord(source);
+    const since = WORD_SINCE[word];
+    return { kind: 'unsupported-diagram', line: null, message: `This Mermaid does not know "${word}" diagrams, so it could not draw this one${since ? ` ("${word}" needs Mermaid ${since} or later)` : ''}` };
   }
 }
 

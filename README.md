@@ -124,7 +124,7 @@ A diagram is animated when its first line starts with one of the words below (af
 | Block diagram | `block-beta` `block` | Yes | Block IDs, not blocks that hold other blocks | Arrows |
 | Swimlane | `swimlane-beta` | Yes (beta) | Node IDs, not lanes | Arrows |
 | Use case diagram | `usecase-beta` | Mermaid 12 only (beta) | Actor and use case IDs, not system boundaries | Arrows |
-| Agentflow | `agentflow-beta` `agentflow` | Mermaid 12 only (`agentflow` from 12.3.0) | Node IDs, not flows | Arrows |
+| Agentflow | `agentflow-beta` `agentflow` | Mermaid 12 only (`agentflow` from 12.4.0) | Node IDs, not flows | Arrows |
 | Sequence diagram | `sequenceDiagram` | Not yet | — | — |
 | Gantt | `gantt` | Not yet | — | — |
 | User journey | `journey` | Not yet | — | — |
@@ -253,7 +253,7 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `directive-in-script` | `%%{` in a script line | The diagram stays static |
 | `bare-comment` | A bare `%%` line | The diagram stays static |
 | `script-in-front-matter` | A script line inside the front matter | The diagram stays static |
-| `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, or the page's Mermaid does not have its type (a use case diagram or an agentflow with Mermaid 11) | The diagram stays static |
+| `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a pushed step is not added. After 100 mistakes from `push()`, later ones are not listed |
 | `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, or the Mermaid version is not supported. The message names these reasons | The diagram stays static |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static |

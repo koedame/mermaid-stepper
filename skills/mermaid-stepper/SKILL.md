@@ -36,7 +36,7 @@ A diagram is animated when its first line starts with one of the words below (af
 | Block diagram | `block-beta` `block` | Yes | Block IDs, not blocks that hold other blocks | Arrows |
 | Swimlane | `swimlane-beta` | Yes (beta) | Node IDs, not lanes | Arrows |
 | Use case diagram | `usecase-beta` | Mermaid 12 only (beta) | Actor and use case IDs, not system boundaries | Arrows |
-| Agentflow | `agentflow-beta` `agentflow` | Mermaid 12 only (`agentflow` from 12.3.0) | Node IDs, not flows | Arrows |
+| Agentflow | `agentflow-beta` `agentflow` | Mermaid 12 only (`agentflow` from 12.4.0) | Node IDs, not flows | Arrows |
 | Sequence diagram | `sequenceDiagram` | Not yet | — | — |
 | Gantt | `gantt` | Not yet | — | — |
 | User journey | `journey` | Not yet | — | — |
