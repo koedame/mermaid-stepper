@@ -268,6 +268,8 @@ for (const [name, steps] of Object.entries(STEPS)) {
       // The texts of the parts it hides are hidden, and every other text is shown, as the page shows them.
       expect(await textsShown(page, 'hidden'), `step ${step}: hidden`).toEqual(textsOf(parts, want.hidden));
       expect(Object.entries(await texts(page)).filter(([, s]) => s !== 'hidden' && s !== 'shown'), `step ${step}: neither hidden nor shown`).toEqual([]);
+      // The shapes without text (boxes, bars, life lines) are hidden and shown with the texts they go with.
+      expect(await page.evaluate(() => window.__T.shapesApart('#d1')), `step ${step}: shapes`).toEqual([]);
       expect(shownKeys(parts, (p) => p.outlined), `step ${step}: outlined`).toEqual(want.outlined);
       expect(await page.evaluate(() => document.querySelectorAll('#d1 .ms-outline:not([display="none"])').length), `step ${step}: outlines drawn`).toBe(want.outlined.length);
       for (const p of Object.values(parts).filter((x) => x.outlined)) {
@@ -659,12 +661,28 @@ test('when two Gantt tasks of one name are drawn in another order than written (
   expect((await drawnGantt(page)).bars).toEqual({ b1: false, b2: true });
 });
 
-test('when a Gantt chart writes two sections of one title, the tasks of both are hidden with it', async ({ page, site }) => {
+/** The bands behind the rows of a Gantt chart, from the top, and whether each can be seen (read from the page). */
+const drawnRows = (page: Page) => page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg rect.section')).sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y).map((r) => getComputedStyle(r).visibility === 'visible'));
+
+test('when a Gantt chart writes two sections of one title, the tasks of both are hidden with it, with the bands of their rows', async ({ page, site }) => {
   const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section A', '    a1 :2024-01-01, 2d', '  section B', '    b1 :2024-01-03, 2d', '  section A', '    a2 :2024-01-05, 2d', '  %% @step One', '  %% @do hide "A"'].join('\n');
   await open(page, site, source);
   expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  expect(await drawnRows(page)).toEqual([true, true, true]);
   await at(page, 1);
   expect(await drawnGantt(page)).toEqual({ bars: { task1: false, task2: true, task3: false }, texts: { A: false, B: true, a1: false, b1: true, a2: false } });
+  expect(await drawnRows(page)).toEqual([false, true, false]);
+});
+
+test('when a Gantt chart has a section with no title to show before a titled one, hiding the titled one hides its tasks only, and #n names the task written n-th', async ({ page, site }) => {
+  const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section <br>', '    a1 :a1, 2024-01-01, 2d', '  section B', '    b1 :b1, 2024-01-03, 2d', '  %% @step One', '  %% @do hide "B"', '  %% @step Two', '  %% @do show "B"', '  %% @do hide #1'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 1);
+  expect((await drawnGantt(page)).bars).toEqual({ a1: true, b1: false });
+  expect(await drawnRows(page)).toEqual([true, false]);
+  await at(page, 2);
+  expect((await drawnGantt(page)).bars).toEqual({ a1: false, b1: true });
 });
 
 test('when a class is named like a part that is not a node (a name in backquotes), the script names that class, not the namespace around it', async ({ page, site }) => {

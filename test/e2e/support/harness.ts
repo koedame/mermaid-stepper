@@ -361,6 +361,57 @@ export function drawnTexts(target: Element | string): Record<string, TextShown> 
   return out;
 }
 
+/** The shapes Mermaid draws parts with (not the overlay's, not those inside a label). */
+const SHAPES = 'rect, path, circle, ellipse, polygon, polyline, line';
+
+/** The text an element of the drawing shows, its lines with a space between them. */
+function textOf(el: Element): string {
+  const lines = el.localName === 'text' && el.querySelector('tspan') ? Array.from(el.querySelectorAll('tspan')).map((t) => t.textContent ?? '') : [el.textContent ?? ''];
+  return lines.join(' ').replace(/\s+/g, ' ').trim();
+}
+
+/**
+ * The shapes of the drawing (boxes, bands, bars, lines: Mermaid's own, not the overlay's) shown
+ * otherwise than the text they go with: either can be seen and the other is hidden. Which text a
+ * shape goes with is read from how Mermaid draws, not by the library:
+ *
+ * - a group with one text (a node and its label, an event of a timeline and its box, a card): each shape in it;
+ * - a task of a Gantt chart: its bar and its text, which have one id;
+ * - a participant of a sequence diagram: its life line and its box, which have one data-id.
+ *
+ * Each is listed as "<the text>: <the shape> is <seen or hidden>".
+ */
+export function shapesApart(target: Element | string): string[] {
+  const svg = svgIn(target);
+  const own = (e: Element) => !e.closest('.ms-overlay') && !e.closest('foreignObject') && !e.closest('defs, marker');
+  const hidden = (e: Element) => getComputedStyle(e).visibility === 'hidden';
+  const sized = (e: Element) => { const r = e.getBoundingClientRect(); return r.width > 0 || r.height > 0; };
+  const out: string[] = [];
+  const apart = (text: Element, shape: Element) => {
+    if (hidden(shape) === hidden(text)) return;
+    out.push(`${textOf(text)}: ${shape.localName}${shape.getAttribute('class') ? `.${(shape.getAttribute('class') as string).split(/\s+/)[0]}` : ''} is ${hidden(shape) ? 'hidden' : 'seen'}`);
+  };
+  for (const g of Array.from(svg.querySelectorAll('g')).filter(own)) {
+    const texts = Array.from(g.querySelectorAll('text, foreignObject')).filter((t) => !t.closest('.ms-overlay') && !t.parentElement?.closest('text, foreignObject') && textOf(t) !== '');
+    if (texts.length !== 1) continue;
+    const text = texts[0] as Element;
+    for (const shape of Array.from(g.querySelectorAll(SHAPES)).filter((e) => own(e) && !e.closest('text') && sized(e))) apart(text, shape);
+  }
+  const prefix = svg.id === '' ? '' : `${svg.id}-`;
+  const texts = new Map<string, Element[]>();
+  for (const t of Array.from(svg.querySelectorAll('text[id]'))) texts.set(t.id, [...(texts.get(t.id) ?? []), t]);
+  for (const bar of Array.from(svg.querySelectorAll('rect.task'))) {
+    const text = texts.get(`${bar.id}-text`)?.shift();
+    if (text && bar.id.startsWith(prefix)) apart(text, bar);
+  }
+  for (const life of Array.from(svg.querySelectorAll('line[data-et="life-line"]'))) {
+    const box = svg.querySelector(`[data-et="participant"][data-id="${CSS.escape(life.getAttribute('data-id') ?? '')}"]`);
+    const label = box ? Array.from(box.querySelectorAll('text')).find((t) => textOf(t) !== '') : undefined;
+    if (label) apart(label, life);
+  }
+  return out;
+}
+
 /** The texts of the drawing shown in a way (`drawnTexts`), sorted. */
 export function textsShown(target: Element | string, how: TextShown): string[] {
   return Object.entries(drawnTexts(target)).filter(([, s]) => s === how).map(([t]) => t).sort();
