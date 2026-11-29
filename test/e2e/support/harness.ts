@@ -272,35 +272,10 @@ export function reading(target: Element | string, source?: string): Reading {
   };
 }
 
-/**
- * True when an element of a part can be seen: it is not hidden in any way, and its box on screen
- * has some width or height (a time point's dotted line has no width).
- */
-function shows(el: Element): boolean {
-  const r = el.getBoundingClientRect();
-  if (!(r.width > 0 || r.height > 0) || getComputedStyle(el).visibility !== 'visible') return false;
-  for (let e: Element | null = el; e; e = e.parentElement) {
-    const style = getComputedStyle(e);
-    if (style.display === 'none' || Number(style.opacity) <= 0 || e.getAttribute('display') === 'none') return false;
-  }
-  return true;
-}
-
-/** True when every element of a part that has a box on screen can be seen (Mermaid 11 draws an empty label with no box for an edge with no text). */
-function allShow(elements: Element[]): boolean {
-  return elements.filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 || r.height > 0; }).every(shows);
-}
-
 export interface PartSeen {
   key: string;
   role: string;
   text: string | null;
-  /** Every element hidden with it can be seen. */
-  seen: boolean;
-  /** No element hidden with it can be seen, and each is `visibility: hidden`, with all that is in it. */
-  hidden: boolean;
-  /** The opacity it is drawn with: its own, times that of the elements it is in. */
-  opacity: number;
   /** It has an outline drawn over it that can be seen. */
   outlined: boolean;
   /** The box of that outline, and of the part, in the coordinates of the SVG. */
@@ -310,7 +285,11 @@ export interface PartSeen {
   inside: boolean;
 }
 
-/** How each part of a drawing is shown now, by its role and number ("task:2"). */
+/**
+ * Where each part of a drawing is and whether it is outlined, by its role and number ("task:2").
+ * Whether a part can be seen is not read here, by the library's own reading of the drawing: see
+ * `drawnTexts`, which looks at what the page shows.
+ */
 export function partsSeen(target: Element | string): Record<string, PartSeen> {
   const svg = svgIn(target);
   const map = readDiagram(svg);
@@ -318,12 +297,6 @@ export function partsSeen(target: Element | string): Record<string, PartSeen> {
   if (!map) return out;
   const keys = roleKeys(map.parts);
   const vb = svg.viewBox.baseVal;
-  const opacityOf = (el: Element) => {
-    let o = 1;
-    for (let e: Element | null = el; e && e !== svg; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
-    return o;
-  };
-  const hiddenAll = (el: Element) => getComputedStyle(el).visibility === 'hidden' && Array.from(el.querySelectorAll('*')).every((c) => getComputedStyle(c).visibility === 'hidden');
   for (const p of map.parts) {
     const key = keys.get(p.key) as string;
     const g = svg.querySelector(`[data-ms-outline="${CSS.escape(p.key)}"]`) as SVGGElement | null;
@@ -335,22 +308,57 @@ export function partsSeen(target: Element | string): Record<string, PartSeen> {
     }
     const b = outline ?? p.box;
     out[key] = {
-      key, role: p.role, text: p.text,
-      seen: allShow(p.with),
-      hidden: p.with.every((el) => !shows(el) && hiddenAll(el)),
-      opacity: Math.min(...p.with.map(opacityOf)),
-      outlined, outline, box: p.box,
+      key, role: p.role, text: p.text, outlined, outline, box: p.box,
       inside: b.x0 >= vb.x - 0.5 && b.y0 >= vb.y - 0.5 && b.x1 <= vb.x + vb.width + 0.5 && b.y1 <= vb.y + vb.height + 0.5,
     };
   }
   return out;
 }
 
-/** Whether each line between two parts can be seen, as "from>to" by role and number. */
-export function linksSeen(target: Element | string): { link: string; seen: boolean }[] {
+/**
+ * How a text of the drawing is shown: every element Mermaid drew it with can be seen ('shown'),
+ * can be seen but is fading in or out ('faded'; not the opacity Mermaid gives some texts, the axis
+ * of a Gantt chart say), is hidden with all it holds ('hidden'), or some can be seen and some
+ * cannot ('mixed').
+ */
+export type TextShown = 'shown' | 'faded' | 'hidden' | 'mixed';
+
+/**
+ * How each text Mermaid drew is shown now (its labels, titles and the texts on its lines; not the
+ * overlay's), read from the computed style of the elements on the page, not by the library: a
+ * part the library does not know of, or does not hide with another, shows here as it is drawn. A
+ * text broken into lines is read with a space between them.
+ */
+export function drawnTexts(target: Element | string): Record<string, TextShown> {
   const svg = svgIn(target);
-  const map = readDiagram(svg);
-  if (!map) return [];
-  const keys = roleKeys(map.parts);
-  return map.links.map((l) => ({ link: `${keys.get(l.from)}>${keys.get(l.to)}`, seen: allShow(l.with) }));
+  const states = new Map<string, Set<TextShown>>();
+  const elements = Array.from(svg.querySelectorAll('text, foreignObject')).filter((e) => !e.closest('.ms-overlay') && !e.parentElement?.closest('text, foreignObject'));
+  for (const el of elements) {
+    const lines = el.localName === 'text' && el.querySelector('tspan') ? Array.from(el.querySelectorAll('tspan')).map((t) => t.textContent ?? '') : [el.textContent ?? ''];
+    const text = lines.join(' ').replace(/\s+/g, ' ').trim();
+    if (text === '') continue;
+    const hidden = getComputedStyle(el).visibility === 'hidden' && Array.from(el.querySelectorAll('*')).every((c) => getComputedStyle(c).visibility === 'hidden');
+    let state: TextShown = hidden ? 'hidden' : 'shown';
+    if (!hidden) {
+      let opacity = 1;
+      let fading = false;
+      for (let e: Element | null = el; e && e !== svg; e = e.parentElement) {
+        opacity *= Number(getComputedStyle(e).opacity);
+        fading ||= e.hasAttribute('data-ms-fade');
+      }
+      if (getComputedStyle(el).visibility !== 'visible' || opacity <= 0) state = 'mixed';
+      else if (fading && opacity < 1) state = 'faded';
+    }
+    const seen = states.get(text) ?? new Set<TextShown>();
+    seen.add(state);
+    states.set(text, seen);
+  }
+  const out: Record<string, TextShown> = {};
+  for (const [text, seen] of states) out[text] = seen.size === 1 ? [...seen][0] as TextShown : 'mixed';
+  return out;
+}
+
+/** The texts of the drawing shown in a way (`drawnTexts`), sorted. */
+export function textsShown(target: Element | string, how: TextShown): string[] {
+  return Object.entries(drawnTexts(target)).filter(([, s]) => s === how).map(([t]) => t).sort();
 }

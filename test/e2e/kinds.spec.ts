@@ -84,7 +84,7 @@ for (const kind of ['sequence', 'gantt', 'journey', 'timeline', 'gitgraph'] as c
     // Its parts are read: at the start or at the first step, one is hidden or lit.
     const lightsOrHides = async (step: number) => {
       await page.evaluate((s) => window.mermaidStepper.players[0]!.goto(s), step);
-      return Object.values(await page.evaluate(() => window.__T.partsSeen('#d1'))).some((p) => p.outlined || p.hidden);
+      return page.evaluate(() => Object.values(window.__T.partsSeen('#d1')).some((p) => p.outlined) || window.__T.textsShown('#d1', 'hidden').length > 0);
     };
     expect([await lightsOrHides(0), await lightsOrHides(1)]).toContain(true);
   });
