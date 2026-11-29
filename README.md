@@ -348,7 +348,7 @@ Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: {
 
 ## Limitations
 
-- **The hand-drawn look** (`look: handDrawn`) is not supported in the diagrams of nodes and edges and in kanban boards; such diagrams stay static and are listed as a mistake (`unreadable-diagram`), state diagrams with composite states too (0.2.0 read them in part). Mermaid draws sequence diagrams, Gantt charts, user journeys, timelines and git graphs the same with it, so they are animated as usual.
+- **The hand-drawn look** (`look: handDrawn`) is not supported in the diagrams of nodes and edges and in kanban boards; such diagrams stay static and are listed as a mistake (`unreadable-diagram`), state diagrams with composite states too (0.2.0 read them in part). Mermaid draws sequence diagrams, Gantt charts, user journeys, timelines and git graphs the same with it, so they are animated as usual. Mindmaps, Ishikawa diagrams and C4 diagrams are animated with it too, their lit parts outlined by the borders of their hand-drawn shapes, and Mermaid draws tree views, architecture diagrams, event models and Wardley maps the same with it.
 - **Two copies of Mermaid on one page**: diagrams drawn by a copy mermaid-stepper is not attached to stay static.
 - **`securityLevel: 'sandbox'`**: Mermaid draws each diagram inside a sandboxed frame, so nothing can be laid over it; such diagrams stay static and say so.
 - **Loading late**: the `<script>` file must load before Mermaid draws the page (that is, before the page's `load` event). Diagrams drawn earlier stay static, and the console says how many.

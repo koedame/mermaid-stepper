@@ -15,7 +15,7 @@ const EXAMPLES = ['mindmap', 'treeview', 'ishikawa', 'architecture', 'c4', 'even
 const RUN = 'mermaid.run().then(() => { window.done = true; }, (e) => { window.failure = String(e); window.done = true; });';
 
 const open = async (page: Page, site: { open(html: string): Promise<void> }, source: string, addOn: AddOn = 'sync') => {
-  await site.open(scriptPage({ diagrams: [source], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true }, script: RUN }));
+  await site.open(scriptPage({ diagrams: [source], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true, handDrawnSeed: 1 }, script: RUN }));
   await waitForDone(page);
 };
 const seen = (page: Page) => page.evaluate(() => window.__T.partsSeen('#d1'));
@@ -78,9 +78,12 @@ const STEPS: Record<(typeof EXAMPLES)[number], { hidden: string[]; outlined: str
   ],
 };
 
-for (const [name, steps] of Object.entries(STEPS)) {
-  test(`when the ${name} example is shown step by step, the parts it hides cannot be seen, the parts it lights are outlined inside the drawing around their own shapes, and the rest can be seen`, async ({ page, site }) => {
-    await open(page, site, kindExample(name));
+/** The front matter that draws a diagram with the hand-drawn look (Mermaid draws mindmaps, Ishikawa diagrams and, from 11.17, C4 diagrams with it; the other kinds here the same). */
+const HAND_DRAWN = '---\nconfig:\n  look: handDrawn\n---\n';
+
+for (const [name, steps] of Object.entries(STEPS)) for (const handDrawn of [false, true]) {
+  test(`when the ${name} example is shown step by step${handDrawn ? ' with the hand-drawn look' : ''}, the parts it hides cannot be seen, the parts it lights are outlined inside the drawing around their own shapes, and the rest can be seen`, async ({ page, site }) => {
+    await open(page, site, `${handDrawn ? HAND_DRAWN : ''}${kindExample(name)}`);
     expect(await errors(page)).toEqual([]);
     for (const [step, want] of steps.entries()) {
       await at(page, step);
@@ -89,6 +92,18 @@ for (const [name, steps] of Object.entries(STEPS)) {
       expect(keys(parts, (p) => !p.hidden && !p.seen), `step ${step}: neither hidden nor seen`).toEqual([]);
       expect(keys(parts, (p) => p.outlined), `step ${step}: outlined`).toEqual(want.outlined);
       expect(await page.evaluate(() => document.querySelectorAll('#d1 .ms-outline:not([display="none"])').length), `step ${step}: outlines drawn`).toBe(want.outlined.length);
+      // An outline copies the border of a hand-drawn shape, not the strokes of its hatching: such a
+      // shape is a <g> of two paths, the hatching and then the border.
+      const hatching = await page.evaluate(() => {
+        const svg = document.querySelector('#d1 svg') as SVGSVGElement;
+        const own = Array.from(svg.querySelectorAll('path')).filter((e) => !e.closest('.ms-overlay'));
+        return Array.from(svg.querySelectorAll('.ms-overlay .ms-outline:not([display="none"]) path.ms-trace')).filter((copy) => {
+          const drawn = own.find((e) => e.getAttribute('d') === copy.getAttribute('d'));
+          const kids = drawn?.parentElement ? Array.from(drawn.parentElement.children) : [];
+          return !!drawn && kids.length === 2 && kids.every((c) => c.localName === 'path') && kids[0] === drawn;
+        }).length;
+      });
+      expect(hatching, `step ${step}: outlines that copy a hatching`).toBe(0);
       for (const p of Object.values(parts).filter((x) => x.outlined)) {
         const o = p.outline!;
         expect(p.inside, `step ${step}: ${p.key} is inside the drawing`).toBe(true);
