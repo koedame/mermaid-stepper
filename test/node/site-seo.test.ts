@@ -119,7 +119,7 @@ describe('the check of the built pages', () => {
   test('when the structured data is not JSON, or a page has none, the page is reported', () => {
     const broken = built('guide/a.md', 'A', 'a.', (h) => h.replace(/(ld\+json">)[^<]*/, '$1{not json'));
     expect(seoProblems([broken, NOT_FOUND], GOOD_IMAGE)).toContain('guide/a.html: the structured data is not JSON');
-    const none = built('guide/b.md', 'B', 'b.', (h) => h.replace(/<script[\s\S]*<\/script>/, ''));
+    const none = built('guide/b.md', 'B', 'b.', (h) => h.slice(0, h.indexOf('<script type="application/ld+json">')));
     expect(seoProblems([none, NOT_FOUND], GOOD_IMAGE)).toContain('guide/b.html: no structured data (JSON-LD)');
   });
 });
