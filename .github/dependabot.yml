@@ -9,6 +9,11 @@ updates:
       # major version is changed by hand together with those versions.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+  # The website's own dependencies (site/package-lock.json).
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: weekly
   - package-ecosystem: github-actions
     directory: /
     schedule:

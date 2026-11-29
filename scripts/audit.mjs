@@ -1,14 +1,17 @@
 // Runs `npm audit` and fails on any advisory that is not listed below with a reason, and when
-// the audit itself does not run.
+// the audit itself does not run. `node scripts/audit.mjs` audits the library's dependencies;
+// `node scripts/audit.mjs site` audits the website's (site/package-lock.json).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Advisories accepted for now. Each entry names the advisory, the package, the installed versions
- * it is accepted for, and why it does not affect this project. Remove an entry once the advisory
- * no longer shows up.
+ * Advisories accepted for now, for the library and for the website. Each entry names the advisory,
+ * the package, the installed versions it is accepted for, and why it does not affect this project.
+ * Remove an entry once the advisory no longer shows up.
  */
+export const ACCEPTED_SITE = [];
+
 export const ACCEPTED = [
   {
     id: 'GHSA-238p-pmpm-9mq7',
@@ -60,13 +63,13 @@ export function judge(report, versionsOf, accepted = ACCEPTED) {
   return { failed, lines };
 }
 
-/** Runs `npm audit --json`. It exits with 1 when it finds advisories; any other failure is thrown. */
-function runAudit() {
+/** Runs `npm audit --json` in `cwd`. It exits with 1 when it finds advisories; any other failure is thrown. */
+function runAudit(cwd) {
   // The npm that runs this script (`npm run audit`), started with Node itself, works on every platform.
   const cli = process.env.npm_execpath;
   const [command, args] = cli ? [process.execPath, [cli, 'audit', '--json']] : ['npm', ['audit', '--json']];
   try {
-    return execFileSync(command, args, { encoding: 'utf8', shell: !cli && process.platform === 'win32' });
+    return execFileSync(command, args, { cwd, encoding: 'utf8', shell: !cli && process.platform === 'win32' });
   } catch (error) {
     if (error.status === 1 && typeof error.stdout === 'string' && error.stdout.trim() !== '') return error.stdout;
     throw error;
@@ -74,9 +77,11 @@ function runAudit() {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const lock = JSON.parse(readFileSync(new URL('../package-lock.json', import.meta.url), 'utf8'));
+  const site = process.argv[2] === 'site';
+  const folder = new URL(site ? '../site/' : '../', import.meta.url);
+  const lock = JSON.parse(readFileSync(new URL('package-lock.json', folder), 'utf8'));
   const versionsOf = (path) => lock.packages?.[path]?.version ?? `unknown (${path})`;
-  const { failed, lines } = judge(JSON.parse(runAudit()), versionsOf);
+  const { failed, lines } = judge(JSON.parse(runAudit(fileURLToPath(folder))), versionsOf, site ? ACCEPTED_SITE : ACCEPTED);
   for (const line of lines) (line.startsWith('NOT ACCEPTED') || failed ? console.error : console.log)(line);
   process.exit(failed ? 1 : 0);
 }

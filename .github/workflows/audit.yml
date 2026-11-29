@@ -1,8 +1,9 @@
 name: Audit
 
 # Every push and pull request runs the audit in CI, as the first of the checks before publishing
-# (npm run prepublishOnly). This workflow runs it on its own every week and by hand, so that an
-# advisory published while nothing is pushed is still found.
+# (npm run prepublishOnly), and the website's job audits the website's dependencies. This workflow
+# runs both on its own every week and by hand, so that an advisory published while nothing is
+# pushed is still found.
 on:
   schedule:
     - cron: '17 3 * * 1'
@@ -24,3 +25,5 @@ jobs:
           node-version: 24
       - name: npm audit
         run: npm run audit
+      - name: npm audit of the website
+        run: npm run audit -- site
