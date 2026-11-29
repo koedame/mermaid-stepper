@@ -48,6 +48,17 @@ function colour(c: string | null): string {
   return s.color;
 }
 
+/**
+ * A label without the value showData puts after it: from the first " [" after which the text has no
+ * "]" but the last, which ends it (as / \[[^\]]*\]$/ finds it, without the time that pattern takes
+ * on a label of many " [").
+ */
+export function withoutValue(shown: string): string {
+  if (!shown.endsWith(']')) return shown;
+  const at = shown.indexOf(' [', shown.lastIndexOf(']', shown.length - 2) + 1);
+  return at < 0 ? shown : shown.slice(0, at);
+}
+
 export function readPie(svg: SVGSVGElement, written: PieWritten | null): DiagramMap | null {
   const slices = ownElements<SVGPathElement>(svg, 'path.pieCircle');
   const percents = ownElements<SVGTextElement>(svg, 'text.slice');
@@ -87,7 +98,7 @@ export function readPie(svg: SVGSVGElement, written: PieWritten | null): Diagram
     const mark = row.querySelector<SVGRectElement>(':scope > rect');
     // With showData the value follows the label, in brackets; only the label is the slice's name.
     const shown = drawnText(row.querySelector('text'));
-    const text = read?.showData ? shown.replace(/ \[[^\]]*\]$/, '') : shown;
+    const text = read?.showData ? withoutValue(shown) : shown;
     return {
       key: keyOf('slice', i + 1), role: 'slice', id: null, text: text || null, number: i + 1, place: false,
       // A section with no slice is its legend row; the mark of the row stands for it (not the row: it

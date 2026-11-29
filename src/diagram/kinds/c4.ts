@@ -93,11 +93,31 @@ export function c4Written(source: string): C4Written | null {
   if (!lines) return null;
   const things = new Map<string, Written>();
   const relations: [string, string][] = [];
+  const related = new Set<string>();
   const stack = [''];
   /** The boundary written last, while the "{" that opens it may still come on the next line. */
   let pending: string | null = null;
+  // Inside `accDescr { … }`, which ends at the first "}" (on any line), as Mermaid reads it.
+  let described = false;
   for (const { text } of lines) {
-    const t = text.trim();
+    let t = text.trim();
+    if (described) {
+      const close = t.indexOf('}');
+      if (close < 0) continue;
+      described = false;
+      t = t.slice(close + 1).trim();
+    }
+    // The title and description of the diagram for assistive technology, which Mermaid reads to the end of the line or the block.
+    if (/^acc(?:Title|Descr)\s*:/.test(t)) continue;
+    const block = /^accDescr\s*\{/.exec(t);
+    if (block) {
+      const close = t.indexOf('}', block[0].length);
+      if (close < 0) {
+        described = true;
+        continue;
+      }
+      t = t.slice(close + 1).trim();
+    }
     if (t === '') continue;
     if (t === '{' && pending !== null) {
       stack.push(pending);
@@ -127,16 +147,27 @@ export function c4Written(source: string): C4Written | null {
       else pending = alias;
     } else if (RELATION.test(name)) {
       const [from, to] = name === 'RelIndex' ? [a[1], a[2]] : [a[0], a[1]];
-      if (from !== undefined && to !== undefined && !relations.some(([f, x]) => f === from && x === to)) relations.push([from, to]);
+      if (from !== undefined && to !== undefined && !related.has(`${from}\n${to}`)) {
+        related.add(`${from}\n${to}`);
+        relations.push([from, to]);
+      }
     }
   }
-  // The order Mermaid draws them in: at each level, its elements, then each boundary's contents and the boundary.
-  const all = [...things.values()];
+  // The order Mermaid draws them in: at each level, its elements, then each boundary's contents and
+  // the boundary. A boundary written at the top with no alias would hold itself: it is left out.
+  const within = new Map<string, Written[]>();
+  for (const t of things.values()) {
+    if (t.boundary && t.alias === t.parent) continue;
+    const list = within.get(t.parent);
+    if (list) list.push(t);
+    else within.set(t.parent, [t]);
+  }
   const order: Written[] = [];
   const visit = (parent: string) => {
-    for (const t of all) if (!t.boundary && t.parent === parent) order.push(t);
-    for (const t of all) {
-      if (t.boundary && t.parent === parent) {
+    const list = within.get(parent) ?? [];
+    for (const t of list) if (!t.boundary) order.push(t);
+    for (const t of list) {
+      if (t.boundary) {
         visit(t.alias);
         order.push(t);
       }

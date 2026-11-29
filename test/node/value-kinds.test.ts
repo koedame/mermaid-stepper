@@ -3,6 +3,8 @@ import { parse } from '../../src/script/parse.js';
 import { KIND_WORDS, KINDS } from '../../src/script/kinds.js';
 import { sourceReaderOf } from '../../src/diagram/read.js';
 import { slowGrowth } from '../support/long-lines.js';
+import { cpuMs, growth } from '../support/growth.js';
+import { withoutValue } from '../../src/diagram/kinds/pie.js';
 import type { DiagramKind } from '../../src/script/types.js';
 
 /*
@@ -118,4 +120,12 @@ describe('the kinds that show values and regions', () => {
       if (read) expect(slowGrowth((line) => read(source(line)), words), `${kind}: the source`).toEqual([]);
     }
   }, 120_000);
+});
+
+describe('the value Mermaid shows after a pie slice\'s label', () => {
+  test('when a pie shows its values, the value in brackets is taken off the end of a label, a label keeps brackets of its own, and a label of many " [" takes time in proportion to its length', () => {
+    expect(['Dogs [42]', 'A [b] [3]', 'a [b [c] [1]', 'No value', 'x]', 'a []'].map(withoutValue)).toEqual(['Dogs', 'A [b]', 'a [b [c]', 'No value', 'x]', 'a']);
+    const g = growth((n) => cpuMs(() => withoutValue(`${' ['.repeat(n)}]x [5]`)), 5_000, 20_000);
+    expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
+  });
 });

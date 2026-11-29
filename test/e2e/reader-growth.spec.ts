@@ -61,6 +61,12 @@ const CASES: Case[] = [
     reading: true,
   },
   {
+    what: 'a quadrant chart has many points of the same text at the same place',
+    make: (n) => ['quadrantChart', ...Array.from({ length: n }, () => 'p:[0.5,0.5]'), step('"p"')].join('\n'),
+    sizes: [500, 4000],
+    reading: true,
+  },
+  {
     what: 'a Wardley map has many labelled links, and one with an empty label',
     make: (n) => ['wardley-beta', 'component a [0.10, 0.10]', 'component b [0.90, 0.90]', "a+''>b", ...Array.from({ length: n }, () => "a+'x'>b"), step('"a"')].join('\n'),
     sizes: [100, 800],

@@ -119,6 +119,19 @@ describe('items', () => {
   });
 });
 
+describe('the elements of a C4 diagram', () => {
+  test('when a C4 diagram has a title and a description for assistive technology, on one line or in a block over several, nothing in them is read as an element', () => {
+    const source = ['C4Context', '  accTitle: Person(t, "T")', '  accDescr: Person(d, "D")', '  accDescr {', '    Person(x, "X")', '    Boundary("", "B") {', '  }', '  Person(a, "A")', '  accDescr { System(y, "Y") } System(b, "B")', '  Rel(a, b, "uses")'].join('\n');
+    expect(c4Written(source)?.things.map((t) => t.alias)).toEqual(['a', 'b']);
+    expect(c4Written(source)?.relations).toEqual([['a', 'b']]);
+  });
+
+  test('when a C4 diagram has a boundary with no alias at the top, it is left out (it would hold itself), and what it holds is read as at the top', () => {
+    const source = ['C4Context', '  Boundary("", "B") {', '    Person(a, "A")', '  }', '  System(s, "S")'].join('\n');
+    expect(c4Written(source)?.things.map((t) => t.alias)).toEqual(['a', 's']);
+  });
+});
+
 describe('the links of a Wardley map', () => {
   test('when a link has a label in its arrow, it is labelled unless the label is empty (Mermaid draws no text for it, even with one after a semicolon); a link without one is labelled by a label after a semicolon', () => {
     const source = ['wardley-beta', 'component A [0.2, 0.2]', 'component B [0.3, 0.8]', "A+''>B", "A+'x'>B", "A+' '>B", "A+''>B; after", 'A -> B; after', '"A" -> "B"; after', 'A -> B'].join('\n');

@@ -52,22 +52,30 @@ const ITEM_ROOM = 34;
 /** For each point written, the index of the point drawn at its place with its text; `null` when one is not drawn. */
 function matched(written: QuadrantPoint[], drawn: { text: string; at: number[] | null }[]): number[] | null {
   if (written.length !== drawn.length) return null;
-  const taken = new Set<number>();
+  // The points drawn not yet taken, by their text, in the order drawn.
+  const byText = new Map<string, number[]>();
+  drawn.forEach((d, i) => {
+    if (!d.at) return;
+    const list = byText.get(d.text);
+    if (list) list.push(i);
+    else byText.set(d.text, [i]);
+  });
   const out: number[] = [];
   for (const w of written) {
+    const list = byText.get(w.text) ?? [];
     let best = -1;
     let bestD = Infinity;
-    drawn.forEach((d, i) => {
-      if (taken.has(i) || !d.at || d.text !== w.text) return;
-      const dist = Math.hypot((d.at[0] as number) - w.x, (d.at[1] as number) - w.y);
+    for (let k = 0; k < list.length && bestD > 0; k++) {
+      const at = (drawn[list[k] as number] as { at: number[] }).at;
+      const dist = Math.hypot((at[0] as number) - w.x, (at[1] as number) - w.y);
       if (dist < bestD) {
         bestD = dist;
-        best = i;
+        best = k;
       }
-    });
+    }
     if (best < 0 || bestD > 0.05) return null;
-    taken.add(best);
-    out.push(best);
+    out.push(list[best] as number);
+    list.splice(best, 1);
   }
   return out;
 }
