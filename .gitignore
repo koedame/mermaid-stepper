@@ -7,3 +7,4 @@ test-results/
 screenshots/
 *.tgz
 site/.vitepress/cache/
+site/.wrangler/
