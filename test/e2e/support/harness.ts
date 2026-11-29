@@ -3,7 +3,7 @@
  * part of the library.
  */
 import { parse } from '../../../src/script/parse.js';
-import { distanceToBox, readDiagram as readAs, type Point } from '../../../src/diagram/read.js';
+import { distanceToBox, readDiagram as readAs, type Part, type Point } from '../../../src/diagram/read.js';
 import type { DiagramKind } from '../../../src/script/types.js';
 
 export { parse };
@@ -198,4 +198,119 @@ export function onScreen(target: Element | string): { svg: Rect; nodes: Record<s
     if (isSeen(rect)) items[g.getAttribute('data-ms-item') as string] = rectOf(rect);
   }
   return { svg: rectOf(svg), nodes, items };
+}
+
+/** A part of a drawing, by its role and its place among the parts of that role ("task:2"). */
+function roleKeys(parts: Part[]): Map<string, string> {
+  const count = new Map<string, number>();
+  const keys = new Map<string, string>();
+  for (const p of parts) {
+    const n = (count.get(p.role) ?? 0) + 1;
+    count.set(p.role, n);
+    keys.set(p.key, `${p.role}:${n}`);
+  }
+  return keys;
+}
+
+export interface Reading {
+  readable: boolean;
+  /** For each role, the parts in their order as [ID, text]. */
+  byRole: Record<string, [string | null, string][]>;
+  /** What each part is drawn within, as "role#n" (null when nothing). */
+  within: Record<string, string | null>;
+  /** How many elements each part hides with it. */
+  with: Record<string, number>;
+  /** The numbers `#n` gives, in the order of the parts. */
+  numbers: (number | null)[];
+  links: string[];
+  doubt: string | null;
+  /** True when the SVG is the same before and after reading. */
+  same: boolean;
+}
+
+/** What reading a drawing as the kind it says it is gives, as plain data. */
+export function reading(target: Element | string): Reading {
+  const svg = svgIn(target);
+  const before = svg.outerHTML;
+  const map = readDiagram(svg);
+  const same = svg.outerHTML === before;
+  if (!map) return { readable: false, byRole: {}, within: {}, with: {}, numbers: [], links: [], doubt: null, same };
+  const keys = roleKeys(map.parts);
+  const byRole: Reading['byRole'] = {};
+  const within: Reading['within'] = {};
+  const withCount: Reading['with'] = {};
+  for (const p of map.parts) {
+    (byRole[p.role] ??= []).push([p.id, p.text ?? '']);
+    const k = keys.get(p.key) as string;
+    within[k] = p.within.length === 1 ? keys.get(p.within[0] as string) ?? null : p.within.length === 0 ? null : p.within.map((w) => keys.get(w)).join(',');
+    withCount[k] = p.with.length;
+  }
+  return {
+    readable: true, byRole, within, with: withCount, numbers: map.parts.map((p) => p.number), same,
+    links: map.links.map((l) => `${keys.get(l.from)}>${keys.get(l.to)}`), doubt: map.doubt,
+  };
+}
+
+export interface PartSeen {
+  key: string;
+  role: string;
+  text: string | null;
+  /** Every element hidden with it can be seen. */
+  seen: boolean;
+  /** No element hidden with it can be seen, and each is `visibility: hidden`, with all that is in it. */
+  hidden: boolean;
+  /** The opacity it is drawn with: its own, times that of the elements it is in. */
+  opacity: number;
+  /** It has an outline drawn over it that can be seen. */
+  outlined: boolean;
+  /** The box of that outline, and of the part, in the coordinates of the SVG. */
+  outline: Box | null;
+  box: Box;
+  /** The outline (or the part) lies inside the SVG's viewBox. */
+  inside: boolean;
+}
+
+/** How each part of a drawing is shown now, by its role and number ("task:2"). */
+export function partsSeen(target: Element | string): Record<string, PartSeen> {
+  const svg = svgIn(target);
+  const map = readDiagram(svg);
+  const out: Record<string, PartSeen> = {};
+  if (!map) return out;
+  const keys = roleKeys(map.parts);
+  const vb = svg.viewBox.baseVal;
+  const opacityOf = (el: Element) => {
+    let o = 1;
+    for (let e: Element | null = el; e && e !== svg; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+    return o;
+  };
+  const hiddenAll = (el: Element) => getComputedStyle(el).visibility === 'hidden' && Array.from(el.querySelectorAll('*')).every((c) => getComputedStyle(c).visibility === 'hidden');
+  for (const p of map.parts) {
+    const key = keys.get(p.key) as string;
+    const g = svg.querySelector(`[data-ms-outline="${CSS.escape(p.key)}"]`) as SVGGElement | null;
+    const outlined = !!g && isSeen(g.lastElementChild ?? g);
+    let outline: Box | null = null;
+    if (g && outlined) {
+      const bb = g.getBBox();
+      outline = { x0: bb.x, y0: bb.y, x1: bb.x + bb.width, y1: bb.y + bb.height };
+    }
+    const b = outline ?? p.box;
+    out[key] = {
+      key, role: p.role, text: p.text,
+      seen: p.with.every((el) => isSeen(el)),
+      hidden: p.with.every((el) => !isSeen(el) && hiddenAll(el)),
+      opacity: Math.min(...p.with.map(opacityOf)),
+      outlined, outline, box: p.box,
+      inside: b.x0 >= vb.x - 0.5 && b.y0 >= vb.y - 0.5 && b.x1 <= vb.x + vb.width + 0.5 && b.y1 <= vb.y + vb.height + 0.5,
+    };
+  }
+  return out;
+}
+
+/** Whether each line between two parts can be seen, as "from>to" by role and number. */
+export function linksSeen(target: Element | string): { link: string; seen: boolean }[] {
+  const svg = svgIn(target);
+  const map = readDiagram(svg);
+  if (!map) return [];
+  const keys = roleKeys(map.parts);
+  return map.links.map((l) => ({ link: `${keys.get(l.from)}>${keys.get(l.to)}`, seen: l.with.every((el) => isSeen(el)) }));
 }

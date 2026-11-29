@@ -955,7 +955,7 @@ export class Overlay {
       this.lights = svgEl('g', {});
       this.group.insertBefore(this.lights, this.layers.links);
     }
-    const g = svgEl('g', { class: 'ms-outline' }, this.lights);
+    const g = svgEl('g', { class: 'ms-outline', 'data-ms-outline': part.key }, this.lights);
     const root = this.svg.getScreenCTM()?.inverse() ?? null;
     for (const shape of part.outline) {
       const geometry = GEOMETRY[shape.localName];
