@@ -12,8 +12,8 @@
  *
  * An ID may hold "_", so the ends of an edge are found by trying each "_" of its id as the place
  * between two IDs; where more than one way reads two IDs, the way whose parts are nearest the ends
- * of the path is taken. A service or a junction is in the group the source writes after `in`, or,
- * when the source does not say, in the smallest group whose box holds it.
+ * of the path is taken. A service, a junction or a group is in the group the source writes after
+ * `in`; one the source does not write is in the smallest group whose box holds it.
  *
  * Parts are named by their IDs or texts, not numbers. A service is drawn only while its group is;
  * an edge, while both its ends are. Items follow the edges.
@@ -22,14 +22,14 @@
 import { afterSvgId, boxer, distanceToBox, drawnText, endsOf, keyOf, ownElements, partsMap, pointsAlong, type Box, type DiagramEdge, type DiagramMap, type Link, type Part } from './common.js';
 import { sourceLines } from './drawn.js';
 
-const DECLARED = /^\s*(?:service|junction|group)\s+([\w-]+)\b.*?\bin\s+([\w-]+)\s*$/;
+const DECLARED = /^\s*(?:service|junction|group)\s+([\w-]+)(?:.*?\bin\s+([\w-]+))?\s*$/;
 
-/** The group the source puts each service, junction or group in, by ID. */
-function writtenGroups(source: string): Map<string, string> {
-  const out = new Map<string, string>();
+/** The group the source puts each service, junction or group in (`null` for none), by ID. */
+function writtenGroups(source: string): Map<string, string | null> {
+  const out = new Map<string, string | null>();
   for (const { text } of sourceLines(source, /^architecture-beta$/) ?? []) {
     const m = DECLARED.exec(text);
-    if (m) out.set(m[1] as string, m[2] as string);
+    if (m) out.set(m[1] as string, m[2] ?? null);
   }
   return out;
 }
@@ -77,9 +77,9 @@ export function readArchitecture(svg: SVGSVGElement, source: string): DiagramMap
   const written = writtenGroups(source);
   for (const p of parts) {
     const named = written.get(p.id as string);
-    const group = named === undefined ? undefined : byId.get(named);
-    if (group?.role === 'group') {
-      p.within = [group.key];
+    if (named !== undefined) {
+      const group = named === null ? undefined : byId.get(named);
+      if (group?.role === 'group') p.within = [group.key];
       continue;
     }
     let best: Part | null = null;

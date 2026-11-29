@@ -25,7 +25,7 @@
  * ends are. Items follow the relations.
  */
 
-import { afterSvgId, boxer, distanceToBox, drawnText, endsOf, keyOf, partsMap, pointsAlong, type DiagramEdge, type DiagramMap, type Part, type Point } from './common.js';
+import { afterSvgId, boxer, distanceToBox, drawnText, endsOf, keyOf, partsMap, pointsAlong, union, type DiagramEdge, type DiagramMap, type Part, type Point } from './common.js';
 import { outlineOf, sourceLines } from './drawn.js';
 
 const ELEMENT = /^(Person|System|SystemDb|SystemQueue|Container|ContainerDb|ContainerQueue|Component|ComponentDb|ComponentQueue)(_Ext)?$/;
@@ -190,7 +190,7 @@ export function readC4(svg: SVGSVGElement, source: string): DiagramMap | null {
     const key = keyOf('relation', k + 1);
     relations.push({
       key, role: 'relation', id: null, text: drawnText(texts[0]) || null, number: k + 1, place: false,
-      element: line, box: box(line), outline: [line], with: [line, ...texts], within: from === to ? [from.key] : [from.key, to.key],
+      element: line, box: union([line, ...texts].map(box)), outline: [line], with: [line, ...texts], within: from === to ? [from.key] : [from.key, to.key],
     });
     if (from === to || !from.place || !to.place) continue;
     // Mermaid draws a relation from the part it starts at; read it the other way if a version does not.
