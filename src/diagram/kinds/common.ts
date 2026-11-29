@@ -62,6 +62,8 @@ export interface Part {
   with: SVGGraphicsElement[];
   /** The keys of the parts that must be drawn for it to be drawn: the one it is in, or the two ends of a message. */
   within: string[];
+  /** Round areas (their boxes) its outline is not drawn over: the number of a message, say, which it would cover. */
+  clear?: Box[];
 }
 
 /** A line between two parts, drawn only while both are: an edge with its text, an arrow of a git graph. */

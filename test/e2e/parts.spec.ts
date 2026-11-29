@@ -508,6 +508,27 @@ test('when a composite state is hidden, its note is hidden too', async ({ page, 
   expect(await notes()).toEqual([['A note', 'visible'], ['B note', 'hidden']]);
 });
 
+test('when a message of a sequence diagram with numbers is lit, its outline is not drawn over its number', async ({ page, site }) => {
+  const source = ['sequenceDiagram', '  autonumber 10 5', '  A->>B: one', '  B->>C: two', '  C-->>A: three', '  B->>B: itself', '  %% @step One', '  %% @do focus #1..'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  /** The inside of each round number mark, as the page shows it. */
+  const marks = async () => {
+    const boxes = await page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg text.sequenceNumber')).map((t) => {
+      const r = t.getBoundingClientRect();
+      return { x: r.x + r.width / 2 - 5, y: r.y + r.height / 2 - 5, width: 10, height: 10 };
+    }));
+    expect(boxes.length).toBe(4);
+    return Promise.all(boxes.map((clip) => page.screenshot({ clip, animations: 'disabled' })));
+  };
+  await at(page, 0);
+  const before = await marks();
+  await at(page, 1);
+  expect(Object.values(await seen(page)).filter((p) => p.outlined).length).toBe(4);
+  const lit = await marks();
+  expect(lit.map((shot, k) => shot.equals(before[k]!))).toEqual([true, true, true, true]);
+});
+
 test('when a node with a note, a flag and free places is hidden, they are not drawn either', async ({ page, site }) => {
   const source = ['flowchart LR', '  a[One] --> b[Two] --> c[Three]', '  %% @cap b 2', '  %% @note b waiting', '  %% @step One', '  %% @do flag b ok', '  %% @step Two', '  %% @do flag b ok', '  %% @do hide b'].join('\n');
   await open(page, site, source);

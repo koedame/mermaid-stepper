@@ -106,10 +106,17 @@ export function readSequence(svg: SVGSVGElement, written: string[][] | null): Di
       parts.push(e as SVGGraphicsElement);
     }
     const ends = [m.getAttribute('data-from'), m.getAttribute('data-to')].map((id) => (id === null ? undefined : byId.get(id)?.key)).filter((k): k is string => k !== undefined);
+    // The round mark of its number (autonumber) is drawn on the line: the outline goes round it.
+    const clear = parts.filter((e) => e instanceof SVGTextElement && e.classList.contains('sequenceNumber')).map((t) => {
+      const b = box(t);
+      const [x, y] = centre(b);
+      const r = Math.max(b.x1 - b.x0, b.y1 - b.y0) / 2 + 4;
+      return { x0: x - r, y0: y - r, x1: x + r, y1: y + r };
+    });
     const n = messages.length + 1;
     messages.push({
       key: keyOf('message', n), role: 'message', id: null, text: texts.map((t) => drawnText(t)).join(' ') || null, number: n, place: false,
-      element: m, box: union(parts.map(box)), outline: [m], with: parts, within: [...new Set(ends)],
+      element: m, box: union(parts.map(box)), outline: [m], with: parts, within: [...new Set(ends)], ...(clear.length > 0 ? { clear } : {}),
     });
   }
 
