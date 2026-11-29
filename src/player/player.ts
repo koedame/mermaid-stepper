@@ -65,8 +65,17 @@ export const PUSH_MISTAKES = 100;
  */
 export const MIN_PLAYED_STEP_MS = 200;
 
-/** Numbers the players, so that each one's highlight rules apply to its own wrapper only. */
-let playerCount = 0;
+/**
+ * Numbers the players, so that each one's highlight rules apply to its own wrapper only. The count
+ * is kept on the global object, so that two copies of the library on one page (a script file and
+ * a module, say) never give two players the same number.
+ */
+const PLAYER_COUNT = Symbol.for('mermaid-stepper.player-count');
+function nextPlayerNumber(): number {
+  const shared = globalThis as unknown as Record<symbol, { n: number } | undefined>;
+  const count = (shared[PLAYER_COUNT] ??= { n: 0 });
+  return ++count.n;
+}
 /** Said once a page: a drawing without a viewBox cannot be widened to hold the items beside its outer nodes. */
 let warnedViewBox = false;
 
@@ -160,7 +169,7 @@ export class Player {
 
     ensureStyles(host);
     this.saved = { attrs: new Map(SVG_ATTRS.map((a) => [a, svg.getAttribute(a)])), parent: svg.parentNode ?? host };
-    this.root = htmlEl('div', { class: 'ms-player', 'data-ms-player': ++playerCount });
+    this.root = htmlEl('div', { class: 'ms-player', 'data-ms-player': nextPlayerNumber() });
     const title = this.script.title;
     if (title) htmlEl('div', { 'data-ms-part': 'title' }, title, this.root);
     if (this.script.claim) htmlEl('p', { 'data-ms-part': 'claim' }, this.script.claim, this.root);
@@ -200,9 +209,10 @@ export class Player {
       else if (options.view === 'mermaid') this.setView('mermaid');
       else this.render();
     } catch (error) {
-      // The caller puts the drawing back; nothing of this player may carry on.
+      // The caller puts the drawing back; nothing of this player may carry on, nor stay on Mermaid's elements.
       this.resizeWatch?.disconnect();
       this.resizeWatch = null;
+      this.overlay?.remove();
       throw error;
     }
     this.building = false;
@@ -835,8 +845,25 @@ export class Player {
     if (this.overlay) {
       if (this.currentView === 'overview') this.overlay.draw(0, 1, this.overviewGroup);
       else if (this.currentView === 'anim') this.overlay.draw(this.stepNo, this.progress);
+      if (this.overlay.waitsForLayout) this.drawWhenShown();
     }
     this.sync();
+  }
+
+  /**
+   * A part was to be outlined while the drawing was hidden (in a closed details element, say), with
+   * no positions to copy: draws again once the drawing has a size, as for a diagram drawn while hidden.
+   */
+  private drawWhenShown(): void {
+    if (this.resizeWatch || typeof ResizeObserver !== 'function') return;
+    this.resizeWatch = new ResizeObserver(() => this.guard('layout', () => {
+      const box = this.svg.getBoundingClientRect();
+      if (!(box.width > 0 && box.height > 0)) return;
+      this.resizeWatch?.disconnect();
+      this.resizeWatch = null;
+      this.render();
+    }));
+    this.resizeWatch.observe(this.svg);
   }
 
   /** Brings the controls in line with the state. */

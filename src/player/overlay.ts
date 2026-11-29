@@ -49,6 +49,25 @@ const CROSS_HALF: Point = [9, 11];
 const FADE_IN = 0.3;
 /** A part that is hidden fades out between these points of its step, as an item that ends does. */
 const FADE_OUT: [number, number] = [0.5, 0.75];
+/**
+ * How an element of the drawing is hidden or faded: an attribute of a fixed name with a fixed value
+ * (never anything from the source), which rules of a fixed text act on. The rules go into a <style>
+ * of the overlay the first time a part is hidden; only this library sets these attributes, and it
+ * takes them off again (in the Mermaid view, the overview and on removal). How far a fade has gone
+ * is a custom property of the diagram's svg, so a frame of a fade changes two values, not the rules.
+ */
+const HIDDEN = 'data-ms-hidden';
+const FADE = 'data-ms-fade';
+const HIDE_CSS = `[${HIDDEN}], [${HIDDEN}] * { visibility: hidden !important; }
+[${FADE}="in"] { opacity: var(--ms-fade-in, 1) !important; }
+[${FADE}="out"] { opacity: var(--ms-fade-out, 1) !important; }`;
+
+/** How a part (or a line) is drawn at a point of a step. */
+type Shown = 'shown' | 'in' | 'out' | 'hidden';
+/** Which of two ways of being drawn hides more: a line with a hidden end is hidden. */
+const RANK: Record<Shown, number> = { shown: 0, in: 1, out: 2, hidden: 3 };
+const worse = (a: Shown, b: Shown): Shown => (RANK[a] >= RANK[b] ? a : b);
+
 /** The width of the outline of a lit part, and of the line in the colour of the surface around it. */
 const TRACE = 2.5;
 const HALO = 4.5;
@@ -156,10 +175,14 @@ export class Overlay {
   private lights: SVGGElement | null = null;
   /** The outline of each part that has been lit, by key. */
   private readonly outlines = new Map<string, SVGGElement>();
-  /** The selector of each element of the drawing that is hidden or fades, by element. */
-  private readonly selectors = new Map<Element, string>();
+  /** The elements of the drawing that are hidden or fading now, with how, and the values their attributes had before. */
+  private readonly marked = new Map<Element, { shown: Shown; hidden: string | null; fade: string | null }>();
+  /** The <style> with the rules that hide and fade, made the first time a part is hidden. */
+  private hideStyle: SVGStyleElement | null = null;
   /** Whether the script hides any part at any step. */
   private hides = false;
+  /** Set when a part was to be outlined while the drawing had no layout (it was hidden): the player draws again once it has. */
+  waitsForLayout = false;
 
   /**
    * `scope` is a selector for the player's own wrapper around the SVG. The highlight rules are
@@ -514,10 +537,17 @@ export class Overlay {
 
   setVisible(visible: boolean): void {
     this.group.style.display = visible ? '' : 'none';
-    if (!visible) this.setHighlight('');
+    if (!visible) {
+      this.setHighlight('');
+      this.mark(null, 1, 1);
+    }
   }
 
+  /** Takes the overlay out of the drawing, and the marks off Mermaid's elements: the drawing is as Mermaid drew it. */
   remove(): void {
+    this.mark(null, 1, 1);
+    this.svg.style.removeProperty('--ms-fade-in');
+    this.svg.style.removeProperty('--ms-fade-out');
     this.group.remove();
   }
 
@@ -740,13 +770,15 @@ export class Overlay {
 
     const rules: string[] = [];
     const tone = plan ? plan.tone : 1;
+    const active = new Set(plan ? plan.active : []);
     // The overview shows the whole diagram; the other views hide what the script hides at this point.
-    const shows = overview === null && this.hides ? this.showsAt(before, after, t) : () => 1;
+    const shownAt = overview === null && this.hides ? this.shownAt(before, after, t) : null;
+    const shows = (key: string): boolean => shownAt === null || shownAt(key) !== 'hidden';
     for (const [id, parts] of this.nodeParts) {
       const node = this.scene.map.nodes.get(id);
-      if (node?.element.id && plan?.active.includes(id)) {
+      const { shapes, outlines } = this.scene.map.paint;
+      if (node?.element.id && shapes.length > 0 && active.has(id)) {
         const n = `${this.scope} #${CSS.escape(node.element.id)}`;
-        const { shapes, outlines } = this.scene.map.paint;
         const paint = this.paintOf(id, tone);
         rules.push(`${shapes.map((s) => `${n} ${s}`).join(', ')} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important;${paint.fill === null ? '' : ` fill: ${paint.fill} !important;`} }`);
         if (outlines.length > 0) rules.push(`${outlines.map((s) => `${n} ${s}`).join(', ')} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important; }`);
@@ -754,7 +786,7 @@ export class Overlay {
       const bar = step > 0 ? this.bars.get(id)?.find((b) => step >= b.start && step < b.start + b.count) : undefined;
       const working = !!bar && !(step === bar.start + bar.count - 1 && t >= 1);
       // What is drawn on a part goes with it.
-      const drawn = shows(id) > 0;
+      const drawn = shows(id);
       show(parts.track, working && drawn);
       show(parts.fill, working && drawn);
       parts.fill.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
@@ -802,12 +834,12 @@ export class Overlay {
         this.drawUntaken(rules, m, itemTone, decided);
       }
     }
-    if (this.hides && overview === null) this.hideRules(rules, shows);
+    if (this.hides) this.mark(shownAt, clamp01(t / FADE_IN), 1 - clamp01((t - FADE_OUT[0]) / (FADE_OUT[1] - FADE_OUT[0])));
     this.setHighlight(rules.join('\n'));
     this.lightParts(plan ? plan.active : [], tone);
 
     this.drawCells(before, after, e);
-    if (this.hides) for (const [id, cells] of this.cells) for (const r of cells.rects) show(r, shows(id) > 0);
+    if (this.hides) for (const [id, cells] of this.cells) for (const r of cells.rects) show(r, shows(id));
     for (const parts of this.itemParts.values()) show(parts.g, false);
     const ids = new Set([...before.items.keys(), ...after.items.keys()]);
     for (const id of ids) {
@@ -873,62 +905,66 @@ export class Overlay {
   }
 
   /**
-   * How much of each part is drawn at progress `t` of the step from `before` to `after`: 1 when it
-   * is drawn, 0 when it is not, and in between while it fades in (shown at this step) or out
-   * (hidden at it). Asked once for each part in a picture.
+   * How each part is drawn at progress `t` of the step from `before` to `after`: shown, hidden, or
+   * fading in (shown at this step) or out (hidden at it). Asked once for each part in a picture.
    */
-  private showsAt(before: World, after: World, t: number): (key: string) => number {
-    const known = new Map<string, number>();
+  private shownAt(before: World, after: World, t: number): (key: string) => Shown {
+    const known = new Map<string, Shown>();
     return (key) => {
-      let o = known.get(key);
-      if (o !== undefined) return o;
+      let s = known.get(key);
+      if (s !== undefined) return s;
       const was = isDrawn(before, this.structure, key);
       const now = isDrawn(after, this.structure, key);
-      if (was === now) o = now ? 1 : 0;
-      else if (now) o = clamp01(t / FADE_IN);
-      else o = 1 - clamp01((t - FADE_OUT[0]) / (FADE_OUT[1] - FADE_OUT[0]));
-      known.set(key, o);
-      return o;
+      if (was === now) s = now ? 'shown' : 'hidden';
+      else if (now) s = t <= 0 ? 'hidden' : t >= FADE_IN ? 'shown' : 'in';
+      else s = t >= FADE_OUT[1] ? 'hidden' : t <= FADE_OUT[0] ? 'shown' : 'out';
+      known.set(key, s);
+      return s;
     };
   }
 
   /**
-   * Hides the parts (and the lines between them) that are not drawn, and fades those that are
-   * shown or hidden at this step, with rules on Mermaid's own elements: removing the overlay puts
-   * them back. A hidden element and everything in it is `visibility: hidden`, so it is neither
-   * seen, nor read out, nor reached with Tab.
+   * Marks the elements of the parts (and of the lines between them) that are not drawn, or that
+   * fade, and takes the marks off the others; with `null`, off all of them. Only the elements whose
+   * marks change are touched, so a frame costs as many steps as there are parts, and what is drawn
+   * on it changes the drawing only where it must. A hidden element and everything in it is
+   * `visibility: hidden`: it is neither seen, nor read out, nor reached with Tab.
    */
-  private hideRules(rules: string[], shows: (key: string) => number): void {
-    const style = (elements: SVGGraphicsElement[], o: number) => {
-      if (o >= 1) return;
-      for (const el of elements) {
-        const sel = this.selectorOf(el);
-        rules.push(o <= 0 ? `${sel}, ${sel} * { visibility: hidden !important; }` : `${sel} { opacity: ${o.toFixed(3)} !important; }`);
-      }
-    };
-    for (const p of this.parts.values()) style(p.with, shows(p.key));
-    for (const l of this.scene.map.links) style(l.with, Math.min(shows(l.from), shows(l.to)));
-  }
-
-  /**
-   * A selector for one element of the drawing within this player: by its id when it has one that
-   * no other element of the drawing has, otherwise by its place among its parent's children, up
-   * to the SVG (the overlay is added after Mermaid's elements, so their places do not change).
-   */
-  private selectorOf(el: Element): string {
-    const known = this.selectors.get(el);
-    if (known) return known;
-    let sel: string;
-    if (el.id !== '' && this.svg.querySelectorAll(`#${CSS.escape(el.id)}`).length === 1) sel = `${this.scope} #${CSS.escape(el.id)}`;
-    else {
-      const path: string[] = [];
-      for (let e: Element = el; e !== this.svg && e.parentElement; e = e.parentElement) {
-        path.unshift(`:nth-child(${Array.prototype.indexOf.call(e.parentElement.children, e) + 1})`);
-      }
-      sel = `${this.scope} > [data-ms-part="stage"] > svg > ${path.join(' > ')}`;
+  private mark(shownAt: ((key: string) => Shown) | null, fadeIn: number, fadeOut: number): void {
+    const wanted = new Map<Element, Shown>();
+    if (shownAt !== null) {
+      const want = (elements: Element[], how: Shown) => {
+        if (how === 'shown') return;
+        for (const el of elements) wanted.set(el, worse(wanted.get(el) ?? 'shown', how));
+      };
+      for (const p of this.parts.values()) want(p.with, shownAt(p.key));
+      for (const l of this.scene.map.links) want(l.with, worse(shownAt(l.from), shownAt(l.to)));
     }
-    this.selectors.set(el, sel);
-    return sel;
+    for (const [el, m] of this.marked) {
+      if (wanted.has(el)) continue;
+      put(el, HIDDEN, m.hidden);
+      put(el, FADE, m.fade);
+      this.marked.delete(el);
+    }
+    let fading = false;
+    for (const [el, how] of wanted) {
+      fading ||= how !== 'hidden';
+      const m = this.marked.get(el);
+      if (m?.shown === how) continue;
+      if (m) m.shown = how;
+      else this.marked.set(el, { shown: how, hidden: el.getAttribute(HIDDEN), fade: el.getAttribute(FADE) });
+      put(el, HIDDEN, how === 'hidden' ? '' : null);
+      put(el, FADE, how === 'hidden' ? null : how);
+    }
+    if (wanted.size > 0 && !this.hideStyle) {
+      this.hideStyle = svgEl('style', {});
+      this.hideStyle.textContent = HIDE_CSS;
+      this.group.insertBefore(this.hideStyle, this.style);
+    }
+    if (fading) {
+      this.svg.style.setProperty('--ms-fade-in', fadeIn.toFixed(3));
+      this.svg.style.setProperty('--ms-fade-out', fadeOut.toFixed(3));
+    }
   }
 
   /**
@@ -938,28 +974,46 @@ export class Overlay {
    */
   private lightParts(keys: string[], tone: number): void {
     for (const g of this.outlines.values()) show(g, false);
-    for (const key of keys) {
-      const part = this.parts.get(key);
-      if (!part || part.outline.length === 0) continue;
-      const g = this.outlineOf(part);
+    const lit = keys.map((key) => this.parts.get(key)).filter((p): p is Part => p !== undefined && p.outline.length > 0);
+    const missing = lit.filter((p) => !this.outlines.has(p.key));
+    if (missing.length > 0) {
+      // A drawing that is not laid out (inside a hidden element) has no positions to copy: the
+      // outlines are made once it is shown, when the player draws again.
+      const box = this.svg.getBoundingClientRect();
+      if (!(box.width > 0 && box.height > 0)) {
+        this.waitsForLayout = true;
+        return;
+      }
+      this.makeOutlines(missing);
+    }
+    this.waitsForLayout = false;
+    for (const part of lit) {
+      const g = this.outlines.get(part.key) as SVGGElement;
       show(g, true);
       g.setAttribute('style', `--ms-tone: ${toneVar(tone)}`);
     }
   }
 
-  /** The outline of a part, made the first time it is lit. */
-  private outlineOf(part: Part): SVGGElement {
-    const found = this.outlines.get(part.key);
-    if (found) return found;
+  /**
+   * Makes the outlines of parts lit for the first time. Where each shape is on screen is read for
+   * all of them first, and the copies are added after: reading after adding would lay the drawing
+   * out again for each part.
+   */
+  private makeOutlines(parts: Part[]): void {
+    const root = this.svg.getScreenCTM()?.inverse() ?? null;
+    const placed = parts.map((part) => ({ part, shapes: part.outline.map((shape) => ({ shape, ctm: shape.getScreenCTM() })) }));
     if (!this.lights) {
       this.lights = svgEl('g', {});
       this.group.insertBefore(this.lights, this.layers.links);
     }
-    const g = svgEl('g', { class: 'ms-outline', 'data-ms-outline': part.key }, this.lights);
-    const root = this.svg.getScreenCTM()?.inverse() ?? null;
-    for (const shape of part.outline) {
+    for (const { part, shapes } of placed) this.outlines.set(part.key, this.outlineOf(part, shapes, root));
+  }
+
+  /** The outline of a part, from where its shapes are on screen. */
+  private outlineOf(part: Part, shapes: { shape: SVGGraphicsElement; ctm: DOMMatrix | null }[], root: DOMMatrix | null): SVGGElement {
+    const g = svgEl('g', { class: 'ms-outline', 'data-ms-outline': part.key }, this.lights as SVGGElement);
+    for (const { shape, ctm } of shapes) {
       const geometry = GEOMETRY[shape.localName];
-      const ctm = shape.getScreenCTM();
       if (!geometry || !root || !ctm) {
         // A shape that cannot be copied (a group): a rounded box around the part.
         const b = part.box;
@@ -978,7 +1032,6 @@ export class Overlay {
         }
       }
     }
-    this.outlines.set(part.key, g);
     return g;
   }
 
@@ -1099,6 +1152,12 @@ function arrowTransform(points: Point[]): string {
   const a = points[points.length - 2] as Point;
   const b = points[points.length - 1] as Point;
   return `translate(${b[0]},${b[1]}) rotate(${(Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI})`;
+}
+
+/** Sets an attribute to a value, or removes it for `null`. */
+function put(el: Element, name: string, value: string | null): void {
+  if (value === null) el.removeAttribute(name);
+  else el.setAttribute(name, value);
 }
 
 /** The area two boxes share. */
