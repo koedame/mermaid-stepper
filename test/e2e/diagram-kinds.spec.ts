@@ -373,7 +373,7 @@ const FORGED: { kind: Parameters<typeof window.__T.idsAs>[1]; node: (id: string,
 for (const f of FORGED) {
   test(`when a label of a ${f.kind} drawing holds SVG that looks like its nodes and an edge, only the nodes and the edge Mermaid drew are read`, async ({ page, site }) => {
     const g = (id: string, k: number, x: number) => `<g class="node" id="${f.node(id, k)}"><rect x="${x}" y="40" width="60" height="30"></rect></g>`;
-    const fake = `<svg><g class="node" id="${f.node('F1', 2)}"><rect x="0" y="0" width="20" height="20"></rect></g><g class="node" id="${f.node('F2', 3)}"><rect x="40" y="0" width="20" height="20"></rect></g><path data-edge="true" d="M20,10 L40,10"></path></svg>`;
+    const fake = `<svg><g class="node" id="${f.node('Fake1', 2)}"><rect x="0" y="0" width="20" height="20"></rect></g><g class="node" id="${f.node('Fake2', 3)}"><rect x="40" y="0" width="20" height="20"></rect></g><path data-edge="true" d="M20,10 L40,10"></path></svg>`;
     const drawing = `<div id="d1"><svg id="hand" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 200" width="400" height="200">
       <g class="block">${g('a', 0, 20)}${g('b', 1, 220)}<path data-edge="true" d="M80,55 L220,55"></path></g>
       <foreignObject x="20" y="100" width="200" height="60"><div xmlns="http://www.w3.org/1999/xhtml">${fake}</div></foreignObject>
