@@ -125,7 +125,7 @@ function lint(lines: string[]): ScriptError[] {
   lines.forEach((text, i) => {
     const line = i + 1;
     if (/^[^\S\n]*%%$/.test(text)) {
-      errors.push({ kind: 'bare-comment', line, message: 'Mermaid reads a line with only "%%" as part of some diagrams (it breaks flowcharts and ER diagrams); write some text after it or remove it' });
+      errors.push({ kind: 'bare-comment', line, message: 'Mermaid reads a line with only "%%" as diagram code in some diagrams (a node called "%%" in a flowchart, a failure in an ER diagram); write some text after it or remove it' });
     } else if (i < frontMatter && HAS_SCRIPT.test(text)) {
       errors.push({ kind: 'script-in-front-matter', line, message: 'Mermaid reads the front matter as YAML, where "%%" is not a comment, and fails; move the script line below the closing "---"' });
     } else if (DIRECTIVE_LINE.test(text)) {
