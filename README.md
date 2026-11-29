@@ -9,7 +9,7 @@
   <img alt="A flowchart of a queue in front of a worker, stepped through: requests move along the arrows into a queue with three places, one is turned away when the queue is full, and finished work moves on to Done" src="docs/images/hero-light.gif">
 </picture>
 
-[![CI](https://github.com/koedame/mermaid-stepper/actions/workflows/ci.yml/badge.svg)](https://github.com/koedame/mermaid-stepper/actions/workflows/ci.yml)
+[![CI](https://github.com/koedame/mermaid-stepper/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/koedame/mermaid-stepper/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/mermaid-stepper?color=2c6cb0)](https://www.npmjs.com/package/mermaid-stepper)
 ![Mermaid 11 | 12](https://img.shields.io/badge/mermaid-11%20%7C%2012-2c6cb0)
 [![License: MIT](https://img.shields.io/badge/license-MIT-2c6cb0)](./LICENSE)
