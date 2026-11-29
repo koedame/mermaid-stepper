@@ -5,6 +5,8 @@ import { sourceReaderOf } from '../../src/diagram/read.js';
 import { slowGrowth } from '../support/long-lines.js';
 import { cpuMs, growth } from '../support/growth.js';
 import { withoutValue } from '../../src/diagram/kinds/pie.js';
+import { matched } from '../../src/diagram/kinds/quadrant.js';
+import { byRows } from '../../src/diagram/kinds/packet.js';
 import type { DiagramKind } from '../../src/script/types.js';
 
 /*
@@ -127,5 +129,36 @@ describe('the value Mermaid shows after a pie slice\'s label', () => {
     expect(['Dogs [42]', 'A [b] [3]', 'a [b [c] [1]', 'No value', 'x]', 'a []'].map(withoutValue)).toEqual(['Dogs', 'A [b]', 'a [b [c]', 'No value', 'x]', 'a']);
     const g = growth((n) => cpuMs(() => withoutValue(`${' ['.repeat(n)}]x [5]`)), 5_000, 20_000);
     expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
+  });
+});
+
+describe('the points of a quadrant chart', () => {
+  test('when many points have the same text, each written point goes with the nearest drawn one not yet taken, and many at one place take time in proportion to them', () => {
+    const at = (x: number, y: number) => ({ text: 'p', at: [x, y] });
+    expect(matched([{ text: 'p', x: 0.5, y: 0.5 }, { text: 'p', x: 0.2, y: 0.2 }, { text: 'p', x: 0.5, y: 0.5 }], [at(0.2, 0.2), at(0.5, 0.5), at(0.5, 0.5)])).toEqual([1, 0, 2]);
+    expect(matched([{ text: 'p', x: 0.5, y: 0.5 }], [at(0.9, 0.9)])).toBeNull();
+    const same = (n: number) => ({ written: Array.from({ length: n }, () => ({ text: 'p', x: 0.5, y: 0.5 })), drawn: Array.from({ length: n }, () => at(0.5, 0.5)) });
+    const g = growth((n) => { const { written, drawn } = same(n); return cpuMs(() => matched(written, drawn)); }, 2_000, 16_000);
+    expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
+  });
+});
+
+describe('the rows of a packet diagram drawn without bit numbers', () => {
+  // A field of almost every bit, then one bit: any row of half the bits or more puts the big field's
+  // first block alone in the first row, and the rest in the second.
+  const bits = 1_000_000;
+  const fields = [{ start: 0, end: bits - 2 }, { start: bits - 1, end: bits - 1 }];
+
+  test('when the rows drawn can be made, the bits of a row are found with little work', () => {
+    const r = byRows(fields, [1, 2]);
+    expect(r.groups).toEqual([[0, 1], [2]]);
+    expect(r.work).toBeLessThan(10);
+  });
+
+  test('when no number of bits in a row gives the rows drawn, the search stops at its budget of 200,000 blocks and the rows are not read', () => {
+    const r = byRows(fields, [1, 3]);
+    expect(r.groups).toBeNull();
+    expect(r.work).toBeLessThanOrEqual(200_000);
+    expect(r.work).toBeGreaterThan(190_000);
   });
 });

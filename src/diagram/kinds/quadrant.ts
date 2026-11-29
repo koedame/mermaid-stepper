@@ -50,32 +50,39 @@ export function quadrantWritten(source: string): QuadrantPoint[] | null {
 const ITEM_ROOM = 34;
 
 /** For each point written, the index of the point drawn at its place with its text; `null` when one is not drawn. */
-function matched(written: QuadrantPoint[], drawn: { text: string; at: number[] | null }[]): number[] | null {
+export function matched(written: QuadrantPoint[], drawn: { text: string; at: number[] | null }[]): number[] | null {
   if (written.length !== drawn.length) return null;
-  // The points drawn not yet taken, by their text, in the order drawn.
-  const byText = new Map<string, number[]>();
+  // The points drawn, by their text, in the order drawn, and where the first not yet taken is.
+  const byText = new Map<string, { points: number[]; from: number }>();
   drawn.forEach((d, i) => {
     if (!d.at) return;
-    const list = byText.get(d.text);
-    if (list) list.push(i);
-    else byText.set(d.text, [i]);
+    const group = byText.get(d.text);
+    if (group) group.points.push(i);
+    else byText.set(d.text, { points: [i], from: 0 });
   });
+  const taken = new Uint8Array(drawn.length);
   const out: number[] = [];
   for (const w of written) {
-    const list = byText.get(w.text) ?? [];
+    const group = byText.get(w.text);
+    if (!group) return null;
+    const { points } = group;
     let best = -1;
     let bestD = Infinity;
-    for (let k = 0; k < list.length && bestD > 0; k++) {
-      const at = (drawn[list[k] as number] as { at: number[] }).at;
+    // The first point at the very place is the one: the walk stops there.
+    for (let k = group.from; k < points.length && bestD > 0; k++) {
+      const i = points[k] as number;
+      if (taken[i]) continue;
+      const at = (drawn[i] as { at: number[] }).at;
       const dist = Math.hypot((at[0] as number) - w.x, (at[1] as number) - w.y);
       if (dist < bestD) {
         bestD = dist;
-        best = k;
+        best = i;
       }
     }
     if (best < 0 || bestD > 0.05) return null;
-    out.push(list[best] as number);
-    list.splice(best, 1);
+    taken[best] = 1;
+    out.push(best);
+    while (group.from < points.length && taken[points[group.from] as number]) group.from++;
   }
   return out;
 }

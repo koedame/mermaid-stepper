@@ -51,7 +51,7 @@ export function packetWritten(source: string, why: Why = unasked): Field[] | nul
 }
 
 /** How many blocks of fields are tried, at most, when the bits of a row are worked out from the rows drawn. */
-const SPLIT_BUDGET = 200_000;
+export const SPLIT_BUDGET = 200_000;
 
 /**
  * The blocks of each field when Mermaid puts the fields into rows of `perRow` bits, if that gives
@@ -91,26 +91,27 @@ function split(list: Field[], perRow: number, drawn: number[], budget: number): 
  * `m` rows, a row holds `perRow` bits where `m` rows are what `perRow` makes of all the bits, and
  * the first row ends in the field its last block is of: only the values these leave are tried, each
  * up to the first row that differs, and within a budget of blocks; `null` when none gives the rows.
+ * `work` counts the blocks made.
  */
-function byRows(list: Field[], drawn: number[]): number[][] | null {
+export function byRows(list: Field[], drawn: number[]): { groups: number[][] | null; work: number } {
   const bits = (list[list.length - 1]?.end ?? -1) + 1;
   const m = drawn.length;
-  if (bits <= 0 || m === 0) return null;
+  if (bits <= 0 || m === 0) return { groups: null, work: 0 };
   let lo = bits;
   let hi = bits;
   if (m > 1) {
     const ends = list[(drawn[0] as number) - 1];
-    if (!ends) return null;
+    if (!ends) return { groups: null, work: 0 };
     lo = Math.max(Math.ceil(bits / m), ends.start + 1);
     hi = Math.min(Math.floor((bits - 1) / (m - 1)), ends.end + 1);
   }
-  let budget = SPLIT_BUDGET;
-  for (let perRow = lo; perRow <= hi && budget > 0; perRow++) {
-    const s = split(list, perRow, drawn, budget);
-    if (s.groups) return s.groups;
-    budget -= Math.max(1, s.work);
+  let work = 0;
+  for (let perRow = lo; perRow <= hi && work < SPLIT_BUDGET; perRow++) {
+    const s = split(list, perRow, drawn, SPLIT_BUDGET - work);
+    work += Math.max(1, s.work);
+    if (s.groups) return { groups: s.groups, work };
   }
-  return null;
+  return { groups: null, work };
 }
 
 interface Block {
@@ -164,7 +165,7 @@ export function readPacket(svg: SVGSVGElement, written: Field[] | null, why: Why
       if (b.first || rows.length === 0) rows.push(0);
       rows[rows.length - 1] = (rows[rows.length - 1] as number) + 1;
     }
-    groups = byRows(list, rows);
+    groups = byRows(list, rows).groups;
     if (!groups) return why('the fields of the source do not give the rows of blocks Mermaid drew, whatever the bits of a row');
   }
 
