@@ -128,6 +128,8 @@ export class Overlay {
   private readonly lines: { box: Box; points: Point[] }[];
   /** For each node, the distance from the centre of one item to the next at full size: the width of the widest item it has. */
   private readonly pitches = new Map<string, number>();
+  /** The width of each edge's line as Mermaid drew it, before any is lit; read only where edge ends are notation. */
+  private readonly widths = new Map<DiagramEdge, number>();
 
   /**
    * `scope` is a selector for the player's own wrapper around the SVG. The highlight rules are
@@ -140,6 +142,7 @@ export class Overlay {
     this.direction = scene.script.direction;
     this.texts = [...scene.map.labels, ...scene.map.titles];
     this.lines = scene.map.edges.map((e) => ({ box: bounds(e.points), points: e.points }));
+    if (scene.map.notation) for (const e of scene.map.edges) this.widths.set(e, parseFloat(getComputedStyle(e.element).strokeWidth) || 1);
     for (const c of scene.script.caps) this.caps.set(c.node, c.value);
     this.group = svgEl('g', { class: 'ms-overlay' });
     this.style = svgEl('style', {}, this.group);
@@ -587,11 +590,16 @@ export class Overlay {
 
   /**
    * A copy of an arrowhead in an item's tone. `flip` points it the other way, for travel against
-   * the edge. `null` when the arrowhead is not in the drawing (the edge then keeps its own).
+   * the edge. `null` when the arrowhead is not in the drawing (the edge then keeps its own). Where
+   * the ends of edges are notation, a mark keeps its shape and size: a hollow one (an inheritance
+   * triangle, the circle of "zero or more") stays hollow, with only its lines and the parts filled in
+   * the colour of its lines in the tone, and one sized by the edge's line (`width`) keeps the size it
+   * was drawn at, rather than growing with the lit edge's thicker line.
    */
-  private toneMarker(id: string | null, tone: number, flip = false): string | null {
+  private toneMarker(id: string | null, tone: number, flip = false, width = 1): string | null {
     if (!id) return 'none';
-    const key = `${id}-ms${tone}${flip ? 'r' : ''}`;
+    const notation = this.scene.map.notation;
+    const key = `${id}-ms${tone}${flip ? 'r' : ''}${notation ? `-w${width}` : ''}`;
     const known = this.tonedMarkers.get(key);
     if (known !== undefined) return known;
     // Only an arrowhead Mermaid defined itself, never one inside a label.
@@ -606,17 +614,27 @@ export class Overlay {
     if (flip) copy.setAttribute('orient', 'auto-start-reverse');
     const vb = (copy.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
     const K = 1.4;
-    if (vb.length === 4 && vb.every(Number.isFinite)) {
+    if (notation) {
+      if (copy.getAttribute('markerUnits') !== 'userSpaceOnUse') {
+        copy.setAttribute('markerUnits', 'userSpaceOnUse');
+        copy.setAttribute('markerWidth', String((Number(copy.getAttribute('markerWidth')) || 3) * width));
+        copy.setAttribute('markerHeight', String((Number(copy.getAttribute('markerHeight')) || 3) * width));
+      }
+    } else if (vb.length === 4 && vb.every(Number.isFinite)) {
       const refX = Number(copy.getAttribute('refX')) || 0;
       const tip = /End/.test(id) ? (vb[0] as number) + (vb[2] as number) : (vb[0] as number);
       copy.setAttribute('refX', String(tip - (tip - refX) / K));
       copy.setAttribute('markerWidth', String((Number(copy.getAttribute('markerWidth')) || 8) * K));
       copy.setAttribute('markerHeight', String((Number(copy.getAttribute('markerHeight')) || 8) * K));
     }
-    for (const child of Array.from(copy.querySelectorAll<SVGElement>('*'))) {
-      child.style.setProperty('fill', toneVar(tone), 'important');
+    const originals = Array.from(source.querySelectorAll<SVGElement>('*'));
+    Array.from(copy.querySelectorAll<SVGElement>('*')).forEach((child, k) => {
+      const original = originals[k];
+      const style = original ? getComputedStyle(original) : null;
+      const solid = !notation || !style || style.fill === style.stroke || style.stroke === 'none';
+      if (solid) child.style.setProperty('fill', toneVar(tone), 'important');
       child.style.setProperty('stroke', toneVar(tone), 'important');
-    }
+    });
     this.defs.appendChild(copy);
     const url = `url(#${CSS.escape(key)})`;
     this.tonedMarkers.set(key, url);
@@ -813,8 +831,9 @@ export class Overlay {
       // One-way travel shows a head only at the end it goes to; a round trip keeps the edge's own heads,
       // and so does an edge whose ends are part of the notation (a class diagram's inheritance, say).
       const own = !oneWay || this.scene.map.notation;
-      const start = own ? this.toneMarker(edge.markerStart, tone) : forward ? 'none' : this.toneMarker(edge.markerEnd ?? anyEnd, tone, true);
-      const end = own ? this.toneMarker(edge.markerEnd, tone) : forward ? this.toneMarker(edge.markerEnd ?? anyEnd, tone) : 'none';
+      const width = this.widths.get(edge) ?? 1;
+      const start = own ? this.toneMarker(edge.markerStart, tone, false, width) : forward ? 'none' : this.toneMarker(edge.markerEnd ?? anyEnd, tone, true);
+      const end = own ? this.toneMarker(edge.markerEnd, tone, false, width) : forward ? this.toneMarker(edge.markerEnd ?? anyEnd, tone) : 'none';
       // Without a toned copy of an arrowhead, the edge keeps the arrowheads it was drawn with.
       const heads = start !== null && end !== null ? ` marker-start: ${start} !important; marker-end: ${end} !important;` : '';
       rules.push(`${sel} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important;${heads} }`);
