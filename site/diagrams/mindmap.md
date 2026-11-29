@@ -13,7 +13,7 @@ description: Animating Mermaid mindmaps with mermaid-stepper - nodes as places a
 ## Parts
 
 - **Nodes** are the places, the root too.
-- Name a node by the ID written before its shape (`eq[Equipment]`, so `eq`), by its text in quotes or by a number. A node written without an ID (its text alone, or a shape with nothing before it) is named by its text or its number.
+- Name a node by the ID written before its shape (`eq[Equipment]`, so `eq`), by its text in quotes or by a number. A node written without an ID (its text alone, or a shape with nothing before it) is named by its text or its number. Two nodes given one ID cannot be named by it (`ambiguous-id`).
 - `#n` counts the nodes in the order written; the root is `#1`. `@hide #2..` leaves only the root.
 - A node is drawn only while the node it branches from is. Showing a node brings back the nodes under it that are not hidden on their own.
 - Items follow the branches.

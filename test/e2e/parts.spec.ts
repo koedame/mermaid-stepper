@@ -640,6 +640,19 @@ test('when a Gantt source has a section with no title to show and a section whos
   expect((await drawnGantt(page)).bars).toEqual({ a: true, b: false });
 });
 
+test('when two cards of a kanban board or two nodes of a mindmap are given one ID, naming that ID is ambiguous-id, and they are named by number', async ({ page, site }) => {
+  const sources: [string, string][] = [
+    [['kanban', '  todo[To do]', '    x[One]', '    x[Two]', '  %% @step s', '  %% @do focus x', '  %% @do focus #2'].join('\n'), 'Line 6: @do focus: "x" is the ID of 2 cards (#1 and #2): name the one you mean by its number or its text in quotes, or give it another ID in Mermaid'],
+    [['mindmap', '  root', '    x[One]', '    x[Two]', '  %% @step s', '  %% @do focus x', '  %% @do focus #3'].join('\n'), 'Line 6: @do focus: "x" is the ID of 2 nodes (#2 and #3): name the one you mean by its number or its text in quotes, or give it another ID in Mermaid'],
+  ];
+  for (const [source, message] of sources) {
+    await open(page, site, source);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.text]))).toEqual([['ambiguous-id', message]]);
+    await at(page, 1);
+    expect(Object.values(await seen(page)).filter((p) => p.outlined).map((p) => p.text)).toEqual(['Two']);
+  }
+});
+
 test('when a Gantt chart has a section with no task, or its source asks for a compact chart whose tasks do not share rows, #n names the task written n-th', async ({ page, site }) => {
   const empty = ['gantt', '  dateFormat YYYY-MM-DD', '  section Empty', '  section Full', '    One :a, 2024-01-01, 1d', '    Two :b, 2024-01-02, 1d', '  %% @step s', '  %% @do hide #2'].join('\n');
   const compact = ['---', 'displayMode: compact', '---', 'gantt', '  dateFormat YYYY-MM-DD', '  section S', '    Late :b, 2024-01-05, 5d', '    Early :a, 2024-01-01, 20d', '  %% @step s', '  %% @do hide #1'].join('\n');

@@ -13,7 +13,7 @@ description: Animating Mermaid kanban boards with mermaid-stepper - columns and 
 ## Parts
 
 - **Columns** and **cards** are the places.
-- Name a column or a card by its ID (`doing`, `t2`). A card written without an ID takes its text as its ID. You can also name one by its text in quotes.
+- Name a column or a card by its ID (`doing`, `t2`). A card written without an ID takes its text as its ID. You can also name one by its text in quotes. Two cards of one ID cannot be named by it (`ambiguous-id`); name them by number.
 - `#n` counts the cards over the whole board, in the order written. Columns are not counted.
 - A card is drawn only while its column is.
 - Items wait to the right of a part, or on another side where they would cover something.
