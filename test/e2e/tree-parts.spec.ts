@@ -109,6 +109,8 @@ for (const [name, steps] of Object.entries(STEPS)) for (const handDrawn of [fals
       const parts = await seen(page);
       // The texts of the parts it hides are hidden, and those of the other parts shown, as the page shows them.
       await expectHidden(page, parts, want.hidden, `step ${step}`);
+      // The shapes without text (boxes, lines) are hidden and shown with the texts they go with.
+      expect(await page.evaluate(() => window.__T.shapesApart('#d1')), `step ${step}: shapes`).toEqual([]);
       expect(keys(parts, (p) => p.outlined), `step ${step}: outlined`).toEqual(want.outlined);
       expect(await page.evaluate(() => document.querySelectorAll('#d1 .ms-outline:not([display="none"])').length), `step ${step}: outlines drawn`).toBe(want.outlined.length);
       // An outline copies the border of a hand-drawn shape, not the strokes of its hatching: such a
