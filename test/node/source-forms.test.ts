@@ -112,6 +112,29 @@ describe('what the readers take from sources Mermaid reads alike', () => {
     expect(writtenNodes(lines('mindmaps', '  root'))).toBeNull();
   });
 
+  test('when a mindmap has 10,000, 20,000 and 40,000 nodes under one node, or each under the one before, the time to read them grows no faster than their number', () => {
+    const flat = (n: number) => `mindmap\n  root\n${'    child\n'.repeat(n)}`;
+    const deep = (n: number) => `mindmap\n  root\n${Array.from({ length: n }, (_, k) => `${' '.repeat(3 + (k % 50))}child`).join('\n')}`;
+    for (const [name, make] of [['under one node', flat], ['in runs of 50, each under the one before', deep]] as const) {
+      const ms = [10_000, 20_000, 40_000].map((n) => {
+        const source = make(n);
+        let best = Infinity;
+        // The best of five, after a first run that the engine compiles the code in.
+        for (let k = 0; k < 6; k++) {
+          const t0 = process.cpuUsage();
+          expect(writtenNodes(source)!.length).toBe(n + 1);
+          const t = process.cpuUsage(t0);
+          if (k > 0) best = Math.min(best, (t.user + t.system) / 1000);
+        }
+        return best;
+      });
+      // Four times the nodes: about four times the time when it grows with them, sixteen when it looks back over all the nodes before each.
+      expect((ms[2]! + 2) / (ms[0]! + 2), `${name}: ${ms.map((m) => m.toFixed(1)).join(', ')} ms`).toBeLessThan(8);
+    }
+    // The node each branches from is the last one before it that is indented less.
+    expect(writtenNodes(lines('mindmap', 'r', '  a', '    b', '      c', '   d', '  e', ' f', '      g'))!.map((n) => n.parent)).toEqual([-1, 0, 1, 2, 1, 0, 0, 6]);
+  }, 60_000);
+
   test('when the first field of a packet diagram is on its first line, it is the first field', () => {
     expect(packetWritten(lines('packet-beta 0-7: "A"', '  +8: "B"'))).toEqual([{ start: 0, end: 7 }, { start: 8, end: 15 }]);
     expect(packetWritten(lines('packet-betas', '  0-7: "A"'))).toBeNull();

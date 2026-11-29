@@ -46,7 +46,8 @@ export function writtenNodes(source: string): WrittenNode[] | null {
   const lines = sourceLines(source, /^mindmap(?=\s|$)/, { inline: true });
   if (!lines) return null;
   const out: WrittenNode[] = [];
-  const indents: number[] = [];
+  /** The nodes a later node may branch from: the root, then each node indented more than the one before it. */
+  const above: { index: number; indent: number }[] = [];
   /** The node whose text in quotes an earlier line opened and none has closed yet. */
   let open: WrittenNode | null = null;
   for (const { text } of lines) {
@@ -79,17 +80,13 @@ export function writtenNodes(source: string): WrittenNode[] | null {
         if (written.trimEnd().endsWith(end)) written = written.trimEnd().slice(0, -end.length);
       }
     }
-    let parent = -1;
-    for (let k = out.length - 1; k >= 0; k--) {
-      if ((indents[k] as number) < indent || k === 0) {
-        parent = k;
-        break;
-      }
-    }
-    const node = { id, text: written, parent };
+    // The last node before it that is indented less: the nodes indented as much or more are closed
+    // for good, so each is looked at once. The root holds every node, however it is indented.
+    while (above.length > 1 && (above[above.length - 1] as { indent: number }).indent >= indent) above.pop();
+    const node = { id, text: written, parent: above[above.length - 1]?.index ?? -1 };
+    above.push({ index: out.length, indent });
     out.push(node);
     if (quoted) open = node;
-    indents.push(out.length === 1 ? -Infinity : indent);
   }
   return out;
 }

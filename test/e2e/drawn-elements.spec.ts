@@ -324,6 +324,7 @@ const FORMS: { name: string; source: string; lit: string[]; notIn?: string[] }[]
   { name: 'a C4 diagram with a line break and a character written by its code in labels', source: lines('C4Context', '  Person(a, "Line one<br/>line two")', '  System(s, "Core &amp; more")', '  Rel(a, s, "uses")', '  %% @step s', '  %% @do hide a'), lit: [] },
   { name: 'a Cynefin diagram with the items of a domain on its line, comments at the ends of lines and a character written by its code', source: lines('cynefin-beta', '  complex "a" "b #35; 1"', '  clear %% x', '    "c" %% note', '  complex --> clear : "go"', '  %% @step s', '  %% @do focus "c"'), lit: ['rect c'] },
   { name: 'a radar chart with its axes on the first line, comments at the ends of lines, an accDescr block, a label in single quotes and a character written by its code', source: lines('radar-beta axis m["Math"], s["Science #35; 1"], e["English"] %% the axes', '  accDescr {', '    axis fake', '  }', "  curve a['Alice']{5, 2, 4} %% first", '  curve b["Bob"]{1, 5, 2}', '  showLegend false', '  %% @step s', '  %% @do focus b'), lit: ['path radarCurve-1'] },
+  { name: 'a radar chart whose label in single quotes holds a bracket, a brace and a comma', source: lines('radar-beta', '  axis m["Math"], s["Science"], e["English"]', "  curve a['Al] {x}, ice']{5, 2, 4}, b['Bob']{1, 5, 2}", '  %% @step s', '  %% @do focus b'), lit: ['path radarCurve-1'] },
   { name: 'a packet diagram with its first field on the first line', source: lines('packet-beta 0-31: "A"', '  32-63: "B"', '  %% @step s', '  %% @do focus #2'), lit: ['rect B | 32 | 63'] },
   { name: 'a Venn diagram with comments at the ends of lines', source: lines('venn-beta', '  set A["Alpha"] %% first', '  set B["Beta"]', '  union A,B["Both"] %% both', '  %% @step s', '  %% @do focus B'), lit: ['path Beta'] },
   { name: 'an XY chart whose bars are fewer than its categories', source: lines('xychart-beta', '  x-axis [a, b, c, d]', '  bar [10, 40]', '  line [5, 15, 25, 35]', '  %% @step s', '  %% @do focus "c"'), lit: ['box'] },
@@ -417,6 +418,7 @@ test('when a pie or a radar chart has a part drawn as its legend row only, or a 
     lines('pie', ...sections, ...script),
     lines('pie', ...sections, '  "S9" : 0.05', ...script),
     lines('radar-beta', '  axis a["A"], b["B"], c["C"]', '  curve x["X"]{1, 2, 3}', '  curve z["Zero"]{0, 0, 0}', '  %% @note "X" hello note', '  %% @step s', '  %% @do focus x'),
+    lines('radar-beta', '  axis a["A"], b["B"], c["C"]', '  curve x["X"]{1, 2, 3}', '  curve w["Wide"]{3, 3, 3}', '  %% @note "X" hello note', '  %% @step s', '  %% @do focus x'),
     `---\nconfig:\n  theme: dark\n---\n${kindExample('wardley')}`,
   ]);
   // The colours the page works out for the outline of a lit part, the line under it and the text of a note.
@@ -439,17 +441,20 @@ test('when a pie or a radar chart has a part drawn as its legend row only, or a 
   const tiny = await colours('d2', 1, 1, null);
   // A section too small for a slice is its legend row: it does not change the colours of the add-on.
   expect(tiny).toEqual(plain);
-  for (const [name, c] of [['pie', tiny], ['radar', await colours('d3', 1, 2, null)], ['Wardley map, dark', await colours('d4', 3, 3, 'rect.wardley-background')]] as const) {
+  // Nor does a curve of zeros, drawn as its legend row: the colours are those of the same chart with a curve that is drawn.
+  const radar = await colours('d3', 1, 2, null);
+  expect(radar).toEqual(await colours('d4', 1, 3, null));
+  for (const [name, c] of [['pie', tiny], ['radar', radar], ['Wardley map, dark', await colours('d5', 3, 4, 'rect.wardley-background')]] as const) {
     expect(c.traceOnGround, `${name}: the outline on what is behind it`).toBeGreaterThanOrEqual(3);
     expect(c.inkOnGround, `${name}: the text of a note on what is behind it`).toBeGreaterThanOrEqual(4.5);
     expect(c.inkOnHalo, `${name}: the text of a note on the line around it`).toBeGreaterThanOrEqual(4.5);
   }
 });
 
-for (const [way, head, numbers] of [['horizontal', 'xychart-beta horizontal', 'g.top-axis'], ['vertical', 'xychart-beta', 'g.left-axis']] as const) {
+for (const [way, head, numbers] of [['horizontal', ['xychart-beta horizontal'], 'g.top-axis'], ['horizontal (by its configuration)', ['---', 'config:', '  xyChart:', '    chartOrientation: horizontal', '---', 'xychart-beta'], 'g.top-axis'], ['vertical', ['xychart-beta'], 'g.left-axis']] as const) {
   test(`when a ${way} XY chart has only a line, whose values are the numbers Mermaid writes along the other axis, a column is hidden with its category, not with a number of that axis`, async ({ page, site }) => {
     const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'];
-    await open(page, site, lines(head, `  x-axis [${names.join(', ')}]`, `  line [${names.map((_, i) => i * 10).join(', ')}]`, '  %% @step s', '  %% @do hide #2', '  %% @step t', '  %% @do hide "c"'));
+    await open(page, site, lines(...head, `  x-axis [${names.join(', ')}]`, `  line [${names.map((_, i) => i * 10).join(', ')}]`, '  %% @step s', '  %% @do hide #2', '  %% @step t', '  %% @do hide "c"'));
     expect(await errors(page)).toEqual([]);
     // The numbers along the other axis are as many as the categories, each where a value of the line is.
     expect((await shapes(page, `${numbers} g.label text`)).length).toBe(names.length);
@@ -458,6 +463,10 @@ for (const [way, head, numbers] of [['horizontal', 'xychart-beta horizontal', 'g
     await at(page, 2);
     expect(await hiddenTexts(page)).toEqual(['b', 'c']);
     expect((await shapes(page, `${numbers} g.label text`)).some((s) => s.hidden)).toBe(false);
+    // The tick of each hidden category goes with it, and no tick of the numbers does.
+    const names_ = numbers === 'g.top-axis' ? 'g.left-axis' : 'g.bottom-axis';
+    expect((await shapes(page, `${names_} g.ticks path`)).map((s) => s.hidden).slice(0, 4)).toEqual([false, true, true, false]);
+    expect((await shapes(page, `${numbers} g.ticks path`)).some((s) => s.hidden)).toBe(false);
   });
 }
 
@@ -481,10 +490,14 @@ test('when the text of a mindmap node holds a quote mark that does not open a te
   expect(await lit(page, (s) => `${s.tag} ${s.text}`, 'd3')).toEqual([]);
 });
 
-test('when a drawing is given a source with as many parts under the same parts, but other texts, it is not read: the texts drawn must be those written (the nodes of a mindmap, the curves of a radar chart without a legend by their values, the text items of a Venn diagram)', async ({ page, site }) => {
+test('when a drawing is given a source with as many parts of the same names in the same order, but other texts, other values or another section for a part, it is not read, and says what did not match (the nodes of a mindmap, the curves and legend rows of a radar chart, the leaves of a treemap, the text items of a Venn diagram)', async ({ page, site }) => {
   const cases = [
     { drawn: lines('mindmap', '  root((Root))', '    a[Alpha]', '    b[Beta]'), read: lines('mindmap', '  root((Root))', '    b[Beta]', '    a[Alpha]'), why: 'node #2 shows "Alpha" in the drawing, and the source writes "Beta" for it' },
     { drawn: lines('radar-beta', '  axis a, b, c', '  curve x{1, 2, 3}', '  curve y{3, 3, 1}', '  showLegend false'), read: lines('radar-beta', '  axis a, b, c', '  curve y{3, 3, 1}', '  curve x{1, 2, 3}', '  showLegend false'), why: 'the curves are not drawn as far along each axis as the values the source gives them, in the order it writes them (with no legend, nothing else tells the curves apart)' },
+    // A legend row more than the source gives curves (one whose values do not match the axes is drawn as its row only).
+    { drawn: lines('radar-beta', '  axis a, b, c', '  curve x{1, 2, 3}', '  curve y{3, 3, 1}', '  curve z{1, 2}'), read: lines('radar-beta', '  axis a, b, c', '  curve x{1, 2, 3}', '  curve y{3, 3, 1}'), why: 'the source writes 2 curves, and Mermaid drew more' },
+    // The same names in Mermaid's order, with the third leaf written in the first section: it is drawn in the second.
+    { drawn: lines('treemap-beta', '"S1"', '    "a": 5', '    "b": 1', '"S2"', '    "a": 4', '    "b": 2'), read: lines('treemap-beta', '"S1"', '    "a": 5', '    "b": 3', '    "a": 2', '"S2"', '    "b": 1'), why: '"a" is not drawn inside "S1", the section the source writes it in' },
     { drawn: lines('venn-beta', '  set A', '    text a1["one"]', '  set B', '    text b1["two"]'), read: lines('venn-beta', '  set A', '    text a1["two"]', '  set B', '    text b1["one"]'), why: 'a text line of the source ("two") is drawn where Mermaid shows "one"' },
   ];
   await site.open(scriptPage({ diagrams: cases.map((c) => c.drawn), addOn: 'none', harness: true, init: { startOnLoad: false, deterministicIds: true }, script: RUN }));
