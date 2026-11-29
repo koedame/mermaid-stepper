@@ -315,6 +315,7 @@ for (const [kind, big] of Object.entries(LARGE)) {
       const ms = performance.now() - t0;
       return { ms, player: player !== null, errors: player ? player.errors.map((e) => e.kind) : window.__T.shownErrors('host').map((e) => e.kind), parts: window.__T.readDiagram(host.querySelector('svg') as SVGSVGElement, s)?.parts.length ?? 0 };
     }, scripted);
+    test.info().annotations.push({ type: 'attach', description: `${Math.round(r.ms)} ms` });
     expect(r.player, JSON.stringify(r.errors)).toBe(true);
     expect(r.errors).toEqual([]);
     expect(r.parts).toBeGreaterThanOrEqual(big.parts);
