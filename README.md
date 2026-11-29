@@ -131,23 +131,23 @@ A diagram is animated when its first line starts with one of the words below (af
 | Sequence diagram | `sequenceDiagram` | Yes | None yet: items cannot be used; participants, messages and notes can be lit, shown and hidden | None yet |
 | Gantt | `gantt` | Yes | Tasks (milestones too) | None: straight lines |
 | User journey | `journey` | Yes | Tasks | None: straight lines |
-| Pie chart | `pie` | Not yet | — | — |
-| Quadrant chart | `quadrantChart` | Not yet | — | — |
+| Pie chart | `pie` | Yes | None: items cannot be used; slices can be lit, shown and hidden | None |
+| Quadrant chart | `quadrantChart` | Yes | Points and quadrants | None: straight lines |
 | Git graph | `gitGraph` | Yes | Commits | Arrows from parent to child |
 | C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Yes | Elements (people, systems, containers, components) by alias, not boundaries | Relations |
 | Mindmap | `mindmap` | Yes | Nodes, by the ID written before their shape | Branches |
 | Timeline | `timeline` | Yes | Time points | None: straight lines |
-| Sankey | `sankey` `sankey-beta` | Not yet | — | — |
-| XY chart | `xychart` `xychart-beta` | Not yet | — | — |
-| Packet | `packet` `packet-beta` | Not yet | — | — |
+| Sankey | `sankey` `sankey-beta` | Yes | Nodes | Flows |
+| XY chart | `xychart` `xychart-beta` | Yes | None: items cannot be used; columns can be lit, shown and hidden | None |
+| Packet | `packet` `packet-beta` | Yes | None: items cannot be used; fields can be lit, shown and hidden | None |
 | Kanban | `kanban` | Yes | Columns and cards | None: straight lines |
 | Architecture | `architecture-beta` | Yes (beta) | Service and junction IDs, not groups | Edges |
-| Radar | `radar-beta` | Not yet (beta) | — | — |
-| Treemap | `treemap` `treemap-beta` | Not yet | — | — |
-| Venn | `venn-beta` | Not yet (beta) | — | — |
+| Radar | `radar-beta` | Yes (beta) | None: items cannot be used; curves and axes can be lit, shown and hidden | None |
+| Treemap | `treemap` `treemap-beta` | Yes | None: items cannot be used; sections and leaves can be lit, shown and hidden | None |
+| Venn | `venn-beta` | Yes (beta) | Sets, and the overlaps written with `union` | None: straight lines |
 | Ishikawa | `ishikawa` `ishikawa-beta` | Yes | None: items cannot be used; the effect and its causes can be lit, shown and hidden | None |
 | Wardley map | `wardley-beta` | Yes (beta) | Anchors and components, by their names in quotes | Links |
-| Cynefin | `cynefin-beta` | Not yet (beta) | — | — |
+| Cynefin | `cynefin-beta` | Yes (beta) | Domains | Transitions |
 | Tree view | `treeView-beta` | Yes (beta) | Files and folders, and the root | None: straight lines |
 | Event modeling | `eventmodeling` | Yes | Frames | Relations |
 | Info | `info` | No: it draws only the version of Mermaid, so nothing can move | — | — |
@@ -264,8 +264,8 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `ambiguous-text` | A text in quotes that two or more parts show | The directive or event is ignored |
 | `unknown-number` | A number past the last part | The directive or event is ignored |
 | `number-unavailable` | `#n` where the drawing does not keep the order written (a Gantt chart with `displayMode: compact` or a section with no task, a timeline with time points before its first section, a Wardley map whose source does not give the components drawn) | The directive or event is ignored |
-| `unsupported-name` | A part of a user journey, a timeline, a tree view, an Ishikawa diagram, an event model or a Wardley map named without quotes (their parts have no IDs) | The directive or event is ignored |
-| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence diagram or an Ishikawa diagram | The directive or event is ignored |
+| `unsupported-name` | A part of a type whose parts have no IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a Wardley map, a pie chart…) named without quotes | The directive or event is ignored |
+| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence, Ishikawa, pie, XY, radar, packet or treemap chart; showing or hiding a quadrant of a quadrant chart or a Cynefin domain (the background) | The directive or event is ignored |
 | `hidden-part` | An event that touches a hidden part; hiding a part an item is on | The event is ignored |
 | `unknown-item` | An event moves, changes or removes an item that is not on the diagram | The event is ignored |
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static |

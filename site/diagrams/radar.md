@@ -1,0 +1,24 @@
+---
+description: Animating Mermaid radar charts with mermaid-stepper - curves and axes lit, shown and hidden by their IDs, to compare a few options one axis at a time.
+---
+
+# Radar chart
+
+`radar-beta` charts can be animated (Mermaid may still change how they are written). Nothing moves in a radar chart: a step lights, shows or hides curves and axes.
+
+```mermaid
+<!--@include: ../../examples/radar.mmd-->
+```
+
+## Parts
+
+- **Curves** (with their rows in the legend) and **axes** are the parts.
+- Name a curve or an axis by the ID written in the source (`pg` in `curve pg["Postgres"]{…}`, `scale` in `axis scale["Scale"]`), by its text in quotes or, a curve, by a number. An axis and a curve that show the same text are told apart by their IDs.
+- `#n` counts the curves in the order written. Axes are not counted.
+- A lit curve is outlined around its own shape, so its fill stays as it is. A curve of zeros, drawn as a point, is lit by its row in the legend.
+- A curve whose values do not match the axes is drawn as its row in the legend only.
+- Items, `@cap` and `busy` cannot be used (`unsupported-event`). `focus`, `show`, `hide`, `note` and `flag` can.
+
+## Example
+
+In the gallery: [which database fits a new service](/examples/radar). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

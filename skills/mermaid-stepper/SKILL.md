@@ -1,6 +1,6 @@
 ---
 name: mermaid-stepper
-description: Write Mermaid diagrams (flowcharts, state, class, ER, requirement, block, swimlane and sequence diagrams, Gantt charts, user journeys, timelines, git graphs, kanban boards, mindmaps, tree views, Ishikawa, architecture and C4 diagrams, event models and Wardley maps, and with Mermaid 12 use case diagrams and agentflows) that play step by step with mermaid-stepper, by adding a script of `%% @` comment lines to plain Mermaid, and put them on a web page. Use this skill when someone wants to animate a Mermaid diagram, or to explain a process, a queue, a state machine, a cache, a loop, an algorithm, a protocol, a plan or a history by showing items moving through it, or its parts lit and brought in one step at a time, or asks for a diagram that can be played or stepped through. Also use it when a Mermaid source already has `%% @` lines or a page loads mermaid-stepper. Not for the Mermaid diagram types it cannot animate yet (pie, XY, quadrant and the others marked "Not yet" in its table).
+description: Write Mermaid diagrams (flowcharts, state, class, ER, requirement, block, swimlane and sequence diagrams, Gantt charts, user journeys, timelines, git graphs, kanban boards, mindmaps, tree views, Ishikawa, architecture and C4 diagrams, event models and Wardley maps, pie, XY, quadrant, radar and packet charts, Venn, Cynefin and Sankey diagrams and treemaps, and with Mermaid 12 use case diagrams and agentflows) that play step by step with mermaid-stepper, by adding a script of `%% @` comment lines to plain Mermaid, and put them on a web page. Use this skill when someone wants to animate a Mermaid diagram, or to explain a process, a queue, a state machine, a cache, a loop, an algorithm, a protocol, a plan, a history, shares of a whole or a trend by showing items moving through it, or its parts lit and brought in one step at a time, or asks for a diagram that can be played or stepped through. Also use it when a Mermaid source already has `%% @` lines or a page loads mermaid-stepper. Not for the Mermaid diagram types it does not animate (info, ZenUML and railroad diagrams, marked "No" in its table).
 ---
 
 # mermaid-stepper
@@ -13,7 +13,7 @@ The script is only comments, so the same source still renders as a static diagra
 
 **Do not use it** when:
 
-- The diagram is not one of the types in the table below. Pie charts and the other types marked "Not yet" stay static.
+- The diagram is not one of the types in the table below. The types marked "No" (info, ZenUML, railroad) stay static.
 - Items would have to sit on a subgraph, a composite state, a state diagram's `[*]`, a lane, a system boundary, a flow or a block that holds other blocks. Those cannot be places; draw a named node instead.
 - Nothing changes over time. A plain diagram says it better.
 - The page draws Mermaid with `securityLevel: 'sandbox'`. Nothing can be laid over such diagrams.
@@ -40,23 +40,23 @@ A diagram is animated when its first line starts with one of the words below (af
 | Sequence diagram | `sequenceDiagram` | Yes | None yet: items cannot be used; participants, messages and notes can be lit, shown and hidden | None yet |
 | Gantt | `gantt` | Yes | Tasks (milestones too) | None: straight lines |
 | User journey | `journey` | Yes | Tasks | None: straight lines |
-| Pie chart | `pie` | Not yet | — | — |
-| Quadrant chart | `quadrantChart` | Not yet | — | — |
+| Pie chart | `pie` | Yes | None: items cannot be used; slices can be lit, shown and hidden | None |
+| Quadrant chart | `quadrantChart` | Yes | Points and quadrants | None: straight lines |
 | Git graph | `gitGraph` | Yes | Commits | Arrows from parent to child |
 | C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Yes | Elements (people, systems, containers, components) by alias, not boundaries | Relations |
 | Mindmap | `mindmap` | Yes | Nodes, by the ID written before their shape | Branches |
 | Timeline | `timeline` | Yes | Time points | None: straight lines |
-| Sankey | `sankey` `sankey-beta` | Not yet | — | — |
-| XY chart | `xychart` `xychart-beta` | Not yet | — | — |
-| Packet | `packet` `packet-beta` | Not yet | — | — |
+| Sankey | `sankey` `sankey-beta` | Yes | Nodes | Flows |
+| XY chart | `xychart` `xychart-beta` | Yes | None: items cannot be used; columns can be lit, shown and hidden | None |
+| Packet | `packet` `packet-beta` | Yes | None: items cannot be used; fields can be lit, shown and hidden | None |
 | Kanban | `kanban` | Yes | Columns and cards | None: straight lines |
 | Architecture | `architecture-beta` | Yes (beta) | Service and junction IDs, not groups | Edges |
-| Radar | `radar-beta` | Not yet (beta) | — | — |
-| Treemap | `treemap` `treemap-beta` | Not yet | — | — |
-| Venn | `venn-beta` | Not yet (beta) | — | — |
+| Radar | `radar-beta` | Yes (beta) | None: items cannot be used; curves and axes can be lit, shown and hidden | None |
+| Treemap | `treemap` `treemap-beta` | Yes | None: items cannot be used; sections and leaves can be lit, shown and hidden | None |
+| Venn | `venn-beta` | Yes (beta) | Sets, and the overlaps written with `union` | None: straight lines |
 | Ishikawa | `ishikawa` `ishikawa-beta` | Yes | None: items cannot be used; the effect and its causes can be lit, shown and hidden | None |
 | Wardley map | `wardley-beta` | Yes (beta) | Anchors and components, by their names in quotes | Links |
-| Cynefin | `cynefin-beta` | Not yet (beta) | — | — |
+| Cynefin | `cynefin-beta` | Yes (beta) | Domains | Transitions |
 | Tree view | `treeView-beta` | Yes (beta) | Files and folders, and the root | None: straight lines |
 | Event modeling | `eventmodeling` | Yes | Frames | Relations |
 | Info | `info` | No: it draws only the version of Mermaid, so nothing can move | — | — |
@@ -111,6 +111,15 @@ Go through these five before writing a line. When the motion does not match what
    | User journey | How a customer feels at each step | The low points lit by number or text, with a `note` on each |
    | Timeline | A history | One time point at a time, with its events |
    | Git graph | Branching and merging | Commits shown in order; an item (a HEAD) can move along the arrows |
+| Pie chart | Shares of a whole | The slices that matter lit by text or number, with a `note`; items cannot be used |
+| XY chart | A trend, and where it breaks | Columns lit or shown from one month on (`@hide #4..`, then `show #4..`); items cannot be used |
+| Quadrant chart | Ranking things on two scales | A quadrant lit, then a point hidden while an item with its name moves to another quadrant |
+| Radar | Comparing a few options on several axes | One curve, then the next shown, then the axis that decides lit |
+| Packet | What the fields of a header mean | Fields lit in groups, with a `note`; items cannot be used |
+| Venn | What belongs to more than one set | An item moving from a set into an overlap; a set shown when it starts to matter |
+| Cynefin | How a situation changes in kind | An item moving along the transitions, domain by domain |
+| Sankey | Where an amount goes | Flows shown one by one while an item follows them |
+| Treemap | What a whole is made of | The largest part lit, a part hidden to show what is saved; items cannot be used |
    | Kanban | Work crossing a board | A card hidden in one column while an item with its name moves to the next |
    | Ishikawa | The causes of a problem | One cause at a time, by its text in quotes, with a `flag` on the main one (items cannot be used) |
 
@@ -121,7 +130,7 @@ Go through these five before writing a line. When the motion does not match what
 
 ## Cheat sheet
 
-A script line is a line of its own: indentation, `%%`, `@directive`, a space, then its text. Name a part by its ID, by its text in quotes as drawn (`"Make tea"`), or, in a sequence diagram, a Gantt chart, a user journey, a timeline, a git graph or a kanban board, by its number in the order written (`#3`; `#3..#5` or `#3..` in a list). A user journey and a timeline have no IDs: use quotes or numbers there. In flowcharts and the other types of 0.2.0, `#3` is an ID. With every `%% @` line removed, the rest must be valid Mermaid.
+A script line is a line of its own: indentation, `%%`, `@directive`, a space, then its text. Name a part by its ID, by its text in quotes as drawn (`"Make tea"`), or, in a sequence diagram, a Gantt chart, a user journey, a timeline, a git graph, a kanban board, a pie, XY, quadrant, radar or packet chart or a Sankey diagram, by its number in the order written (`#3`; `#3..#5` or `#3..` in a list). A user journey, a timeline and the charts other than radar and Venn have no IDs: use quotes or numbers there. In flowcharts and the other types of 0.2.0, `#3` is an ID. With every `%% @` line removed, the rest must be valid Mermaid.
 
 In a mindmap, a tree view, an Ishikawa diagram, a C4 diagram, an event model and a Wardley map, `#3` is a number too: nodes, files and folders, causes, relations, frames and components, in the order written. A tree view, an Ishikawa diagram, an event model and a Wardley map have no IDs (use quotes or numbers; a tree view's folder is quoted without its `/`); every part of an architecture diagram has an ID, and `#3` there is an ID.
 
@@ -298,8 +307,8 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `ambiguous-text` | Two parts show that text: name the one you mean by its number or ID, or change one text |
 | `unknown-number` | Count the parts the type numbers (messages, tasks, time points, commits, cards) in the order written |
 | `number-unavailable` | Name the part by its ID or its text in quotes: `#n` cannot be used in a Gantt chart with `displayMode: compact` or with a section that has no task, nor in a timeline with time points before its first section, nor in a Wardley map whose source does not give the components drawn |
-| `unsupported-name` | Name parts of a user journey, a timeline, a tree view, an Ishikawa diagram or an event model in quotes or by number, and the parts of a Wardley map in quotes |
-| `unsupported-event` | Items, `@item`, `@cap` and `busy` cannot be used in a sequence diagram yet, nor in an Ishikawa diagram; use `focus`, `show` and `hide` |
+| `unsupported-name` | Name parts of a type without IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a pie chart…) in quotes or by number, and the parts of a Wardley map in quotes |
+| `unsupported-event` | Items, `@item`, `@cap` and `busy` cannot be used in a sequence diagram yet, nor in an Ishikawa, pie, XY, radar, packet or treemap chart; use `focus`, `show` and `hide`. A quadrant of a quadrant chart and a Cynefin domain are the background: light them, but do not show or hide them |
 | `hidden-part` | `show` the part first (in that step or before), and move items off a part before hiding it |
 | `unknown-item` | The item is not on the diagram at that step. Bring it in first with `A x -> y` or `A at x`; do not use it after `end` or `lost` |
 | `trailing-script` | Move the `%% @` part to a line of its own |

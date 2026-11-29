@@ -52,23 +52,23 @@ A diagram is animated when its first line starts with one of the words below (af
 | Sequence diagram | `sequenceDiagram` | Yes | None yet: items cannot be used; participants, messages and notes can be lit, shown and hidden | None yet |
 | Gantt | `gantt` | Yes | Tasks (milestones too) | None: straight lines |
 | User journey | `journey` | Yes | Tasks | None: straight lines |
-| Pie chart | `pie` | Not yet | — | — |
-| Quadrant chart | `quadrantChart` | Not yet | — | — |
+| Pie chart | `pie` | Yes | None: items cannot be used; slices can be lit, shown and hidden | None |
+| Quadrant chart | `quadrantChart` | Yes | Points and quadrants | None: straight lines |
 | Git graph | `gitGraph` | Yes | Commits | Arrows from parent to child |
 | C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Yes | Elements (people, systems, containers, components) by alias, not boundaries | Relations |
 | Mindmap | `mindmap` | Yes | Nodes, by the ID written before their shape | Branches |
 | Timeline | `timeline` | Yes | Time points | None: straight lines |
-| Sankey | `sankey` `sankey-beta` | Not yet | — | — |
-| XY chart | `xychart` `xychart-beta` | Not yet | — | — |
-| Packet | `packet` `packet-beta` | Not yet | — | — |
+| Sankey | `sankey` `sankey-beta` | Yes | Nodes | Flows |
+| XY chart | `xychart` `xychart-beta` | Yes | None: items cannot be used; columns can be lit, shown and hidden | None |
+| Packet | `packet` `packet-beta` | Yes | None: items cannot be used; fields can be lit, shown and hidden | None |
 | Kanban | `kanban` | Yes | Columns and cards | None: straight lines |
 | Architecture | `architecture-beta` | Yes (beta) | Service and junction IDs, not groups | Edges |
-| Radar | `radar-beta` | Not yet (beta) | — | — |
-| Treemap | `treemap` `treemap-beta` | Not yet | — | — |
-| Venn | `venn-beta` | Not yet (beta) | — | — |
+| Radar | `radar-beta` | Yes (beta) | None: items cannot be used; curves and axes can be lit, shown and hidden | None |
+| Treemap | `treemap` `treemap-beta` | Yes | None: items cannot be used; sections and leaves can be lit, shown and hidden | None |
+| Venn | `venn-beta` | Yes (beta) | Sets, and the overlaps written with `union` | None: straight lines |
 | Ishikawa | `ishikawa` `ishikawa-beta` | Yes | None: items cannot be used; the effect and its causes can be lit, shown and hidden | None |
 | Wardley map | `wardley-beta` | Yes (beta) | Anchors and components, by their names in quotes | Links |
-| Cynefin | `cynefin-beta` | Not yet (beta) | — | — |
+| Cynefin | `cynefin-beta` | Yes (beta) | Domains | Transitions |
 | Tree view | `treeView-beta` | Yes (beta) | Files and folders, and the root | None: straight lines |
 | Event modeling | `eventmodeling` | Yes | Frames | Relations |
 | Info | `info` | No: it draws only the version of Mermaid, so nothing can move | — | — |
@@ -86,6 +86,15 @@ The parts a script can name, how, and what `#n` counts. In the types not listed 
 | User journey | **Tasks**, sections | None: name them by text in quotes or by number | Tasks, in the order written (left to right) | Straight lines between tasks |
 | Timeline | **Time points**, their events, sections | None: name them by text in quotes or by number | Time points, in the order written | Straight lines between time points |
 | Git graph | **Commits**, branches | Commits, by their `id:`; branches by their name in quotes | Commits, in the order written (a commit without `id:` is named by its number only) | Along the arrows, from parent to child |
+| Pie chart | Slices (a section too small to have a slice is its row in the legend) | None: name them by text in quotes or by number | Slices, in the order written (of two sections with one label, Mermaid keeps the first) | Cannot be used |
+| XY chart | Columns: the bars, the texts over them and the category of one place on the x-axis | None: name them by text in quotes or by number | Columns, from the first category or value | Cannot be used |
+| Quadrant chart | **Points**, **quadrants** | None: name them by text in quotes or by number | Points, in the order written | Straight lines |
+| Radar | Curves (with their rows in the legend), axes | Curves and axes, by the IDs written (`curve a["Alice"]{…}`) | Curves, in the order written | Cannot be used |
+| Packet | Fields (one part, however many rows it spans) | None: name them by text in quotes or by number | Fields, in the order written | Cannot be used |
+| Venn | **Sets**, **overlaps** written with `union` | Sets, by the IDs written | Not numbered: `#3` is an ID | Straight lines |
+| Cynefin | **Domains**, items | None: name them by text in quotes | Not numbered | Along the transitions, or in straight lines |
+| Sankey | **Nodes**, flows | None: name nodes by text in quotes, flows by number | Flows, in the order of the rows | Along the flows |
+| Treemap | Sections, leaves | None: name them by text in quotes | Not numbered | Cannot be used |
 | Kanban | **Columns**, **cards** | Columns and cards (one written without an ID takes its text as its ID) | Cards, over the whole board in the order written | Straight lines |
 | Mindmap | **Nodes** | Nodes, by the ID written before their shape (`eq[Equipment]`); a node written without one is named by its text or number | Nodes, in the order written (the root is `#1`) | Along the branches |
 | Tree view | **Files and folders**, **the root** (`/`) | None: name them by text in quotes (a folder as drawn, without its `/`) or by number | Files and folders, in the order written (top to bottom; the root is not counted) | Straight lines |
@@ -100,6 +109,15 @@ The parts a script can name, how, and what `#n` counts. In the types not listed 
 - Not parts: activations, frames (`loop`, `alt`…) and boxes of a sequence diagram; the vertical markers (`vert`), axis and today line of a Gantt chart; the tags of a git graph (hidden with their commit); titles and legends.
 - `#n` cannot be used where the drawing does not keep the order written, and says why (`number-unavailable`): a Gantt chart drawn with `displayMode: compact` (tasks share rows), a Gantt chart with a section that has no task, and a timeline with time points written before its first section (Mermaid does not draw those). Name such parts by ID or text instead. In a Gantt chart, `#n` and the section of each task are found by the IDs Mermaid gives the tasks; when the tasks drawn are not those the source writes, `#n` cannot be used either (`number-unavailable`), and tasks and sections are still named by ID and text. A git graph whose branches are put in another order with `order:` keeps the numbers of its commits.
 - A git graph's direction is written after its first word (`gitGraph TB:`, `gitGraph BT:`); without one, it is left to right. The other new types have none: items wait above the parts of a user journey and a timeline, and to the right of those of a Gantt chart and a kanban board, or on another side where they would cover something.
+- Charts of values and regions (pie, XY, quadrant, radar, packet, Venn, Cynefin, Sankey and treemap):
+  - Their parts are outlined by their own shapes: a wedge of a pie (with its row in the legend), the bars of a column, a curve, the circle of a set and the lens of an overlap, the blocks of a field that spans two rows. A fill that shows a value keeps its colour.
+  - In a pie, XY, radar, packet or treemap chart nothing moves: items, `@cap` and `busy` cannot be used there (`unsupported-event`); `focus`, `show`, `hide`, `note` and `flag` can. Hiding a slice leaves a gap: the other slices keep their angles.
+  - A line of an XY chart is one path: hiding a column hides its bars, the texts over them and its category, not its point on a line.
+  - The quadrants of a quadrant chart and the domains of a Cynefin diagram are the background of the chart: they can be lit, and items can go there (they wait by its name), but `show`, `hide` and `@hide` cannot name them (`unsupported-event`). A point of a quadrant chart cannot move: hide it, and move an item with its name.
+  - A part is named by its text as drawn. A category of an XY chart written without quotes loses its spaces when drawn (`[A long name]` is drawn `Alongname`). A slice is named by its label, without the value `showData` adds; a node of a Sankey diagram by its name, without its value. A section of a treemap is named by the name written, as Mermaid cuts long ones to fit (`A section with a v...`).
+  - An overlap written with `union` is drawn only while all its sets are. The overlaps Mermaid adds (pairs of sets in a `union` of three or more, not written) are not parts: each is drawn while both its sets are. The `text` items of a Venn diagram are hidden with the area they are in, and a leaf of a treemap with its section.
+  - Mermaid draws the points of a quadrant chart, the items of a Cynefin diagram and the parts of a treemap in another order than written (the points backwards, the items domain by domain, the parts by value). The source is read to put them back in the order written; when the drawing does not match the source, the diagram stays static (`unreadable-diagram`). The same holds for the fields of a packet diagram, the rows of a Sankey diagram and the IDs of a radar chart, which are read from the source.
+  - Mermaid does not draw a set of size 0, nor the items of the confusion domain after the third (it draws "+N more"), and draws a curve whose values do not match its axes as its row in the legend only. A part Mermaid does not draw cannot be named.
 - `spacing wide` does not change these types: they keep Mermaid's spacing.
 - In a mindmap, a node is drawn only while the node it branches from is, so hiding a node hides every node under it. So it is with the files and folders of a tree view, the causes of an Ishikawa diagram, the services and groups of an architecture diagram, the elements and boundaries of a C4 diagram, the frames and lanes of an event model, and the components of a Wardley map's pipeline. A C4 relation is drawn only while both its ends are, and can be hidden by its number on its own. A tree view's folder keeps its line down to its last child when a child is hidden.
 - The text of these types is compared as drawn: a tree view shows a folder without its `/` (`"src"`), an Ishikawa diagram shows `&` as `&amp;`, a C4Dynamic diagram puts the number of a relation before its label (`"1: Signs in"`), and an event model shows the name of a frame without its namespace.
@@ -326,8 +344,8 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `ambiguous-text` | A text in quotes that two or more parts show. The message lists the first five (by number where the type numbers them) and how many more | It is ignored, as for `unknown-node` | No |
 | `unknown-number` | A number, or the start of a range, past the last part the type numbers | It is ignored, as for `unknown-node` | No |
 | `number-unavailable` | `#n` where the drawing does not keep the order written: a Gantt chart with `displayMode: compact` or with a section that has no task, a timeline with time points before its first section, a Wardley map whose source does not give the components drawn | It is ignored, as for `unknown-node` | Yes, except a Gantt chart whose tasks share rows without `displayMode: compact` in its source |
-| `unsupported-name` | A part of a user journey, a timeline, a tree view, an Ishikawa diagram, an event model or a Wardley map named by a word without quotes: their parts have no IDs | The directive or event is ignored | Yes |
-| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence diagram, where items cannot be used yet, or in an Ishikawa diagram, which has no places | The directive or event is ignored | Yes |
+| `unsupported-name` | A part of a type whose parts have no IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a Wardley map, a pie chart…) named by a word without quotes | The directive or event is ignored | Yes |
+| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a type where items cannot be used (a sequence diagram, where they cannot be used yet; an Ishikawa diagram, which has no places; a pie, XY, radar, packet or treemap chart); `show`, `hide` or `@hide` of a quadrant of a quadrant chart or a domain of a Cynefin diagram, the background of the chart | The directive or event is ignored | Yes |
 | `hidden-part` | An event that touches a part that is not drawn at that point of its step; hiding a part an item is on, or one that holds such a part; showing a part in a part that stays hidden | The event is ignored | Only for a part named the same way where it was hidden |
 | `unknown-item` | An event moves, changes or removes an item that has not appeared yet or has already left | The event is ignored | Yes, except those that follow from what `unknown-node` drops |
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static | Yes |
