@@ -15,7 +15,7 @@
 - The hand-drawn look: state diagrams (with composite states too) and kanban boards drawn with it stay static as an `unreadable-diagram`, as flowcharts already did; so do Venn diagrams. Mindmaps, Ishikawa diagrams and C4 diagrams are animated with it, and the types Mermaid does not draw by hand are animated as usual.
 - Two new rows in the legend, `show` and `hide`. Flowcharts, state diagrams and the types added in 0.2.0 draw every script of 0.2.0 exactly as before, but for one: a state diagram with composite states drawn with the hand-drawn look, which 0.2.0 read in part (its other states were unknown nodes), now stays static, as every other hand-drawn diagram of nodes and edges did.
 
-Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-SF98+qpRBoL700uKao3beZhGG2M1V4j54zd8Q2Aq+atx4enuglwluyFe/uhIchv/`
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-hw9s8dBC6PpNioIEyNYEmG2Rcv26EKXkVgo2iy2LDaffvDYAucbKP7A2NdgO6nzM`
 
 ## 0.2.0 (2026-11-29)
 
