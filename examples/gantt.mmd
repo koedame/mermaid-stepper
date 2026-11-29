@@ -1,0 +1,24 @@
+gantt
+  dateFormat YYYY-MM-DD
+  axisFormat %d %b
+  section Plan
+    Design         :t1, 2026-03-02, 3d
+    Build          :t2, after t1, 4d
+    Release        :milestone, t3, after t2, 0d
+  section If design slips two days
+    Design (late)  :d1, 2026-03-02, 5d
+    Build (late)   :d2, after d1, 4d
+    Release (late) :milestone, d3, after d2, 0d
+
+  %% @title What a two-day slip in design does to the release
+  %% @claim Each task waits for the one before it, so a slip at the start moves every later date by the same two days
+  %% @hide d1 d2 d3
+  %% @step Plan: design, build and release follow one another
+  %% @do focus t1 t2 t3
+  %% @step Slip: design takes five days instead of three
+  %% @do show d1
+  %% @step Wait: build cannot start until design is done
+  %% @do show d2
+  %% @step Release: the release moves by the same two days
+  %% @do show d3
+  %% @do focus t3
