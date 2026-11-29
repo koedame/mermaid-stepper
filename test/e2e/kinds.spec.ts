@@ -1,6 +1,6 @@
 import { test, expect, waitForDiagrams, waitForDone } from './support/fixtures';
 import { scriptPage, type AddOn } from './support/pages';
-import { PAIR } from './support/examples';
+import { PAIR, kindExample } from './support/examples';
 
 const FIRST_MOVE: Record<string, [string, string, string]> = {
   'queue (flowchart)': ['A', 'src', 'q'],
@@ -50,6 +50,8 @@ test('when a pie chart has a script, it is drawn exactly as Mermaid draws it and
 const HAND_DRAWN: [string, string][] = [
   ['flowchart', '---\nconfig:\n  look: handDrawn\n---\nflowchart LR\n  a[One] --> b[Two]\n  %% @step Go\n  %% @do A a -> b'],
   ['state diagram', '---\nconfig:\n  look: handDrawn\n---\nstateDiagram-v2\n  A --> B\n  %% @step Go\n  %% @do X A -> B'],
+  ['state diagram with a composite state', '---\nconfig:\n  look: handDrawn\n---\nstateDiagram-v2\n  [*] --> Outer\n  state Outer {\n    Inner --> Done\n  }\n  %% @step Go\n  %% @do focus Outer'],
+  ['kanban board', '---\nconfig:\n  look: handDrawn\n---\nkanban\n  todo[To do]\n    t1[Review the API]\n  doing[Doing]\n    t2[Set up CI]\n  %% @step Go\n  %% @do focus todo'],
 ];
 
 for (const [name, source] of HAND_DRAWN) {
@@ -69,5 +71,21 @@ for (const [name, source] of HAND_DRAWN) {
     expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
     expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
     site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static[^]*hand-drawn look/)]);
+  });
+}
+
+for (const kind of ['sequence', 'gantt', 'journey', 'timeline', 'gitgraph'] as const) {
+  test(`when a ${kind} diagram is drawn with the hand-drawn look, which Mermaid does not use for it, it is animated as usual`, async ({ page, site }) => {
+    const source = `---\nconfig:\n  look: handDrawn\n---\n${kindExample(kind)}`;
+    await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false, deterministicIds: true, handDrawnSeed: 1 }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+    await waitForDone(page);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+    expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
+    // Its parts are read: at the start or at the first step, one is hidden or lit.
+    const lightsOrHides = async (step: number) => {
+      await page.evaluate((s) => window.mermaidStepper.players[0]!.goto(s), step);
+      return Object.values(await page.evaluate(() => window.__T.partsSeen('#d1'))).some((p) => p.outlined || p.hidden);
+    };
+    expect([await lightsOrHides(0), await lightsOrHides(1)]).toContain(true);
   });
 }

@@ -10,9 +10,11 @@
  * places items can be on; `#n` counts cards, over the whole board.
  */
 
-import { afterSvgId, boxer, centre, drawnText, inside, keyOf, ownElements, partsMap, shapesIn, type DiagramMap, type Part } from './common.js';
+import { afterSvgId, boxer, centre, drawnText, inside, isHandDrawn, keyOf, ownElements, partsMap, shapesIn, type DiagramMap, type Part } from './common.js';
 
 export function readKanban(svg: SVGSVGElement): DiagramMap | null {
+  // A hand-drawn board has no shapes for its columns: it is not read.
+  if (isHandDrawn(svg)) return null;
   const box = boxer(svg);
   const columns: Part[] = [];
   for (const g of ownElements<SVGGElement>(svg, 'g.sections > g.cluster')) {

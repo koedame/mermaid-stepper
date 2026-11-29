@@ -106,6 +106,12 @@ export function ownElements<E extends Element>(root: ParentNode, selector: strin
   return Array.from(root.querySelectorAll<E>(selector)).filter((el) => !el.closest('foreignObject'));
 }
 
+/**
+ * True when Mermaid drew shapes of the diagram with the hand-drawn look (`look: handDrawn`): rough
+ * paths in place of the shapes a reader takes parts by, some of them empty.
+ */
+export const isHandDrawn = (svg: SVGSVGElement): boolean => ownElements(svg, '[data-look="handDrawn"]').length > 0;
+
 /** The distance from a point to a box (0 inside it). */
 export function distanceToBox(box: Box, p: Point): number {
   return Math.hypot(Math.max(box.x0 - p[0], 0, p[0] - box.x1), Math.max(box.y0 - p[1], 0, p[1] - box.y1));

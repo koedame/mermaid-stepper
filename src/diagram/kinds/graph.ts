@@ -34,7 +34,7 @@
  */
 
 import type { DiagramKind } from '../../script/types.js';
-import { centre, distanceToBox, drawnText, endsOf, inside, ownElements, rootTransform, shapesIn, type Box, type DiagramEdge, type DiagramMap, type DiagramNode, type Link, type Part, type Point } from './common.js';
+import { centre, distanceToBox, drawnText, endsOf, inside, isHandDrawn, ownElements, rootTransform, shapesIn, type Box, type DiagramEdge, type DiagramMap, type DiagramNode, type Link, type Part, type Point } from './common.js';
 
 /** What the drawing of one kind of diagram looks like. */
 interface Shape {
@@ -166,6 +166,8 @@ function groupId(svg: SVGSVGElement, g: Element, kind: GraphKind): string | null
  * for example with a Mermaid version whose SVG has another shape.
  */
 export function readGraph(svg: SVGSVGElement, kind: GraphKind = 'flowchart'): DiagramMap | null {
+  // Hand-drawn nodes and groups have no shapes to light and outline: the diagram is not read.
+  if (isHandDrawn(svg)) return null;
   const form = SHAPES[kind];
   const toRoot = rootTransform(svg);
   const nodes = new Map<string, DiagramNode>();
