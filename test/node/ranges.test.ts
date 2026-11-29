@@ -1,5 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { parse } from '../../src/script/parse.js';
+import { buildTimeline } from '../../src/script/timeline.js';
+import { planSteps } from '../../src/player/plan.js';
 import { resolveOptions } from '../../src/script/options.js';
 import type { Options } from '../../src/script/types.js';
 
@@ -72,6 +74,26 @@ describe('value ranges', () => {
 
   test('when the number of busy steps is more than the steps left, it is not an error', () => {
     expect(errorsOf('%% @step s', '%% @do busy x 99', '%% @step t')).toEqual([]);
+  });
+
+  test('when the number of busy steps is more than the steps left, the bar runs to the last step and stops there', () => {
+    const lines = ['%% @step one', '%% @step two', '%% @do busy x 99 working', '%% @step three'];
+    const { script } = parse(flow(...lines));
+    const timeline = buildTimeline(script!);
+    const { busy } = planSteps(timeline.script, timeline.worlds);
+    // Started at step 2 of 3, so it covers steps 2 and 3, not 99.
+    expect(busy).toEqual([expect.objectContaining({ node: 'x', start: 2, count: 2 })]);
+  });
+
+  test('when the number of busy steps is exactly the steps left, the bar covers them all; when it is fewer, it covers that many', () => {
+    const steps = (n: number) => {
+      const { script } = parse(flow('%% @step one', `%% @do busy x ${n}`, '%% @step two', '%% @step three'));
+      const timeline = buildTimeline(script!);
+      return planSteps(timeline.script, timeline.worlds).busy.map((b) => b.count);
+    };
+    expect(steps(3)).toEqual([3]);
+    expect(steps(2)).toEqual([2]);
+    expect(steps(4)).toEqual([3]);
   });
 });
 

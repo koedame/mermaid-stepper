@@ -251,3 +251,38 @@ for (const how of ['plays by itself', 'is played by the page'] as const) {
     expect(await page.evaluate(() => window.liveWrites)).toEqual([st.caption ? `${st.name}: ${st.caption}` : st.name]);
   });
 }
+
+test('when play() is called again while the diagram is playing, each call changes nothing: steps show at the same times as with one call, with no step shown twice or skipped', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b --> c\n  %% @option stepMs 1000\n  %% @option holdMs 200\n  %% @item X at=a\n  %% @step one\n  %% @do X -> b\n  %% @step two\n  %% @do X -> c\n  %% @step three\n  %% @do X -> b';
+  // Both runs play the same diagram on one page, on the page's own clock, from the start.
+  await site.open(scriptPage({ diagrams: [source], script: RECORD }));
+  await waitForDiagrams(page);
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.evaluate(() => { window.steps = [] as number[]; });
+  await page.evaluate(() => document.getElementById('wrap')!.addEventListener('mermaid-stepper:step', (e) => (window.steps as number[]).push((e as CustomEvent).detail.step)));
+  const run = async (again: boolean) => {
+    await page.evaluate(() => {
+      const p = window.mermaidStepper.players[0]!;
+      p.pause();
+      p.goto(0);
+      (window.shownAt as number[]).length = 0;
+      window.steps = [] as number[];
+      p.play();
+    });
+    for (let k = 0; k < 6; k++) {
+      await page.clock.runFor(500);
+      if (again) await page.evaluate(() => { const p = window.mermaidStepper.players[0]!; p.play(); p.play(); });
+    }
+    return page.evaluate(() => ({ at: window.shownAt as number[], steps: window.steps as number[], state: { ...window.mermaidStepper.players[0]!.state } }));
+  };
+  const once = await run(false);
+  const repeated = await run(true);
+  expect(once.steps.length, 'steps reached in 3 s with one call').toBeGreaterThanOrEqual(2);
+  expect(repeated.steps, 'steps shown with repeated calls').toEqual(once.steps);
+  // A call that restarted the step would move the next one by up to half a second; the page's
+  // frames (about 17 ms) are the only difference allowed.
+  expect(repeated.at.length).toBe(once.at.length);
+  once.at.forEach((t, k) => expect(Math.abs((repeated.at[k] as number) - (repeated.at[0] as number) - (t - (once.at[0] as number))), `step ${k}: how far its time differs`).toBeLessThan(20));
+  expect(repeated.state).toEqual(once.state);
+});

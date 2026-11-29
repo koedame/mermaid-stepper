@@ -211,3 +211,38 @@ for (const [name, source] of FILLS) {
     }
   });
 }
+
+test('when a step names nodes (a move, a result, a busy bar), exactly those nodes get the lit frame, a frame that is drawn with a size and not hidden, while it moves and when it has finished; before the first step none is lit', async ({ page, site }) => {
+  const source = [
+    'flowchart LR',
+    '  a[One] --> b[Two] --> c[Three]',
+    '  b --> d[Four]',
+    '  %% @item X at=a',
+    '  %% @step s1',
+    '  %% @do X -> b',
+    '  %% @step s2',
+    '  %% @do X -> c',
+    '  %% @do flag c ok',
+    '  %% @step s3',
+    '  %% @do X -> b not d',
+    '  %% @step s4',
+    '  %% @do busy d 1 working',
+  ].join('\n');
+  // The nodes each step names, by their labels.
+  const NAMED: string[][] = [[], ['One', 'Two'], ['Two', 'Three'], ['Two', 'Three'], ['Four']];
+  await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  for (const [step, t] of [[0, 1], [1, 0.3], [1, 1], [2, 1], [3, 0.5], [3, 1], [4, 1]] as const) {
+    const lit = await page.evaluate(([k, tt]) => {
+      window.mermaidStepper.players[0]!.goto(k!, tt);
+      return Array.from(document.querySelectorAll('#d1 g.node')).flatMap((n) => {
+        const frame = n.querySelector('.label-container, rect, polygon, circle, ellipse, path');
+        if (!frame || getComputedStyle(frame).strokeWidth !== '2.5px') return [];
+        return [{ label: (n.querySelector('.nodeLabel, text')?.textContent ?? '').trim(), seen: window.__T.isSeen(frame) }];
+      });
+    }, [step, t]);
+    expect(lit.map((n) => n.label).sort(), `step ${step} at ${t}: lit nodes`).toEqual([...(NAMED[step] ?? [])].sort());
+    expect(lit.every((n) => n.seen), `step ${step} at ${t}: every lit frame is drawn and seen`).toBe(true);
+  }
+  expect(site.problems).toEqual([]);
+});
