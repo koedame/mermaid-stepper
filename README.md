@@ -325,7 +325,7 @@ Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: {
 - Mermaid 11 and Mermaid 12 (the peer dependency is `^11.16.1 || ^12.2.0`).
 - Tested with 11.16.1, 11.17.2, 12.2.0 and 12.4.0: the lowest supported and the newest release of each series, in Chromium. The main tests (attaching, stepping, playing, switching views, listing mistakes, diagrams drawn while hidden) also run in Firefox and WebKit with 12.4.0.
 - The lowest supported releases are the first ones without known security advisories of their own. Every Mermaid 11 release depends on a KaTeX release with a known advisory; Mermaid uses KaTeX only to draw math in labels, and Mermaid 12.2.0 and later depend on a fixed KaTeX. Use the latest release of your series.
-- Diagram types: see [Diagram types](#diagram-types). Use case diagrams and agentflows need Mermaid 12.
+- Diagram types: see the table of diagram types above. Use case diagrams and agentflows need Mermaid 12.
 
 ## Limitations
 

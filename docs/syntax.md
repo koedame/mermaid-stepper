@@ -233,7 +233,7 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `directive-in-script` | `%%{` in a script line | The diagram stays static | Yes |
 | `bare-comment` | A line with only `%%` | The diagram stays static | Yes |
 | `script-in-front-matter` | A script line at the start of a line inside the front matter (`---` … `---` at the top) | The diagram stays static | Yes |
-| `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, its front matter is not closed, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static | Yes, except a type the page's Mermaid does not have |
+| `unsupported-diagram` | The diagram is not one of the types that can be animated (see Diagram types above), its front matter is not closed, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static | Yes, except a type the page's Mermaid does not have |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a step added with `push()` is not added. After 100 mistakes from `push()`, one entry says so and later ones are not listed | Yes, except the last |
 | `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, or the Mermaid version is not supported. The message names these reasons | The diagram stays static | No |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static | No |
