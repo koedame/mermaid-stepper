@@ -331,6 +331,39 @@ test('when a sequence diagram is drawn by a page that loads Mermaid as a module,
   void waitForDiagrams;
 });
 
+test('when a step with #n is pushed onto a diagram whose numbers cannot be used, it is number-unavailable and is not added, however the diagram was drawn and attached', async ({ page, site }) => {
+  // A timeline with a time point before its first section (Mermaid does not draw it), a Gantt chart
+  // whose tasks share rows, and a Gantt chart drawn from a source that does not match it.
+  const timeline = ['timeline', '  2019 : Before', '  section A', '    2020 : One', '    2021 : Two', '  %% @step s'].join('\n');
+  const shared = ['---', 'displayMode: compact', '---', 'gantt', '  dateFormat YYYY-MM-DD', '  One :a, 2024-01-01, 2d', '  Two :b, 2024-01-04, 2d', '  %% @step s'].join('\n');
+  const pushed = () => page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    const total = p.state.total;
+    p.push({ name: 'Pushed', do: ['focus #1'] });
+    return { added: p.state.total - total, errors: p.errors.filter((e) => e.kind === 'number-unavailable').map((e) => [e.kind, e.line]) };
+  });
+  for (const source of [timeline, shared]) {
+    await open(page, site, source);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+    expect(await pushed(), source.split('\n')[0]).toEqual({ added: 1, errors: [['number-unavailable', null]] });
+    expect(Object.values(await seen(page)).filter((p) => p.outlined)).toEqual([]);
+  }
+  // Drawn with no script and attached afterwards, with its source given.
+  await open(page, site, timeline.replace('\n  %% @step s', ''));
+  expect(await page.evaluate((src) => window.mermaidStepper.attach(document.getElementById('d1')!, src) !== null, timeline)).toBe(true);
+  expect(await pushed()).toEqual({ added: 1, errors: [['number-unavailable', null]] });
+  // Drawn from a string with mermaid.render() and put into the page.
+  await site.open(scriptPage({
+    diagrams: [],
+    harness: true,
+    init: { startOnLoad: false },
+    script: `mermaid.render('drawn', ${JSON.stringify(timeline)}).then((r) => { document.body.insertAdjacentHTML('beforeend', '<div id="host">' + r.svg + '</div>'); r.bindFunctions?.(document.getElementById('host')); }).then(() => new Promise((ok) => setTimeout(ok, 50))).then(() => { window.done = true; });`,
+  }));
+  await waitForDone(page);
+  await expect.poll(() => page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
+  expect(await pushed()).toEqual({ added: 1, errors: [['number-unavailable', null]] });
+});
+
 test('when steps that light, hide and show parts are pushed, their parts are named as in a script line, and the pictures follow', async ({ page, site }) => {
   await open(page, site, kindExample('gantt'));
   await page.evaluate(() => {

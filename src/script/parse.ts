@@ -253,6 +253,18 @@ function numberDoubt(kind: DiagramKind, lines: string[], from: number): string |
   return null;
 }
 
+/**
+ * Leaves out of `script` (a step pushed onto a diagram already drawn) the directives and events that
+ * name a part by number, with a mistake for each, where the source of the diagram says the numbers
+ * cannot be trusted: as `parse` does for the script written in the source.
+ */
+export function dropUnavailableNumbers(source: string, script: Script, errors: ScriptError[]): Script {
+  const lines = splitLines(source);
+  const header = readHeader(lines);
+  const doubt = header.kind === null ? null : numberDoubt(header.kind, lines, header.line + 1);
+  return doubt === null ? script : dropNumbers(script, doubt, errors);
+}
+
 /** Leaves out the directives and events that name a part by number, with a mistake for each, when the numbers cannot be trusted. */
 function dropNumbers(script: Script, why: string, errors: ScriptError[]): Script {
   const numbered = (name: string) => /^#\d/.test(name);
