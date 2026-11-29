@@ -1,0 +1,21 @@
+{
+  "name": "mermaid-stepper-site",
+  "private": true,
+  "description": "The website of mermaid-stepper. Kept apart from the library: its dependencies are not the library's.",
+  "type": "module",
+  "scripts": {
+    "dev": "vitepress dev",
+    "build": "vitepress build",
+    "serve": "node scripts/serve.mjs",
+    "check:links": "node scripts/check-links.mjs",
+    "check:pages": "node scripts/check-pages.mjs"
+  },
+  "dependencies": {
+    "mermaid": "12.4.0"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1",
+    "vitepress": "2.0.0-alpha.21",
+    "wrangler": "4.166.0"
+  }
+}
