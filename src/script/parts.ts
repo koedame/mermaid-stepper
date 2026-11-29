@@ -72,8 +72,11 @@ export class Words {
   peek(): string | undefined {
     this.skip();
     if (this.at >= this.text.length) return undefined;
-    const end = this.text.slice(this.at).search(/\s/);
-    return end < 0 ? this.text.slice(this.at) : this.text.slice(this.at, this.at + end);
+    // Searched from where the line is read up to, so that reading a long line stays linear.
+    const space = /\s/g;
+    space.lastIndex = this.at;
+    const end = space.exec(this.text)?.index ?? this.text.length;
+    return this.text.slice(this.at, end);
   }
 
   /** The next word, as it is. */
