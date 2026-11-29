@@ -33,10 +33,12 @@ const textsOf = (parts: Record<string, PartSeen>, list: string[]) => list.map((k
  */
 async function expectHidden(page: Page, parts: Record<string, PartSeen>, hidden: string[], what: string): Promise<void> {
   const drawn = await texts(page);
-  const others = Object.keys(parts).filter((k) => !hidden.includes(k));
-  expect(textsOf(parts, hidden).filter((t) => drawn[t] !== 'hidden'), `${what}: names of hidden parts that are not hidden`).toEqual([]);
-  expect(textsOf(parts, others).filter((t) => drawn[t] !== 'shown' && !textsOf(parts, hidden).includes(t)), `${what}: names of the other parts that are not shown`).toEqual([]);
-  expect(Object.entries(drawn).filter(([, s]) => s !== 'hidden' && s !== 'shown'), `${what}: texts neither hidden nor shown`).toEqual([]);
+  // A name that a hidden part and a shown part both have is left out (the page shows it half).
+  const hiddenNames = textsOf(parts, hidden);
+  const shownNames = textsOf(parts, Object.keys(parts).filter((k) => !hidden.includes(k)));
+  expect(hiddenNames.filter((t) => !shownNames.includes(t) && drawn[t] !== 'hidden'), `${what}: names of hidden parts that are not hidden`).toEqual([]);
+  expect(shownNames.filter((t) => !hiddenNames.includes(t) && drawn[t] !== 'shown'), `${what}: names of the other parts that are not shown`).toEqual([]);
+  expect(Object.entries(drawn).filter(([t, s]) => s !== 'hidden' && s !== 'shown' && !(hiddenNames.includes(t) && shownNames.includes(t))), `${what}: texts neither hidden nor shown`).toEqual([]);
 }
 
 
