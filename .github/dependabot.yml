@@ -4,7 +4,17 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # The Node types follow the Node versions the project supports, so their
+      # major version is changed by hand together with those versions.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      # The init and analyze steps of CodeQL must run the same version, so a
+      # pull request that bumps only one of them fails the scan.
+      codeql-action:
+        patterns: ["github/codeql-action/*"]
