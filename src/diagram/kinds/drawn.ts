@@ -15,9 +15,10 @@ export interface SourceLine {
 
 /**
  * The lines of a source that Mermaid reads as the diagram, after its first line: without the
- * front matter, `%%{…}%%` directives and comment lines (Mermaid takes out every line that is
- * "%%" and something more, not "%%{", before it reads a diagram). `header` must match the first
- * line; when it does not, the source is not one of the kind, and `null` is returned.
+ * front matter, `%%{…}%%` directives (over several lines too) and comment lines (Mermaid takes out
+ * the directives, then every line that is "%%" and something more, not "%%{", before it reads a
+ * diagram). `header` must match the first line; when it does not, the source is not one of the
+ * kind, and `null` is returned. In time in proportion to the length of the source.
  */
 export function sourceLines(source: string, header: RegExp): SourceLine[] | null {
   const all = source.replace(/\r\n?/g, '\n').split('\n');
@@ -26,32 +27,44 @@ export function sourceLines(source: string, header: RegExp): SourceLine[] | null
     const end = all.findIndex((l, i) => i > 0 && /^---\s*$/.test(l));
     if (end > 0) start = end + 1;
   }
+  const kept = withoutDirectives(all.slice(start).join('\n')).split('\n');
   const out: SourceLine[] = [];
-  for (let i = start; i < all.length; i++) {
-    const text = all[i] as string;
-    if (/^\s*%%(?!\{)./.test(text)) continue;
-    const kept = withoutDirectives(text);
-    if (kept.trim() === '' && text.trim() !== '') continue;
-    out.push({ text: kept, line: i + 1 });
-  }
+  kept.forEach((text, k) => {
+    const line = all[start + k] as string;
+    if (/^\s*%%(?!\{)./.test(text)) return;
+    if (text.trim() === '' && line.trim() !== '') return;
+    out.push({ text, line: start + k + 1 });
+  });
   while (out.length > 0 && (out[0] as SourceLine).text.trim() === '') out.shift();
   const first = out.shift();
   return first && header.test(first.text.trim()) ? out : null;
 }
 
 /**
- * A line without its `%%{…}%%` directives, each up to the first `}%%` after it; one that is never
- * closed is kept. In one pass, so a line that opens many and closes none costs as much as reading it.
+ * A text without its `%%{…}%%` directives, as Mermaid takes them out: "%%{", white space (line
+ * breaks too), a word, and all up to the first "}%%" after it, or to the end when none follows. The
+ * line breaks inside a directive are kept, so the lines keep their places. In one pass, so a text
+ * that opens many and closes none costs as much as reading it.
  */
 function withoutDirectives(text: string): string {
-  let out = '';
+  let kept = '';
   let at = 0;
+  let from = 0;
   for (;;) {
-    const open = text.indexOf('%%{', at);
-    const close = open < 0 ? -1 : text.indexOf('}%%', open + 3);
-    if (close < 0) return out + text.slice(at);
-    out += text.slice(at, open);
-    at = close + 3;
+    const start = text.indexOf('%%{', from);
+    if (start < 0) return kept + text.slice(at);
+    let name = start + 3;
+    while (name < text.length && /\s/.test(text[name] as string)) name++;
+    if (!/\w/.test(text[name] ?? '')) {
+      from = start + 3;
+      continue;
+    }
+    const close = text.indexOf('}%%', name);
+    const end = close < 0 ? text.length : close + 3;
+    let breaks = '';
+    for (let k = start; k < end; k++) if (text[k] === '\n') breaks += '\n';
+    kept += text.slice(at, start) + breaks;
+    at = from = end;
   }
 }
 
