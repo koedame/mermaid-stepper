@@ -31,8 +31,8 @@ for (const [name, source] of PAIR) {
   });
 }
 
-test('when a pie chart has a script, it is drawn exactly as Mermaid draws it and one unsupported-diagram error is listed', async ({ page, site }) => {
-  const sequence = 'pie title Pets\n  "Dogs" : 3\n  "Cats" : 2\n  %% @step Ask\n  %% @do focus "Dogs"';
+test('when an info diagram has a script, it is drawn exactly as Mermaid draws it and one unsupported-diagram error is listed', async ({ page, site }) => {
+  const sequence = 'info\n  %% @step Ask\n  %% @do focus "Dogs"';
   const drawn = async (addOn: AddOn) => {
     await site.open(scriptPage({ diagrams: [sequence], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true }, script: 'mermaid.run().then(() => { window.done = true; });' }));
     await waitForDone(page);
