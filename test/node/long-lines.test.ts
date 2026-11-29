@@ -15,7 +15,7 @@ import { slowGrowth } from '../support/long-lines.js';
 const HEADS = [
   '', '  ', '  a ', '  a :', '  a --> ', '  section ', '  Section ', '  title ', '  accDescr {', '  accTitle: ', '  Note over ', '  note right of ',
   '  participant ', '  commit id: "', '  branch ', '  subgraph ', '  state ', '  class ', '  click ', '  %%{init: ', '  %% ', '  %% @do focus ', '  %% @hide ', '  %% @step ',
-  '    ::icon(', '  service ', '  group g(cloud)[', '  junction ', '  Person(a, "', '  Rel(', 'tf 01 cmd ', 'anchor ', 'component ', 'pipeline ', 'a -> ',
+  '    ::icon(', '  service ', '  group g(cloud)[', '  junction ', '  Person(a, "', '  System_Boundary(b, "B") ', '  Rel(', 'tf 01 cmd ', 'anchor ', 'component ', 'pipeline ', 'a -> ',
   '  "a" : ', '  x-axis [', '  quadrant-1 ', '  a: [', '  axis ', '  curve ', '  set ', '  union ', '  0-15: ', '  +16: ', 'a,b,', '"a": ',
 ];
 
