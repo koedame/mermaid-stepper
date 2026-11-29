@@ -186,10 +186,10 @@ export class Overlay {
    * same step always gives the same picture. For each node in turn, and for each number of places
    * it shows at some step, the first side (then the first smaller size) where they cover no other
    * node, no text on an edge and no title, nor, at the steps that show that many, the items and
-   * free places of the nodes chosen before; of those, the first that no edge passes through, or
-   * else the first. When there is none, the one that covers least, at the smallest size. A step
-   * that crowds a node so changes nothing at the steps that show fewer. Then makes the free places
-   * of `@cap`.
+   * free places of the nodes chosen before; at that size, the first such side that no edge passes
+   * through, or else the first. When there is none, the one that covers least, at the smallest
+   * size. A step that crowds a node so changes nothing at the steps that show fewer. Then makes
+   * the free places of `@cap`.
    */
   private placeItems(): void {
     const { worlds, plans, itemWidth } = this.scene;
@@ -260,16 +260,18 @@ export class Overlay {
   }
 
   /**
-   * The place for `count` places of a node: in the order of the sizes, then of the sides, the
-   * first where they cover nothing (no other node, no text on an edge or title, and, at `steps`,
-   * nothing of what the nodes chosen before show) and no edge passes through; else the first where
-   * they cover nothing; else the one that covers least, at the smallest size.
+   * The place for `count` places of a node. At each size in turn (full size first), the first side
+   * where they cover nothing (no other node, no text on an edge or title, and, at `steps`, nothing
+   * of what the nodes chosen before show) and no edge passes through; else the first side where
+   * they cover nothing. Only when no side at a size has room is the next, smaller size tried: an
+   * edge alone never makes items smaller. When no size has room, the place that covers least, at
+   * the smallest size.
    */
   private choosePlace(id: string, count: number, steps: number[], chosen: { region: Box; shown: (Box | null)[] }[]): { place: Place; region: Box } {
     type Candidate = { place: Place; region: Box; cover: number };
-    let free: Candidate | null = null;
     let least: Candidate | null = null;
     for (const scale of SCALES) {
+      let free: Candidate | null = null;
       for (const side of SIDES[this.direction]) {
         const place = { side, scale };
         const region = this.region(id, place, count);
@@ -289,8 +291,9 @@ export class Overlay {
           least = { place, region, cover };
         }
       }
+      if (free) return free;
     }
-    return (free ?? least) as Candidate;
+    return least as Candidate;
   }
 
   /** Draws the free places of each node where its items are, between two steps. */

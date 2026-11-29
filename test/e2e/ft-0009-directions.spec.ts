@@ -1,7 +1,7 @@
 import { test, expect, waitForDone, type Site } from './support/fixtures';
 import { scriptPage } from './support/pages';
 import type { Rect } from './support/harness';
-import { ORDER, ORDER_PLACES } from './support/examples';
+import { ORDER, ORDER_PLACES, QUEUE } from './support/examples';
 import type { Page } from '@playwright/test';
 
 const SCRIPT = [
@@ -413,4 +413,29 @@ test('FT-0009: when two items of a node are declared 240 wide, the items of the 
   const width = (id: string) => (seen.items[id]!.x1 - seen.items[id]!.x0) * seen.unit;
   expect({ A: width('A'), B: width('B'), C: width('C'), D: width('D') }).toEqual({ A: expect.closeTo(240, 0), B: expect.closeTo(240, 0), C: expect.closeTo(60, 0), D: expect.closeTo(60, 0) });
   expectClear(seen, 1);
+});
+
+test('FT-0009: when the queue example is shown at every step, during the step and at its end, every item and free place is drawn at full size', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [QUEUE], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  const total = await page.evaluate(() => window.mermaidStepper.players[0]!.state.total);
+  for (let step = 0; step <= total; step++) {
+    for (const t of [0.45, 1]) {
+      const seen = await page.evaluate(([k, tt]) => {
+        window.mermaidStepper.players[0]!.goto(k!, tt);
+        const unit = window.__T.unitsPerPixel('#d1');
+        const size = (el: Element) => { const b = el.getBoundingClientRect(); return [b.width * unit, b.height * unit]; };
+        const items = Object.fromEntries(Array.from(document.querySelectorAll('#d1 [data-ms-item]'))
+          .filter((g) => window.__T.isSeen(g.querySelector('rect')!))
+          .map((g) => [g.getAttribute('data-ms-item'), size(g.querySelector('rect')!)]));
+        const cells = Array.from(document.querySelectorAll('#d1 .ms-cell')).filter((c) => window.__T.isSeen(c)).map(size);
+        return { items, cells };
+      }, [step, t]);
+      for (const [id, [w, h]] of Object.entries(seen.items)) {
+        expect(w, `step ${step} at ${t}: the width of ${id}`).toBeCloseTo(60, 0);
+        expect(h, `step ${step} at ${t}: the height of ${id}`).toBeCloseTo(24, 0);
+      }
+      for (const [w, h] of seen.cells) expect([Math.round(w), Math.round(h)], `step ${step} at ${t}: a free place`).toEqual([60, 24]);
+    }
+  }
 });
