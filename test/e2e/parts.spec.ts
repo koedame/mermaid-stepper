@@ -1,0 +1,283 @@
+import type { Page } from '@playwright/test';
+import { test, expect, waitForDiagrams, waitForDone } from './support/fixtures';
+import { scriptPage, type AddOn } from './support/pages';
+import { kindExample } from './support/examples';
+import type { PartSeen } from './support/harness';
+
+/*
+ * Lighting, hiding and showing parts: what can be seen at each step, in every view, and what
+ * is left of it once the player is destroyed.
+ */
+
+/** A cache in front of a database: the way a miss takes is hidden until a miss happens. */
+const CACHE = [
+  'flowchart LR',
+  '  req[Request] --> cache{In cache?}',
+  '  cache -->|hit| reply[Reply]',
+  '  cache -->|miss| db[(Database)]',
+  '  db --> fill[Fill the cache] --> reply',
+  '  %% @title A cache in front of a database',
+  '  %% @hide db fill',
+  '  %% @step Look up: every request asks the cache first',
+  '  %% @do focus "In cache?"',
+  '  %% @step Hit: request A finds its answer in the cache',
+  '  %% @do A req -> cache',
+  '  %% @step Reply: the answer goes straight back',
+  '  %% @do A -> reply',
+  '  %% @step Miss: a second path is needed',
+  '  %% @do A end',
+  '  %% @do show db fill',
+  '  %% @step Fetch: request B misses and goes on to the database',
+  '  %% @do B req ~> cache -> db',
+].join('\n');
+
+const open = async (page: Page, site: { open(html: string): Promise<void> }, source: string, addOn: AddOn = 'sync') => {
+  await site.open(scriptPage({ diagrams: [source], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true, handDrawnSeed: 1 }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+};
+const seen = (page: Page) => page.evaluate(() => window.__T.partsSeen('#d1'));
+const at = (page: Page, step: number, t = 1) => page.evaluate(([s, p]) => window.mermaidStepper.players[0]!.goto(s!, p), [step, t]);
+const shownKeys = (parts: Record<string, PartSeen>, test: (p: PartSeen) => boolean) => Object.values(parts).filter(test).map((p) => p.key).sort();
+
+test('when parts of a flowchart are hidden from the start, they and the edges that end at them cannot be seen, are hidden with all they hold, and come back when shown', async ({ page, site }) => {
+  await open(page, site, CACHE);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 0);
+  let parts = await seen(page);
+  expect(shownKeys(parts, (p) => p.hidden)).toEqual(['node:4', 'node:5']);
+  expect(shownKeys(parts, (p) => p.seen)).toEqual(['node:1', 'node:2', 'node:3']);
+  const links = await page.evaluate(() => window.__T.linksSeen('#d1'));
+  expect(links.filter((l) => !l.seen).length).toBe(3);
+  expect(links.filter((l) => l.seen).length).toBe(2);
+  // The text "miss" is on an edge to a hidden node.
+  expect(await page.evaluate(() => Array.from(document.querySelectorAll('#d1 g.edgeLabel')).filter((l) => (l.textContent ?? '').includes('miss')).map((l) => getComputedStyle(l).visibility))).toEqual(['hidden']);
+  // Shown at step 4: fading in near its start, then drawn.
+  await at(page, 4, 0.1);
+  parts = await seen(page);
+  expect(parts['node:4']!.opacity).toBeGreaterThan(0);
+  expect(parts['node:4']!.opacity).toBeLessThan(1);
+  await at(page, 4, 1);
+  parts = await seen(page);
+  expect(Object.values(parts).every((p) => p.seen)).toBe(true);
+  expect((await page.evaluate(() => window.__T.linksSeen('#d1'))).every((l) => l.seen)).toBe(true);
+});
+
+test('when a hidden part is lit by its text in quotes, the node that shows that text is lit as nodes are', async ({ page, site }) => {
+  await open(page, site, CACHE);
+  await at(page, 1);
+  const width = await page.evaluate(() => getComputedStyle(document.querySelector('#d1 [id*="flowchart-cache-"] .label-container, #d1 [id*="flowchart-cache-"] > polygon') as Element).strokeWidth);
+  expect(width).toBe('2.5px');
+});
+
+test('when a diagram that hides parts is shown in the Mermaid view or the overview, every part can be seen, and going back hides them again', async ({ page, site }) => {
+  await open(page, site, CACHE);
+  await at(page, 0);
+  for (const view of ['mermaid', 'overview'] as const) {
+    await page.evaluate((v) => window.mermaidStepper.players[0]!.view(v), view);
+    expect(Object.values(await seen(page)).every((p) => p.seen), view).toBe(true);
+    expect((await page.evaluate(() => window.__T.linksSeen('#d1'))).every((l) => l.seen), view).toBe(true);
+  }
+  await page.evaluate(() => window.mermaidStepper.players[0]!.view('anim'));
+  expect(shownKeys(await seen(page), (p) => p.hidden)).toEqual(['node:4', 'node:5']);
+});
+
+test('when a diagram that hides and lights parts is destroyed, its SVG is again the one Mermaid drew', async ({ page, site }) => {
+  for (const source of [CACHE, kindExample('gantt'), kindExample('gitgraph'), kindExample('sequence'), kindExample('timeline'), kindExample('kanban'), kindExample('journey')]) {
+    await open(page, site, source, 'none');
+    const drawn = await page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML);
+    await open(page, site, source);
+    await page.evaluate(() => {
+      const p = window.mermaidStepper.players[0]!;
+      p.goto(1, 0.5);
+      p.goto(2, 0.1);
+      p.destroy();
+    });
+    expect(await page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML), source.split('\n')[0]).toBe(drawn);
+  }
+});
+
+test('when a hidden node holds a link, Tab does not reach it, and nothing in it can be seen or read out', async ({ page, site }) => {
+  const source = ['flowchart LR', '  a[Start] --> b[Docs]', '  click b href "https://example.com/docs"', '  %% @hide b', '  %% @step Go', '  %% @do focus a'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg a')).map((a) => [getComputedStyle(a).visibility, Array.from(a.querySelectorAll('*')).every((c) => getComputedStyle(c).visibility === 'hidden')]))).toEqual([['hidden', true]]);
+  await page.locator('#d1 [data-ms-part="stage"]').focus();
+  for (let k = 0; k < 4; k++) {
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement?.closest('#d1 svg'))).toBe(false);
+  }
+  await page.evaluate(() => window.mermaidStepper.players[0]!.view('mermaid'));
+  expect(await page.evaluate(() => getComputedStyle(document.querySelector('#d1 svg a') as Element).visibility)).toBe('visible');
+});
+
+test('when a step lights, shows or hides parts, the screen reader hears which, after the name of the step, and a diagram that hides parts says the Mermaid view has them all', async ({ page, site }) => {
+  const source = ['flowchart LR', '  a[Start] --> b[Middle] --> c[End]', '  %% @title Three nodes', '  %% @hide c', '  %% @step One: start', '  %% @do focus a b', '  %% @step Two', '  %% @do show c', '  %% @do hide a'].join('\n');
+  await open(page, site, source);
+  const live = () => page.evaluate(() => document.querySelector('#d1 .ms-live')?.textContent);
+  await page.evaluate(() => window.mermaidStepper.players[0]!.next());
+  expect(await live()).toBe('One: start. Look at: Start and Middle.');
+  await page.evaluate(() => window.mermaidStepper.players[0]!.goto(2));
+  expect(await live()).toBe('Two. Now shown: End. No longer shown: Start.');
+  expect(await page.evaluate(() => document.querySelector('#d1 svg')!.getAttribute('aria-label'))).toBe('Three nodes. Some parts appear in later steps; the Mermaid view shows the whole diagram.');
+  expect(await page.evaluate(() => document.querySelector('#d1 [data-ms-part="stage"]')!.getAttribute('aria-label'))).toBe('Three nodes. Some parts appear in later steps; the Mermaid view shows the whole diagram.');
+});
+
+test('when the system asks for reduced motion, a part shown or hidden at a step is drawn at once as it ends', async ({ page, site }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, site, CACHE);
+  await page.evaluate(() => { const p = window.mermaidStepper.players[0]!; p.goto(3); p.next(); });
+  const parts = await seen(page);
+  expect(parts['node:4']).toMatchObject({ seen: true, opacity: 1 });
+});
+
+test('when a subgraph is hidden, the nodes in it are hidden too; hiding it while an item is on a node in it, or showing a node in it while it is hidden, is hidden-part', async ({ page, site }) => {
+  const source = [
+    'flowchart LR', '  x[Out] --> a', '  subgraph box[The box]', '    a[In one] --> b[In two]', '  end',
+    '  %% @step One', '  %% @do hide box', '  %% @step Two', '  %% @do show a', '  %% @step Three', '  %% @do show box', '  %% @do A x -> a', '  %% @step Four', '  %% @do hide box',
+  ].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line, e.text]))).toEqual([
+    ['hidden-part', 9, 'Line 9: "In one" is in a part that is hidden at this step: show that part'],
+    ['hidden-part', 14, 'Line 14: "The box" cannot be hidden while items are on "In one": move them away or end them first'],
+  ]);
+  await at(page, 1);
+  const parts = await seen(page);
+  expect(shownKeys(parts, (p) => p.hidden)).toEqual(['group:1', 'node:2', 'node:3']);
+  await at(page, 3);
+  expect(Object.values(await seen(page)).every((p) => p.seen)).toBe(true);
+});
+
+test('when a script names a part by a text no part shows, by a text two parts show, or by a number past the last, the event is dropped with unknown-text, ambiguous-text or unknown-number', async ({ page, site }) => {
+  const source = ['journey', '  section A', '    Make tea: 5: Me', '    Make tea: 3: Me', '    Drink: 4: Me', '  %% @step s', '  %% @do focus "Make coffee"', '  %% @do focus "Make tea"', '  %% @do focus #4', '  %% @do focus #2..#9', '  %% @do focus "Make  tea" #3'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line, e.text]))).toEqual([
+    ['unknown-text', 7, 'Line 7: @do focus: "Make coffee": no part of this diagram shows that text; quote the text as it is drawn (case counts; spaces between words count as one)'],
+    ['ambiguous-text', 8, 'Line 8: @do focus: "Make tea" is the text of 2 tasks (#1 and #2): name the one you mean by its number'],
+    ['unknown-number', 9, 'Line 9: @do focus: "#4" is past the last task: this diagram has 3 tasks'],
+    ['unknown-number', 10, 'Line 10: @do focus: "#2..#9" is past the last task: this diagram has 3 tasks'],
+    ['ambiguous-text', 11, 'Line 11: @do focus: "Make  tea" is the text of 2 tasks (#1 and #2): name the one you mean by its number'],
+  ]);
+});
+
+test('when a Gantt chart shares rows between tasks (displayMode compact), naming a task by number is unknown-number, and says why', async ({ page, site }) => {
+  const source = ['---', 'displayMode: compact', '---', 'gantt', '  dateFormat YYYY-MM-DD', '  section A', '    one :a, 2024-01-01, 2d', '    two :b, 2024-01-01, 3d', '    three :c, 2024-01-04, 1d', '  %% @step s', '  %% @do focus #1', '  %% @do focus a "two"'].join('\n');
+  await open(page, site, source);
+  const errors = await page.evaluate(() => window.__T.shownErrors('d1'));
+  expect(errors.map((e) => [e.kind, e.line])).toEqual([['unknown-number', 11]]);
+  expect(errors[0]!.text).toContain('tasks share rows in this Gantt chart (displayMode compact)');
+});
+
+test('when quoted text holds HTML, a huge range is written, or a line names many parts, they are matched as text and numbers, and nothing is made of the HTML', async ({ page, site }) => {
+  const many = Array.from({ length: 100 }, (_, k) => `"n${k}"`).join(' ');
+  const source = ['flowchart LR', '  a[Start] --> b[End]', '  %% @step s', '  %% @do focus "<img src=x onerror=window.hacked=1>"', `  %% @do focus ${many}`, '  %% @do focus #1..#999999'].join('\n');
+  await open(page, site, source);
+  const errors = await page.evaluate(() => window.__T.shownErrors('d1'));
+  expect(errors.map((e) => [e.kind, e.line])).toEqual([['unknown-text', 4], ['unknown-text', 5], ['unknown-node', 6]]);
+  expect(errors[0]!.text).toContain('"<img src=x onerror=window.hacked=1>"');
+  expect(await page.evaluate(() => [document.querySelectorAll('#d1 img').length, (window as unknown as { hacked?: number }).hacked])).toEqual([0, undefined]);
+  const gantt = ['gantt', '  dateFormat YYYY-MM-DD', '  One :a, 2024-01-01, 1d', '  %% @step s', '  %% @do focus #1..#999999'].join('\n');
+  await open(page, site, gantt);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.text))).toEqual(['Line 5: @do focus: "#1..#999999" is past the last task: this diagram has 1 task']);
+});
+
+test('when the legend of a kind without items is opened, it has no row for items, and says that lit parts are outlined; a diagram that hides parts has the row for parts that appear', async ({ page, site }) => {
+  await open(page, site, kindExample('sequence'));
+  const rows = await page.evaluate(() => Array.from(document.querySelectorAll('#d1 [data-ms-effect]')).map((li) => [li.getAttribute('data-ms-effect'), li.textContent]));
+  expect(rows).toEqual([
+    ['active', 'A part outlined in colour takes part in what happens in this step.'],
+    ['show', 'Parts appear step by step: one that fades in is new at this step and stays. The Mermaid view shows them all.'],
+    ['flag', 'A mark on a corner is a result: on a node, the check made there; on a tag, the state of that thing.'],
+  ]);
+});
+
+/** For each example of a new kind: the parts that are hidden, and those outlined, after each step. */
+const STEPS: Record<string, { hidden: string[]; outlined: string[] }[]> = {
+  gantt: [
+    { hidden: ['task:4', 'task:5', 'task:6'], outlined: [] },
+    { hidden: ['task:4', 'task:5', 'task:6'], outlined: ['task:1', 'task:2', 'task:3'] },
+    { hidden: ['task:5', 'task:6'], outlined: ['task:4'] },
+    { hidden: ['task:6'], outlined: ['task:5'] },
+    { hidden: [], outlined: ['task:3', 'task:6'] },
+  ],
+  gitgraph: [
+    { hidden: ['branch:2', 'commit:3', 'commit:4', 'commit:5', 'commit:6'], outlined: [] },
+    { hidden: ['commit:3', 'commit:4', 'commit:5', 'commit:6'], outlined: ['branch:2', 'commit:2'] },
+    { hidden: ['commit:4', 'commit:5', 'commit:6'], outlined: ['commit:2', 'commit:3'] },
+    { hidden: ['commit:5', 'commit:6'], outlined: ['commit:3', 'commit:4'] },
+    { hidden: ['commit:6'], outlined: ['commit:4', 'commit:5'] },
+    { hidden: [], outlined: ['commit:3', 'commit:4', 'commit:5', 'commit:6'] },
+  ],
+  kanban: [
+    { hidden: [], outlined: [] },
+    { hidden: [], outlined: ['card:2'] },
+    { hidden: ['card:2'], outlined: ['column:1', 'column:2'] },
+    { hidden: ['card:2'], outlined: ['column:2', 'column:3'] },
+  ],
+  sequence: [
+    { hidden: ['message:2', 'message:3', 'message:4', 'message:5', 'message:6', 'message:7'], outlined: [] },
+    { hidden: ['message:2', 'message:3', 'message:4', 'message:5', 'message:6', 'message:7'], outlined: ['message:1'] },
+    { hidden: ['message:3', 'message:4', 'message:5', 'message:6', 'message:7'], outlined: ['message:2'] },
+    { hidden: ['message:4', 'message:5', 'message:6', 'message:7'], outlined: ['message:3'] },
+    { hidden: ['message:5', 'message:6', 'message:7'], outlined: ['message:4'] },
+    { hidden: ['message:6', 'message:7'], outlined: ['message:5'] },
+    { hidden: [], outlined: ['message:6', 'message:7'] },
+  ],
+  timeline: [
+    { hidden: ['event:2', 'event:3', 'event:4', 'event:5', 'time point:2', 'time point:3', 'time point:4'], outlined: [] },
+    { hidden: ['event:2', 'event:3', 'event:4', 'event:5', 'time point:2', 'time point:3', 'time point:4'], outlined: ['time point:1'] },
+    { hidden: ['event:4', 'event:5', 'time point:3', 'time point:4'], outlined: ['time point:2'] },
+    { hidden: ['event:5', 'time point:4'], outlined: ['section:2', 'time point:3'] },
+    { hidden: [], outlined: ['time point:4'] },
+  ],
+  journey: [
+    { hidden: [], outlined: [] },
+    { hidden: [], outlined: ['task:1'] },
+    { hidden: [], outlined: ['task:3'] },
+    { hidden: [], outlined: ['task:5'] },
+    { hidden: [], outlined: ['task:6'] },
+  ],
+};
+
+for (const [name, steps] of Object.entries(STEPS)) {
+  test(`when the ${name} example is shown step by step, the parts it hides cannot be seen, the parts it lights are outlined inside the drawing around their own shapes, and the rest can be seen`, async ({ page, site }) => {
+    await open(page, site, kindExample(name));
+    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+    for (const [step, want] of steps.entries()) {
+      await at(page, step);
+      const parts = await seen(page);
+      expect(shownKeys(parts, (p) => p.hidden), `step ${step}: hidden`).toEqual(want.hidden);
+      expect(shownKeys(parts, (p) => !p.hidden && !p.seen), `step ${step}: neither hidden nor seen`).toEqual([]);
+      expect(shownKeys(parts, (p) => p.outlined), `step ${step}: outlined`).toEqual(want.outlined);
+      expect(await page.evaluate(() => document.querySelectorAll('#d1 .ms-outline:not([display="none"])').length), `step ${step}: outlines drawn`).toBe(want.outlined.length);
+      for (const p of Object.values(parts).filter((x) => x.outlined)) {
+        const o = p.outline!;
+        expect(p.inside, `step ${step}: ${p.key} is inside the drawing`).toBe(true);
+        // The outline is drawn around the part's own shapes: it holds them, a few units out at most.
+        expect(o.x0 <= p.box.x0 + 3 && o.y0 <= p.box.y0 + 3 && o.x1 >= p.box.x1 - 3 && o.y1 >= p.box.y1 - 3 || p.role === 'message' || p.role === 'section', `step ${step}: ${p.key} outline holds its shape`).toBe(true);
+        expect(Math.max(p.box.x0 - o.x0, p.box.y0 - o.y0, o.x1 - p.box.x1, o.y1 - p.box.y1), `step ${step}: ${p.key} outline is close to its shape`).toBeLessThan(12);
+      }
+    }
+    await page.evaluate(() => window.mermaidStepper.players[0]!.view('mermaid'));
+    expect(shownKeys(await seen(page), (p) => !p.seen), 'Mermaid view').toEqual([]);
+  });
+}
+
+test('when the git graph example is played, the item follows the arrows between commits', async ({ page, site }) => {
+  await open(page, site, kindExample('gitgraph'));
+  await at(page, 2, 0.5);
+  const it = await page.evaluate(() => window.__T.items('#d1')['HEAD']!);
+  const arrow = await page.evaluate(() => {
+    const svg = document.querySelector('#d1 svg') as SVGSVGElement;
+    const map = window.__T.readDiagram(svg)!;
+    return map.edges.find((e) => e.from === '@commit:2' && e.to === '@commit:3')!.points;
+  });
+  expect(it.visible).toBe(true);
+  expect(Math.abs(it.x - (arrow[0]![0] + arrow[arrow.length - 1]![0]) / 2)).toBeLessThan(30);
+});
+
+test('when a sequence diagram is drawn by a page that loads Mermaid as a module, focus, show and hide work there too', async ({ page, site }) => {
+  await open(page, site, kindExample('sequence'));
+  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
+  await at(page, 6);
+  expect(Object.values(await seen(page)).every((p) => p.seen)).toBe(true);
+  void waitForDiagrams;
+});

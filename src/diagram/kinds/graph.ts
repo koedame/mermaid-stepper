@@ -320,6 +320,8 @@ function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, Diag
   const parts: Part[] = [];
   for (const n of nodes.values()) {
     const up = holder(n, null);
+    // A node with a link (`click … href`) is drawn inside an <a>, which goes with it.
+    const link = n.element.parentElement instanceof SVGAElement && n.element.parentElement.childElementCount === 1 ? n.element.parentElement : null;
     parts.push({
       key: n.id,
       role: 'node',
@@ -330,7 +332,7 @@ function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, Diag
       element: n.element,
       box: { x0: n.x0, y0: n.y0, x1: n.x1, y1: n.y1 },
       outline: [],
-      with: [n.element],
+      with: [link ?? n.element],
       within: up ? [up.key] : [],
     });
   }

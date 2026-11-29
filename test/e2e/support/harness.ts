@@ -251,6 +251,25 @@ export function reading(target: Element | string): Reading {
   };
 }
 
+/**
+ * True when an element of a part can be seen: it is not hidden in any way, and its box on screen
+ * has some width or height (a time point's dotted line has no width).
+ */
+function shows(el: Element): boolean {
+  const r = el.getBoundingClientRect();
+  if (!(r.width > 0 || r.height > 0) || getComputedStyle(el).visibility !== 'visible') return false;
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    const style = getComputedStyle(e);
+    if (style.display === 'none' || Number(style.opacity) <= 0 || e.getAttribute('display') === 'none') return false;
+  }
+  return true;
+}
+
+/** True when every element of a part that has a box on screen can be seen (Mermaid 11 draws an empty label with no box for an edge with no text). */
+function allShow(elements: Element[]): boolean {
+  return elements.filter((el) => { const r = el.getBoundingClientRect(); return r.width > 0 || r.height > 0; }).every(shows);
+}
+
 export interface PartSeen {
   key: string;
   role: string;
@@ -296,8 +315,8 @@ export function partsSeen(target: Element | string): Record<string, PartSeen> {
     const b = outline ?? p.box;
     out[key] = {
       key, role: p.role, text: p.text,
-      seen: p.with.every((el) => isSeen(el)),
-      hidden: p.with.every((el) => !isSeen(el) && hiddenAll(el)),
+      seen: allShow(p.with),
+      hidden: p.with.every((el) => !shows(el) && hiddenAll(el)),
       opacity: Math.min(...p.with.map(opacityOf)),
       outlined, outline, box: p.box,
       inside: b.x0 >= vb.x - 0.5 && b.y0 >= vb.y - 0.5 && b.x1 <= vb.x + vb.width + 0.5 && b.y1 <= vb.y + vb.height + 0.5,
@@ -312,5 +331,5 @@ export function linksSeen(target: Element | string): { link: string; seen: boole
   const map = readDiagram(svg);
   if (!map) return [];
   const keys = roleKeys(map.parts);
-  return map.links.map((l) => ({ link: `${keys.get(l.from)}>${keys.get(l.to)}`, seen: l.with.every((el) => isSeen(el)) }));
+  return map.links.map((l) => ({ link: `${keys.get(l.from)}>${keys.get(l.to)}`, seen: allShow(l.with) }));
 }

@@ -46,9 +46,11 @@ export function readGitGraph(svg: SVGSVGElement): DiagramMap | null {
     }
     const name = drawnText(with_.find((p) => p.classList.contains('branchLabel'))?.querySelector('text'));
     const bkg = with_.find((p) => p.classList.contains('branchLabelBkg'));
-    branches.push({ key: keyOf('branch', branches.length + 1), role: 'branch', id: null, text: name || null, number: null, place: false, element: line, box: box(line), outline: bkg ? [line, bkg] : [line], with: with_, within: [] });
+    branches.push({ key: keyOf('branch', branches.length + 1), role: 'branch', id: null, text: name || null, number: null, place: false, element: line, box: union((bkg ? [line, bkg] : [line]).map(box)), outline: bkg ? [line, bkg] : [line], with: with_, within: [] });
   }
-  const upright = branches.length > 0 && branches.every((b) => b.box.x1 - b.box.x0 < 1);
+  const upright = branches.length > 0 && branches.every((b) => { const l = box(b.element); return l.x1 - l.x0 < 1; });
+  /** The middle of a branch's line, across it: its y, or its x when the graph is upright. */
+  const across = (b: Part): number => { const l = box(b.element); return upright ? (l.x0 + l.x1) / 2 : (l.y0 + l.y1) / 2; };
 
   // Commits: the shapes with the same ID, in the order drawn.
   const commits: Part[] = [];
@@ -82,7 +84,7 @@ export function readGitGraph(svg: SVGSVGElement): DiagramMap | null {
     let best: Part | null = null;
     let bestD = Infinity;
     for (const b of branches) {
-      const d = upright ? Math.abs(centre(b.box)[0] - m[0]) : Math.abs(centre(b.box)[1] - m[1]);
+      const d = Math.abs(across(b) - (upright ? m[0] : m[1]));
       if (d < bestD) { bestD = d; best = b; }
     }
     if (best && bestD < 5) c.within = [best.key];
