@@ -10,6 +10,7 @@ import type {
   ParseResult,
   Script,
   ScriptError,
+  ScriptEvent,
   Step,
 } from './types.js';
 import { isOptionName, optionRange, readOption, toNumber } from './options.js';
@@ -104,7 +105,9 @@ export function parse(source: string): ParseResult {
   lines.forEach((text, i) => {
     if (i > frontMatter) reader.read(text, i + 1);
   });
-  const read = reader.finish();
+  const finished = reader.finish();
+  const doubt = numberDoubt(header.kind, lines, header.line + 1);
+  const read = doubt === null ? finished : dropNumbers(finished, doubt, errors);
   const timeline = buildTimeline(read);
   errors.push(...timeline.errors);
   return { script: timeline.script, errors: sortErrors(errors) };
@@ -182,6 +185,8 @@ interface Header {
   kind: DiagramKind | null;
   direction: Direction;
   word: string;
+  /** The index of the line with the first word. */
+  line: number;
 }
 
 /** The first words of the kinds that can be animated, longest first, so that `stateDiagram-v2` is not read as `stateDiagram`. They are letters, digits and "-", which a pattern takes as they are. */
@@ -222,10 +227,62 @@ function readHeader(lines: string[]): Header {
   const first = at(i);
   const m = KIND.exec(first);
   const syntax = m ? kindOfWord(m[1] as string) : undefined;
-  if (!m || !syntax) return { kind: null, direction: 'TB', word: first.split(/\s+/)[0] ?? '' };
+  if (!m || !syntax) return { kind: null, direction: 'TB', word: first.split(/\s+/)[0] ?? '', line: i };
   let direction = syntax.direction === 'none' ? null : toDirection(m[2]);
   if (direction === null && syntax.direction === 'lines') direction = topLevelDirection(lines, i + 1);
-  return { kind: syntax.kind, direction: direction ?? syntax.fallback, word: m[1] as string };
+  return { kind: syntax.kind, direction: direction ?? syntax.fallback, word: m[1] as string, line: i };
+}
+
+/**
+ * Why the numbers of a drawing will not be those of the order its source writes its parts in,
+ * read from the source, or `null`. Mermaid does not draw the time points of a timeline written
+ * before its first section, so the drawn ones would be numbered from the wrong one.
+ */
+function numberDoubt(kind: DiagramKind, lines: string[], from: number): string | null {
+  if (kind !== 'timeline') return null;
+  let points = 0;
+  for (let k = from; k < lines.length; k++) {
+    const t = (lines[k] ?? '').trim();
+    if (t === '' || t.startsWith('%%') || t.startsWith(':') || /^(title|accTitle|accDescr)\b/.test(t)) continue;
+    if (/^section\b/.test(t)) return points > 0 ? 'Mermaid does not draw the time points written before the first section, so the numbers would not match the order they are written in' : null;
+    points++;
+  }
+  return null;
+}
+
+/** Leaves out the directives and events that name a part by number, with a mistake for each, when the numbers cannot be trusted. */
+function dropNumbers(script: Script, why: string, errors: ScriptError[]): Script {
+  const numbered = (name: string) => /^#\d/.test(name);
+  const fail = (line: number | null, what: string, name: string) => {
+    errors.push({ kind: 'unknown-number', line, message: `${what} "${name}" cannot be used: ${why}; name it by its text in quotes` });
+  };
+  const names = (e: ScriptEvent): string[] => {
+    switch (e.type) {
+      case 'move': return [...(e.from === null ? [] : [e.from]), e.to, ...e.not];
+      case 'bounce': return [...(e.from === null ? [] : [e.from]), e.via, ...(e.to === null ? [] : [e.to])];
+      case 'at': case 'busy': case 'flag': case 'note': return [e.node];
+      case 'copy': return [e.to];
+      case 'focus': case 'show': case 'hide': return e.parts;
+      default: return [];
+    }
+  };
+  const keep = <T>(list: T[], of: (x: T) => string[], line: (x: T) => number | null, what: string): T[] => list.filter((x) => {
+    const bad = of(x).find(numbered);
+    if (bad !== undefined) fail(line(x), what, bad);
+    return bad === undefined;
+  });
+  return {
+    ...script,
+    caps: keep(script.caps, (c) => [c.node], (c) => c.line, '@cap'),
+    notes: keep(script.notes, (n) => [n.node], (n) => n.line, '@note'),
+    hidden: keep(script.hidden, (h) => h.parts, (h) => h.line, '@hide'),
+    items: script.items.map((d) => {
+      if (d.at === null || !numbered(d.at)) return d;
+      fail(d.line, `"at" of @item ${d.id}:`, d.at);
+      return { ...d, at: null };
+    }),
+    steps: script.steps.map((s) => ({ ...s, events: keep(s.events, names, (e) => e.line, '@do') })),
+  };
 }
 
 /**
