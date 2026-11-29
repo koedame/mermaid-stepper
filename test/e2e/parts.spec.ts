@@ -498,6 +498,17 @@ test('when a state is hidden, its note is hidden too, with the line to it', asyn
   expect(await noteLines()).toEqual(['hidden', 'visible']);
 });
 
+test('when a composite state is hidden, its note is hidden too', async ({ page, site }) => {
+  const source = ['stateDiagram-v2', '  [*] --> A', '  A --> B', '  state B {', '    B1 --> B2', '  }', '  note right of B : B note', '  note left of A : A note', '  %% @step One', '  %% @do hide B'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  const notes = () => page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg g.statediagram-note')).map((n) => [(n.textContent ?? '').trim(), getComputedStyle(n).visibility]).sort());
+  await at(page, 0);
+  expect(await notes()).toEqual([['A note', 'visible'], ['B note', 'visible']]);
+  await at(page, 1);
+  expect(await notes()).toEqual([['A note', 'visible'], ['B note', 'hidden']]);
+});
+
 test('when a node with a note, a flag and free places is hidden, they are not drawn either', async ({ page, site }) => {
   const source = ['flowchart LR', '  a[One] --> b[Two] --> c[Three]', '  %% @cap b 2', '  %% @note b waiting', '  %% @step One', '  %% @do flag b ok', '  %% @step Two', '  %% @do flag b ok', '  %% @do hide b'].join('\n');
   await open(page, site, source);

@@ -348,9 +348,10 @@ function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, Diag
       within: up ? [up.key] : [],
     });
   }
-  // A note of a state diagram (a node with the ID of its state and "----note") is drawn while its state is.
+  // A note of a state diagram (a node with the ID of its state and "----note") is drawn while its
+  // state is, a composite state too.
   if (kind === 'stateDiagram') {
-    const byNode = new Map(parts.map((p) => [p.id, p]));
+    const byNode = new Map([...groups, ...parts].map((p) => [p.id, p]));
     for (const p of parts) {
       const of = /^(.+)----note(?:-\d+)?$/.exec(p.id ?? '');
       const state = of ? byNode.get(of[1] as string) : undefined;
