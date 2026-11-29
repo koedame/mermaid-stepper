@@ -14,8 +14,12 @@ export interface World {
   items: Map<string, ItemState>;
   /** Items on each node, in arrival order. The first one is at the front. */
   queues: Map<string, string[]>;
-  /** The parts hidden by `@hide` or `hide`, until `show`. A part in a hidden one is not drawn either. */
-  hidden: Set<string>;
+  /**
+   * The parts hidden by `@hide` or `hide`, until `show`. A part in a hidden one is not drawn either.
+   * Never changed once made: a step that shows or hides parts makes a new set, and the steps that do
+   * not share the one before them.
+   */
+  hidden: ReadonlySet<string>;
 }
 
 /**
@@ -105,7 +109,7 @@ function cloneWorld(w: World): World {
   for (const [id, s] of w.items) items.set(id, { ...s });
   const queues = new Map<string, string[]>();
   for (const [node, q] of w.queues) queues.set(node, q.slice());
-  return { items, queues, hidden: new Set(w.hidden) };
+  return { items, queues, hidden: w.hidden };
 }
 
 function freshState(decl: ItemDecl | undefined, id: string, node: string): ItemState {

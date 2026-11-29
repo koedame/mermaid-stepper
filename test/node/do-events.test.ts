@@ -124,6 +124,15 @@ describe('events of @do', () => {
   });
 });
 
+describe('hidden parts over many steps', () => {
+  test('when parts are hidden from the start and most steps do not show or hide any, those steps share one set of hidden parts, and a step that shows one has its own', () => {
+    const { script } = parse(['flowchart LR', '  x --> y --> z', '  %% @hide y z', '  %% @step a', '  %% @do focus x', '  %% @step b', '  %% @do show y', '  %% @step c', '  %% @do focus x'].join('\n'));
+    const { worlds } = buildTimeline(script!);
+    expect(worlds.map((w) => [...w.hidden])).toEqual([['y', 'z'], ['y', 'z'], ['z'], ['z']]);
+    expect([worlds[1]?.hidden === worlds[0]?.hidden, worlds[2]?.hidden === worlds[1]?.hidden, worlds[3]?.hidden === worlds[2]?.hidden]).toEqual([true, false, true]);
+  });
+});
+
 describe('quoted names', () => {
   test('when an event quotes a name with a space (a quoted entity or requirement name), the name is the text in quotes, which the drawing matches', () => {
     const { script, errors } = parse(['erDiagram', '  "DELIVERY ADDRESS" ||--o{ ORDER : has', '  %% @step s', '  %% @do x ORDER -> "DELIVERY ADDRESS"'].join('\n'));
