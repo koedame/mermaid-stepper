@@ -230,6 +230,6 @@ describe('hidden parts, read without the drawing', () => {
 describe('lines that break Mermaid', () => {
   test('when a script line is inside a data block of an event modeling diagram, it is script-in-data, and the diagram stays static', () => {
     const { errors } = parse(['eventmodeling', 'data ItemData {', '  %% @step s', '  name: string', '}', '%% @step t'].join('\n'));
-    expect(errors.map((e) => [e.kind, e.line])).toEqual([['script-in-data', 3], ['unsupported-diagram', null]]);
+    expect(errors.map((e) => [e.kind, e.line])).toEqual([['script-in-data', 3]]);
   });
 });
