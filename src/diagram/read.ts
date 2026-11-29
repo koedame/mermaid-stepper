@@ -14,6 +14,13 @@ import { readJourney } from './kinds/journey.js';
 import { readTimeline } from './kinds/timeline.js';
 import { readGitGraph } from './kinds/gitGraph.js';
 import { readKanban } from './kinds/kanban.js';
+import { readMindmap } from './kinds/mindmap.js';
+import { readTreeView } from './kinds/treeView.js';
+import { readIshikawa } from './kinds/ishikawa.js';
+import { readArchitecture } from './kinds/architecture.js';
+import { readC4 } from './kinds/c4.js';
+import { readEventModeling } from './kinds/eventmodeling.js';
+import { readWardley } from './kinds/wardley.js';
 
 export type { Box, DiagramEdge, DiagramMap, DiagramNode, Link, Part, Point } from './kinds/common.js';
 export { distanceToBox, ownElements } from './kinds/common.js';
@@ -35,6 +42,11 @@ function kindReader<W>(read: (svg: SVGSVGElement, written: W | null) => DiagramM
   return { read: read as KindReader['read'], ...(written ? { written } : {}) };
 }
 
+/** A reader that still reads the source itself. */
+function withSource(read: (svg: SVGSVGElement, source: string) => DiagramMap | null): KindReader {
+  return { read: (svg, source) => read(svg, typeof source === 'string' ? source : ''), written: (source) => source };
+}
+
 /** The readers of the kinds that are not drawn as nodes and edges. */
 const READERS: Record<Exclude<DiagramKind, GraphKind>, KindReader> = {
   sequenceDiagram: kindReader(readSequence, notesWritten),
@@ -43,6 +55,13 @@ const READERS: Record<Exclude<DiagramKind, GraphKind>, KindReader> = {
   timeline: kindReader(readTimeline),
   gitGraph: kindReader(readGitGraph),
   kanban: kindReader(readKanban),
+  mindmap: withSource(readMindmap),
+  treeView: kindReader(readTreeView),
+  ishikawa: kindReader(readIshikawa),
+  architecture: withSource(readArchitecture),
+  c4: withSource(readC4),
+  eventmodeling: kindReader(readEventModeling),
+  wardley: withSource(readWardley),
 };
 
 /** What the reader of a kind reads from its source, or `null` for a kind whose reader reads none. */
@@ -70,6 +89,13 @@ const ROLES: Record<DiagramKind, readonly string[]> = {
   timeline: ['timeline'],
   gitGraph: ['gitGraph'],
   kanban: ['kanban'],
+  mindmap: ['mindmap'],
+  treeView: ['treeView'],
+  ishikawa: ['ishikawa'],
+  architecture: ['architecture'],
+  c4: ['c4'],
+  eventmodeling: ['eventmodeling'],
+  wardley: ['wardley'],
 };
 
 /**

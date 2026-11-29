@@ -51,6 +51,13 @@ export const KINDS: readonly KindSyntax[] = [
   { kind: 'timeline', words: ['timeline'], direction: 'none', fallback: 'LR', name: 'a timeline', numbered: { one: 'time point', many: 'time points' }, ids: false, items: true },
   { kind: 'gitGraph', words: ['gitGraph'], direction: 'header', fallback: 'LR', name: 'a git graph', numbered: { one: 'commit', many: 'commits' }, ids: true, items: true },
   { kind: 'kanban', words: ['kanban'], direction: 'none', fallback: 'TB', name: 'a kanban board', numbered: { one: 'card', many: 'cards' }, ids: true, items: true },
+  { kind: 'mindmap', words: ['mindmap'], direction: 'none', fallback: 'LR', name: 'a mindmap', numbered: { one: 'node', many: 'nodes' }, ids: true, items: true },
+  { kind: 'treeView', words: ['treeView-beta'], direction: 'none', fallback: 'TB', name: 'a tree view', numbered: { one: 'entry', many: 'entries' }, ids: false, items: true },
+  { kind: 'ishikawa', words: ['ishikawa', 'ishikawa-beta'], direction: 'none', fallback: 'LR', name: 'an Ishikawa diagram', numbered: { one: 'cause', many: 'causes' }, ids: false, items: false, without: { later: false, busy: 'it has no places where time is spent' } },
+  { kind: 'architecture', words: ['architecture-beta'], direction: 'none', fallback: 'LR', name: 'an architecture diagram', numbered: null, ids: true, items: true },
+  { kind: 'c4', words: ['C4Context', 'C4Container', 'C4Component', 'C4Dynamic', 'C4Deployment'], direction: 'none', fallback: 'TB', name: 'a C4 diagram', numbered: { one: 'relation', many: 'relations' }, ids: true, items: true },
+  { kind: 'eventmodeling', words: ['eventmodeling'], direction: 'none', fallback: 'LR', name: 'an event model', numbered: { one: 'frame', many: 'frames' }, ids: false, items: true },
+  { kind: 'wardley', words: ['wardley-beta'], direction: 'none', fallback: 'LR', name: 'a Wardley map', numbered: { one: 'component', many: 'components' }, ids: false, items: true },
 ];
 
 /** The first Mermaid release that takes a first word, for the words that Mermaid 11 does not take. */
