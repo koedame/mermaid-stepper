@@ -112,7 +112,14 @@ export default defineConfig({
         items: [
           { text: 'Flowchart', link: '/diagrams/flowchart' },
           { text: 'State diagram', link: '/diagrams/state' },
-          { text: 'Other diagram types', link: '/diagrams/other' },
+          { text: 'Class diagram', link: '/diagrams/class' },
+          { text: 'ER diagram', link: '/diagrams/er' },
+          { text: 'Requirement diagram', link: '/diagrams/requirement' },
+          { text: 'Block diagram', link: '/diagrams/block' },
+          { text: 'Swimlane', link: '/diagrams/swimlane' },
+          { text: 'Use case diagram', link: '/diagrams/usecase' },
+          { text: 'Agentflow', link: '/diagrams/agentflow' },
+          { text: 'All diagram types', link: '/diagrams/other' },
         ],
       },
       {

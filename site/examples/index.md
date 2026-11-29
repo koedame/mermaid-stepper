@@ -4,6 +4,6 @@ description: A gallery of mermaid-stepper examples - queues, caches, retries, st
 
 # Examples
 
-Each example plays one idea, written in its claim. They are grouped by the kind of subject they show, as in the table of shapes in [Designing a diagram](/guide/design). Open one to watch it, copy its source, or change it in the playground. The first four are also in the [examples folder](https://github.com/koedame/mermaid-stepper/tree/main/examples) of the repository and the npm package.
+Each example plays one idea, written in its claim. They are grouped by the kind of subject they show, as in the table of shapes in [Designing a diagram](/guide/design), and the last group has one of each other [diagram type](/diagrams/other). Open one to watch it, copy its source, or change it in the playground. Those from the [examples folder](https://github.com/koedame/mermaid-stepper/tree/main/examples) of the repository are also in the npm package.
 
 <ExampleGallery />

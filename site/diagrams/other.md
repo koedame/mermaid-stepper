@@ -1,15 +1,23 @@
 ---
-description: Which Mermaid diagram types mermaid-stepper animates, and what happens to the others - Mermaid draws them as it always does.
+description: Which Mermaid diagram types mermaid-stepper animates, what their places and paths are, and what happens to the others - Mermaid draws them as it always does.
 ---
 
-# Other diagram types
+# Diagram types
 
-mermaid-stepper animates two kinds of diagram:
+mermaid-stepper animates these types of diagram, each with its own page:
 
-- [Flowcharts](/diagrams/flowchart): `flowchart` and `graph`
-- [State diagrams](/diagrams/state): `stateDiagram-v2` and `stateDiagram`
+- [Flowcharts](/diagrams/flowchart) and [state diagrams](/diagrams/state)
+- [Class diagrams](/diagrams/class), [ER diagrams](/diagrams/er) and [requirement diagrams](/diagrams/requirement)
+- [Block diagrams](/diagrams/block) and [swimlanes](/diagrams/swimlane)
+- With Mermaid 12: [use case diagrams](/diagrams/usecase) and [agentflows](/diagrams/agentflow)
 
-Every other Mermaid diagram (sequence, class, entity relationship, Gantt, pie and the rest) cannot be animated yet. Mermaid draws them exactly as it always does, on the same page, with mermaid-stepper loaded:
+The script is the same for all of them. The table lists every type of Mermaid diagram:
+
+<!--@include: ../../docs/syntax.md#diagram-types-->
+
+## Other diagram types
+
+The other Mermaid diagrams (sequence, Gantt, pie and the rest) cannot be animated yet. Mermaid draws them exactly as it always does, on the same page, with mermaid-stepper loaded:
 
 ```mermaid
 sequenceDiagram
@@ -32,5 +40,3 @@ sequenceDiagram
 ```
 
 Mermaid skips the script lines, so the diagram looks the same in every other Mermaid tool.
-
-When a diagram type becomes supported, it gets its own page in this section.
