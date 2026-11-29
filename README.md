@@ -275,7 +275,7 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `script-in-data` | A script line inside a `data { … }` block of an event modeling diagram | The diagram stays static |
 | `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, its front matter is not closed, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a pushed step is not added. After 100 mistakes from `push()`, later ones are not listed |
-| `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, or the Mermaid version is not supported. The message names these reasons | The diagram stays static |
+| `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, the drawing says it is another type than the source starts (its `aria-roledescription`), or the Mermaid version is not supported. The message names these reasons | The diagram stays static |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static |
 | `internal` | Something went wrong inside mermaid-stepper. The message says what it was doing; the console names the diagram | The diagram stays static. When it happens later (while playing, say), the player stops and the diagram is put back as Mermaid drew it |
 
@@ -354,7 +354,7 @@ Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: {
 - **Loading late**: the `<script>` file must load before Mermaid draws the page (that is, before the page's `load` event). Diagrams drawn earlier stay static, and the console says how many.
 - **Hidden elements**: Mermaid lays a diagram out in the element it draws into, so a diagram it draws inside a hidden element (`display: none`) comes out squeezed, with or without mermaid-stepper. Draw it once it is shown, or draw it from a string and put the drawing into the hidden element; mermaid-stepper lays its own part out once the diagram is shown, and `mode play` starts then.
 - **Shadow DOM**: the stylesheet goes into the shadow root that holds a diagram. A diagram drawn from a string and put into a shadow root gets its controls only when the page calls the returned `bindFunctions`, since only the main document is watched. For the same reason, a player whose diagram is removed from inside a shadow root is dropped at the next change to the main document.
-- **`mermaid.run(options)`**: the page's options go to Mermaid as they are. A call that names no elements (neither `nodes` nor `querySelector`) fails as it does without mermaid-stepper.
+- **`mermaid.run(options)`**: Mermaid is given a copy of the page's options, whose `postRenderCallback` attaches the player and then calls the page's own; the page's object is not changed. Called with no options, Mermaid is given `{ querySelector: '.mermaid' }`, which it draws then anyway. A call whose options name no elements (neither `nodes` nor `querySelector`) fails as it does without mermaid-stepper.
 
 ## Privacy
 
