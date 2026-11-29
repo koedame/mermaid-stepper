@@ -226,6 +226,13 @@ test('when the page or the label of a diagram has elements with the attributes t
   // The hidden part is hidden, as before.
   await page.evaluate(() => window.mermaidStepper.players[0]!.goto(0, 1));
   expect(await hiddenIn(page, 'd1')).toBeGreaterThan(0);
+  // Even an element of the page given the very value the diagram is marked with is not hidden: the rules act inside the player's svg only.
+  expect(await page.evaluate(() => {
+    const value = document.querySelector('#d1 svg [data-ms-hidden]')!.getAttribute('data-ms-hidden')!;
+    const host = document.getElementById('host')!;
+    host.setAttribute('data-ms-hidden', value);
+    return getComputedStyle(host).visibility;
+  })).toBe('visible');
 });
 
 test('when a part is first lit while its diagram is hidden (in a closed element), its outline is drawn around it once the diagram is shown', async ({ page, site }) => {

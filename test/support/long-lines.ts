@@ -8,13 +8,15 @@ export const LONG = 40_000;
 const n = LONG;
 
 /**
- * Lines of 40,000 characters: runs of white space (with a line separator after them, which "."
- * does not match), of one letter, of brackets and quotes that are never closed, of digits, colons,
+ * Lines of 40,000 characters: runs of white space (with a line separator after them or after a
+ * letter, which "." does not match), of one letter, of brackets and quotes that are never closed, of digits, colons,
  * dashes and the like, and of the words and marks the grammars of Mermaid's diagrams use.
  */
 export const LONG_LINES: readonly string[] = [
   ' '.repeat(n) + 'x',
   ' '.repeat(n) + '\u2028 x y',
+  ' '.repeat(n) + 'x\u2028y',
+  ' '.repeat(n) + 'x\u2029y',
   ' '.repeat(n) + '\u2029 x y',
   '\u2028'.repeat(n),
   '\u2029 '.repeat(n / 2),

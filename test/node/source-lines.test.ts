@@ -14,9 +14,9 @@ describe('the lines of a source', () => {
     expect(lines).toEqual([{ text: '  a  b c', line: 2 }, { text: '  d %%{ } e', line: 3 }, { text: '  f', line: 6 }]);
   });
 
-  test('when a directive is written over several lines, the lines up to its "}%%" are left out, as Mermaid takes them out', () => {
-    const lines = sourceLines(['gantt', '  a :a1, 2024-01-01, 1d', '  %%{init:', '  { "theme": "forest" }', '  }%%', '  b :b1, 2024-01-02, 1d', '  c %%{wrap: no', '  more }%% d'].join('\n'), /^gantt\b/);
-    expect(lines).toEqual([{ text: '  a :a1, 2024-01-01, 1d', line: 2 }, { text: '  b :b1, 2024-01-02, 1d', line: 6 }, { text: '  c ', line: 7 }, { text: ' d', line: 8 }]);
+  test('when a directive is written over several lines (its name on a line after "%%{" too), the lines up to its "}%%" are left out, as Mermaid takes them out', () => {
+    const lines = sourceLines(['gantt', '  a :a1, 2024-01-01, 1d', '  %%{init:', '  { "theme": "forest" }', '  }%%', '  b :b1, 2024-01-02, 1d', '  c %%{wrap: no', '  more }%% d', '  %%{', '  init: { "theme": "dark" }', '  }%%', '  e :e1, 2024-01-03, 1d'].join('\n'), /^gantt\b/);
+    expect(lines).toEqual([{ text: '  a :a1, 2024-01-01, 1d', line: 2 }, { text: '  b :b1, 2024-01-02, 1d', line: 6 }, { text: '  c ', line: 7 }, { text: ' d', line: 8 }, { text: '  e :e1, 2024-01-03, 1d', line: 12 }]);
   });
 
   test('when a directive is never closed, Mermaid takes the rest of the source into it, and no line after it is read', () => {
