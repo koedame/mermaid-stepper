@@ -48,6 +48,12 @@ function statement(line: string): { name: string; args: string; opens: boolean }
   return { name, args: t.slice(open + 1, close), opens: after === '{' };
 }
 
+/** What a C4 source writes: its elements and boundaries in the order Mermaid draws them, and its relations as Mermaid draws them. */
+export interface C4Written {
+  things: Written[];
+  relations: [string, string][];
+}
+
 interface Written {
   alias: string;
   label: string;
@@ -80,7 +86,7 @@ function args(text: string): string[] {
  * What a C4 source writes: its elements and boundaries in the order Mermaid draws them, and its
  * relations as Mermaid draws them (one for each two parts in each direction), or `null`.
  */
-export function written(source: string): { things: Written[]; relations: [string, string][] } | null {
+export function c4Written(source: string): C4Written | null {
   const lines = sourceLines(source, /^C4(Context|Container|Component|Dynamic|Deployment)$/);
   if (!lines) return null;
   const things = new Map<string, Written>();
@@ -138,7 +144,7 @@ function shapesOf(container: Element | null): SVGGraphicsElement[] {
   return kids.filter((c) => ['rect', 'path', 'circle', 'ellipse', 'g'].includes(c.localName)).flatMap((c) => outlineOf(c));
 }
 
-export function readC4(svg: SVGSVGElement, source: string): DiagramMap | null {
+export function readC4(svg: SVGSVGElement, read: C4Written | null): DiagramMap | null {
   const box = boxer(svg);
   type Drawn = { g: SVGGElement; boundary: boolean; text: string; alias: string | null; outline: SVGGraphicsElement[] };
   const drawn: Drawn[] = [];
@@ -162,7 +168,6 @@ export function readC4(svg: SVGSVGElement, source: string): DiagramMap | null {
   if (!drawn.some((d) => !d.boundary)) return null;
 
   // The source must give what is drawn, in the order drawn.
-  const read = written(source);
   if (!read || read.things.length !== drawn.length) return null;
   const same = read.things.every((t, i) => {
     const d = drawn[i] as Drawn;

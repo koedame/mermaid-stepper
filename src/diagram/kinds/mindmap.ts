@@ -9,7 +9,7 @@
  *           child, and an empty g.edgeLabel holding [data-id=edge_<parent n>_<child n>].
  *
  * The drawing keeps no trace of the IDs the source gives nodes (the `eq` of `eq[Equipment]`): they
- * are read from the source, whose nodes come in the order of n. A node written without an ID (its
+ * are read from the source (`writtenNodes`), whose nodes come in the order of n. A node written without an ID (its
  * text alone, or a shape with nothing before it) is named by its text or its number. When the
  * source does not give the nodes the drawing has, with the same parents, the drawing is not read.
  *
@@ -20,7 +20,7 @@
 import { afterSvgId, boxer, distanceToBox, drawnText, keyOf, ownElements, partsMap, pointsAlong, type DiagramEdge, type DiagramMap, type Link, type Part, type Point } from './common.js';
 import { outlineOf, sourceLines } from './drawn.js';
 
-interface WrittenNode {
+export interface WrittenNode {
   /** The ID written before its shape, or `null`. */
   id: string | null;
   /** The index of the node it branches from, or -1 for the root. */
@@ -69,7 +69,7 @@ function shapeOf(node: SVGGElement): SVGGraphicsElement | null {
   return null;
 }
 
-export function readMindmap(svg: SVGSVGElement, source: string): DiagramMap | null {
+export function readMindmap(svg: SVGSVGElement, written: WrittenNode[] | null): DiagramMap | null {
   const box = boxer(svg);
   const byNumber = new Map<number, SVGGElement>();
   for (const g of ownElements<SVGGElement>(svg, 'g.nodes > g.mindmap-node')) {
@@ -94,7 +94,6 @@ export function readMindmap(svg: SVGSVGElement, source: string): DiagramMap | nu
   }
 
   // The source must give the nodes drawn, each under the node it branches from in the drawing.
-  const written = writtenNodes(source);
   if (!written || written.length !== count) return null;
   for (let n = 1; n < count; n++) if (branches.get(n)?.from !== (written[n] as WrittenNode).parent) return null;
 

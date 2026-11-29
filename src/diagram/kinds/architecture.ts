@@ -44,7 +44,7 @@ export function writtenGroups(source: string): Map<string, string | null> {
 const holds = (outer: Box, inner: Box): boolean => inner.x0 >= outer.x0 - 0.5 && inner.y0 >= outer.y0 - 0.5 && inner.x1 <= outer.x1 + 0.5 && inner.y1 <= outer.y1 + 0.5;
 const area = (b: Box): number => (b.x1 - b.x0) * (b.y1 - b.y0);
 
-export function readArchitecture(svg: SVGSVGElement, source: string): DiagramMap | null {
+export function readArchitecture(svg: SVGSVGElement, written: Map<string, string | null> | null): DiagramMap | null {
   const box = boxer(svg);
   const idAfter = (el: Element, what: string): string | null => {
     const rest = afterSvgId(svg, el.id);
@@ -81,9 +81,8 @@ export function readArchitecture(svg: SVGSVGElement, source: string): DiagramMap
 
   const parts = [...services, ...junctions, ...groups];
   const byId = new Map(parts.map((p) => [p.id as string, p]));
-  const written = writtenGroups(source);
   for (const p of parts) {
-    const named = written.get(p.id as string);
+    const named = written?.get(p.id as string);
     if (named !== undefined) {
       const group = named === null ? undefined : byId.get(named);
       if (group?.role === 'group') p.within = [group.key];
