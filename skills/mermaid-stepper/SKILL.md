@@ -293,7 +293,7 @@ process.exitCode = script && errors.length === 0 ? 0 : 1;
 
 It exits with 0 only when there is a script with no mistakes. Line numbers count from the first line of the file.
 
-`parse()` does not see the drawing, so it cannot find `unknown-node` (a node ID the diagram does not have), `unknown-text`, `ambiguous-text`, `unknown-number` and most of `hidden-part`, nor any `unknown-item` that follows from them. Check every node ID in the script against the Mermaid code, then open the page (or ask the person to): mistakes are listed under each diagram. On a page that uses the `<script>` file, `mermaidStepper.players.flatMap((p) => p.errors)` in the console lists those of every diagram that plays; with npm, import `players` from `mermaid-stepper`.
+`parse()` does not see the drawing, so it cannot find `unknown-node` (a node ID the diagram does not have), `unknown-text`, `ambiguous-text`, `ambiguous-id`, `unknown-number`, `number-unavailable` in a Gantt chart and most of `hidden-part`, nor any `unknown-item` that follows from them. Check every node ID in the script against the Mermaid code, then open the page (or ask the person to): mistakes are listed under each diagram. On a page that uses the `<script>` file, `mermaidStepper.players.flatMap((p) => p.errors)` in the console lists those of every diagram that plays; with npm, import `players` from `mermaid-stepper`.
 
 <!-- list: error-kinds -->
 | Kind | How to fix it |
@@ -305,8 +305,9 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `unknown-node` | Use the part's Mermaid ID, or its text in quotes. Items go only on places (nodes, not subgraphs) |
 | `unknown-text` | Copy the text as the diagram shows it, in quotes; case counts |
 | `ambiguous-text` | Two parts show that text: name the one you mean by its number or ID, or change one text |
+| `ambiguous-id` | Two parts have that ID (two Gantt tasks given one ID): name the one you mean by its number or its text in quotes, or give one another ID |
 | `unknown-number` | Count the parts the type numbers (messages, tasks, time points, commits, cards) in the order written |
-| `number-unavailable` | Name the part by its ID or its text in quotes: `#n` cannot be used in a Gantt chart with `displayMode: compact` or with a section that has no task, nor in a timeline with time points before its first section, nor in a Wardley map whose source does not give the components drawn, nor in a quadrant chart whose points are not drawn where its source puts them |
+| `number-unavailable` | Name the part by its ID or its text in quotes: `#n` cannot be used in a timeline with time points before its first section, nor in a Gantt chart whose tasks share rows (`displayMode: compact`) or whose drawing does not match its source, nor in a Wardley map whose source does not give the components drawn, nor in a quadrant chart whose points are not drawn where its source puts them |
 | `unsupported-name` | Name parts of a type without IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a pie chart…) in quotes or by number, and the parts of a Wardley map in quotes |
 | `unsupported-event` | Items, `@item`, `@cap` and `busy` cannot be used in a sequence diagram yet, nor in an Ishikawa, pie, XY, radar, packet or treemap chart; use `focus`, `show` and `hide`. A quadrant of a quadrant chart and a Cynefin domain are the background: light them, but do not show or hide them |
 | `hidden-part` | `show` the part first (in that step or before), and move items off a part before hiding it |

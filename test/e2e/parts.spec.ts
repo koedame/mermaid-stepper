@@ -575,6 +575,68 @@ for (const [what, lines] of GANTT_LINES) {
   });
 }
 
+/**
+ * Gantt sources that Mermaid reads otherwise than line by line, in two places that make up for
+ * each other in the number of tasks: a word at the end of a line takes the next line as its value,
+ * a line holds two statements, a directive ends at a line separator.
+ */
+const GANTT_READ_OTHERWISE: [string, string[]][] = [
+  ['a title on the next line and two tasks on one line', ['  title', '  Fake :2024-01-01, 1d', '  section S', '  Named :a, 2024-01-02, 1d', '  Real :2024-01-03, 1d; Extra :2024-01-04, 1d']],
+  ['an accessible title on the next line and a task after "#"', ['  accTitle:', '  Fake :2024-01-01, 1d', '  section S', '  Named :a, 2024-01-02, 1d', '  Real :2024-01-03, 1d # Extra :2024-01-04, 1d']],
+  ['an accessible description on the next line and a task after a link', ['  accDescr:', '  Fake :2024-01-01, 1d', '  section S', '  Named :a, 2024-01-02, 1d', '  Real :2024-01-03, 1d', '  click a href "https://example.com/" Extra :2024-01-04, 1d']],
+  ['a title on the next line and a task after a description in braces', ['  title', '  Fake :2024-01-01, 1d', '  section S', '  Named :a, 2024-01-02, 1d', '  Real :2024-01-03, 1d', '  accDescr { d } Extra :2024-01-04, 1d']],
+  ['a directive ended by a line separator and a title on the next line', ['  %%{init: {}}\u2028', '  Extra :2024-01-01, 1d', '  %% }%%', '  section S', '  Named :a, 2024-01-02, 1d', '  title', '  Fake :2024-01-03, 1d']],
+];
+
+for (const [what, lines] of GANTT_READ_OTHERWISE) {
+  test(`when a Gantt source has ${what}, which make up for each other, #n is number-unavailable rather than naming another task`, async ({ page, site }) => {
+    const source = ['gantt', '  dateFormat YYYY-MM-DD', ...lines, '  %% @step s1', '  %% @do focus #1', '  %% @step s2', '  %% @do hide #2'].join('\n');
+    await open(page, site, source);
+    const steps = lines.length + 3;
+    expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line]))).toEqual([['number-unavailable', steps + 1], ['number-unavailable', steps + 3]]);
+    await at(page, 2);
+    expect(Object.values((await drawnGantt(page)).bars).every((shown) => shown)).toBe(true);
+  });
+}
+
+test('when a Gantt source has a section whose title is on the next line and a title that takes the next section, each section hides the tasks Mermaid drew in it', async ({ page, site }) => {
+  const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section X', '  A :a, 2024-01-01, 1d', '  section', '  Y', '  B :b, 2024-01-02, 1d', '  title', '  section Z', '  C :c, 2024-01-03, 1d', '  %% @step s1', '  %% @do hide "X"', '  %% @step s2', '  %% @do show "X"', '  %% @do hide "Y"', '  %% @step s3', '  %% @do show "Y"', '  %% @do hide "Z"'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line]))).toEqual([['unknown-text', 18]]);
+  await at(page, 1);
+  expect((await drawnGantt(page)).bars).toEqual({ a: false, b: true, c: true });
+  await at(page, 2);
+  expect((await drawnGantt(page)).bars).toEqual({ a: true, b: false, c: false });
+});
+
+test('when a Gantt source has a section with no title to show and a section whose title is on the next line, hiding that section hides its task only', async ({ page, site }) => {
+  const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section <br>', '  A :a, 2024-01-01, 1d', '  section', '  Y', '  B :b, 2024-01-02, 1d', '  %% @step s1', '  %% @do hide "Y"'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 1);
+  expect((await drawnGantt(page)).bars).toEqual({ a: true, b: false });
+});
+
+test('when two Gantt tasks are given one ID, each bar is hidden with its own text, and naming that ID is ambiguous-id', async ({ page, site }) => {
+  const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section A', '    t1 :x, 2024-01-01, 1d', '  section B', '    t2 :x, 2024-01-02, 1d', '  %% @step One', '  %% @do hide #1', '  %% @step Two', '  %% @do show #1', '  %% @do hide #2', '  %% @step Three', '  %% @do focus x'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line, e.text]))).toEqual([
+    ['ambiguous-id', 13, 'Line 13: @do focus: "x" is the ID of 2 tasks (#1 and #2): name the one you mean by its number or its text in quotes, or give it another ID in Mermaid'],
+  ]);
+  /** Each bar, by its place from the top, and each text, with whether it can be seen. */
+  const bars = () => page.evaluate(() => {
+    const svg = document.querySelector('#d1 svg') as SVGSVGElement;
+    const seen = (e: Element) => getComputedStyle(e).visibility === 'visible';
+    const rects = Array.from(svg.querySelectorAll('rect.task')).sort((a, b) => a.getBoundingClientRect().y - b.getBoundingClientRect().y);
+    const texts = Array.from(svg.querySelectorAll('text[id$="-text"]'));
+    return { bars: rects.map(seen), texts: Object.fromEntries(texts.map((t) => [(t.textContent ?? '').trim(), seen(t)])) };
+  });
+  await at(page, 1);
+  expect(await bars()).toEqual({ bars: [false, true], texts: { t1: false, t2: true } });
+  await at(page, 2);
+  expect(await bars()).toEqual({ bars: [true, false], texts: { t1: true, t2: false } });
+});
+
 test('when two Gantt tasks of one name are drawn in another order than written (a compact chart), #n names each by the ID written for it', async ({ page, site }) => {
   const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section S', '    Build :b2, 2024-01-05, 10d', '    Build :b1, 2024-01-01, 10d', '  %% @step One', '  %% @do hide #1', '  %% @step Two', '  %% @do show #1', '  %% @do hide #2'].join('\n');
   await openWith(page, site, source, { gantt: { displayMode: 'compact' } });
