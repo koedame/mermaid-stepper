@@ -281,3 +281,47 @@ test('when a sequence diagram is drawn by a page that loads Mermaid as a module,
   expect(Object.values(await seen(page)).every((p) => p.seen)).toBe(true);
   void waitForDiagrams;
 });
+
+test('when steps that light, hide and show parts are pushed, their parts are named as in a script line, and the pictures follow', async ({ page, site }) => {
+  await open(page, site, kindExample('gantt'));
+  await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    p.push({ name: 'Again', do: ['focus #2 "Design (late)"'] });
+    p.push({ name: 'Away', do: ['hide d1 d2 d3'] });
+    p.push({ name: 'Wrong', do: ['focus "Nothing like it"', 'show #9'] });
+  });
+  expect(await page.evaluate(() => window.mermaidStepper.players[0]!.errors.map((e) => [e.kind, e.message]))).toEqual([
+    ['unknown-text', '@do focus: "Nothing like it": no part of this diagram shows that text; quote the text as it is drawn (case counts; spaces between words count as one)'],
+    ['unknown-number', '@do show: "#9" is past the last task: this diagram has 6 tasks'],
+  ]);
+  await at(page, 5);
+  expect(shownKeys(await seen(page), (p) => p.outlined)).toEqual(['task:2', 'task:4']);
+  await at(page, 6);
+  expect(shownKeys(await seen(page), (p) => p.hidden)).toEqual(['task:4', 'task:5', 'task:6']);
+});
+
+/** A join followed from a customer to the products, through an entity whose name has a space. */
+const JOINS = [
+  'erDiagram',
+  '  CUSTOMER ||--o{ ORDER : places',
+  '  ORDER ||--|{ "ORDER LINE" : contains',
+  '  PRODUCT ||--o{ "ORDER LINE" : "appears in"',
+  '  %% @title From a customer to the products they bought',
+  '  %% @item Q query w=70',
+  '  %% @step Start: the query begins with one customer',
+  '  %% @do Q at CUSTOMER',
+  '  %% @step Orders: each order points back to its customer',
+  '  %% @do Q -> ORDER',
+  '  %% @step Lines: each order line belongs to one order',
+  '  %% @do Q -> "ORDER LINE"',
+  '  %% @step Products: each line names one product',
+  '  %% @do Q -> PRODUCT',
+].join('\n');
+
+test('when an ER diagram names an entity whose name has a space by its text in quotes, the item goes to that entity along the relationship', async ({ page, site }) => {
+  await open(page, site, JOINS);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  await at(page, 3);
+  const where = await page.evaluate(() => window.__T.itemNodes('#d1'));
+  expect(where).toEqual({ Q: 'ORDER LINE' });
+});
