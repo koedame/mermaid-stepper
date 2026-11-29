@@ -72,6 +72,16 @@ for (const address of pages) {
   const { page, response } = await open(context, address);
   if (response?.status() !== 200) problems.push(`${address}: status ${response?.status()}`);
   diagrams += (await checkDiagrams(page, address)).length;
+  // The Markdown version the page names in its <head> is there, is Markdown, and opens with the page's heading.
+  const alternate = await page.locator('link[rel="alternate"][type="text/markdown"]').first().getAttribute('href');
+  if (alternate === null) problems.push(`${address}: no link to a Markdown version`);
+  else {
+    const md = await context.request.get(base + alternate.slice(SITE.length));
+    const text = await md.text();
+    if (md.status() !== 200) problems.push(`${address}: the Markdown version ${alternate} answers status ${md.status()}`);
+    else if (!(md.headers()['content-type'] ?? '').startsWith('text/markdown')) problems.push(`${address}: ${alternate} is sent as ${md.headers()['content-type']}`);
+    else if (!/^# \S/.test(text) || /<!--|<<<|@include|<(Example|Mermaid|ClientOnly)/.test(text.replace(/```[\s\S]*?```/g, ''))) problems.push(`${address}: ${alternate} is not clean Markdown`);
+  }
   await page.close();
 }
 {

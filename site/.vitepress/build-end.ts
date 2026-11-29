@@ -1,4 +1,5 @@
 // After VitePress has written the pages: checks that every page has what a page needs, writes the
+// Markdown version of each page (page-markdown.ts), writes the
 // response headers with the hashes of the inline scripts the pages run, and writes llms.txt from
 // the pages that were built.
 import { createHash } from 'node:crypto';
@@ -6,6 +7,7 @@ import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { SiteConfig } from 'vitepress';
 import { loadExamples } from './examples.ts';
+import { pageMarkdown, renderedSources } from './page-markdown.ts';
 import { REPO_URL, SITE_URL, TAGLINE } from './site.ts';
 
 const HEADERS_TEMPLATE = new URL('../_headers', import.meta.url);
@@ -76,6 +78,7 @@ export function llmsText(pages: Page[]): string {
     `> ${TAGLINE}`,
     '',
     'mermaid-stepper is a JavaScript library. You write an ordinary Mermaid `flowchart` or `stateDiagram-v2`, then a script for the animation in comment lines that start with `%% @`; Mermaid still draws the same source as a static diagram anywhere else. The whole script syntax on one Markdown page, a skill for AI agents and the example sources are in the repository and the npm package.',
+    'Every page below is also a Markdown file: add `.md` to its address (a page whose address ends in `/` is its `index.md`).',
     '',
   ];
   for (const [prefix, heading] of SECTIONS) {
@@ -109,6 +112,16 @@ export async function finishBuild(config: SiteConfig): Promise<void> {
     const title = decode(/<title>([^<]*)<\/title>/.exec(html)?.[1] ?? '').replace(/ \| mermaid-stepper$/, '');
     const description = decode(/<meta name="description" content="([^"]*)">/.exec(html)?.[1] ?? '');
     pages.push({ url: pageUrl(file), title, description });
+    const mdFile = file.replace(/\.html$/, '.md');
+    const source = renderedSources.get(mdFile);
+    if (source === undefined) problems.push(`${file}: no Markdown source to make ${mdFile} from`);
+    else {
+      try {
+        writeFileSync(path.join(out, mdFile), pageMarkdown(source, mdFile, title, description));
+      } catch (error) {
+        problems.push(`${mdFile}: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
   }
   if (!htmlFiles(out).includes('404.html')) problems.push('no 404.html');
   if (problems.length > 0) throw new Error(`The built pages are missing parts:\n${problems.join('\n')}`);

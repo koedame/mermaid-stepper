@@ -59,6 +59,8 @@ export default defineConfig({
     if (pageData.isNotFound) return [['meta', { name: 'robots', content: 'noindex' }]];
     const pagePath = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '');
     head.push(['link', { rel: 'canonical', href: `${SITE_URL}/${pagePath}` }]);
+    // The Markdown version of the page, written beside it by build-end.ts.
+    head.push(['link', { rel: 'alternate', type: 'text/markdown', href: `${SITE_URL}/${pageData.relativePath}` }]);
     if (pageData.relativePath === 'index.md') {
       head.push(['script', { type: 'application/ld+json' }, JSON.stringify(structuredData).replace(/</g, '\\u003c')]);
     }

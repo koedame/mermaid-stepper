@@ -185,7 +185,7 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 They are checked before anything is played through or drawn. Steps added with `push()` count towards the same limits, after they are added.
 
 <!-- list: limits -->
-| | At most |
+| Limit on | At most |
 |---|---|
 | Steps | 500 |
 | Items, declared and appearing | 200 |

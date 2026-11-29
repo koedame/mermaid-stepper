@@ -423,3 +423,91 @@
   text-decoration: underline;
   text-underline-offset: 2px;
 }
+
+/* The hero of the home page. It sits inside the page's <main>, so that the first thing a reader of a
+   screen reader meets is in a landmark; the text on the left, the animated picture on the right. */
+.ms-hero {
+  display: grid;
+  gap: 32px;
+  align-items: center;
+  padding: 48px 0 40px;
+}
+.ms-hero h1 {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  letter-spacing: -0.4px;
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 700;
+}
+.ms-hero-name {
+  display: block;
+  color: var(--vp-c-brand-1);
+}
+.ms-hero-tagline {
+  margin: 16px 0 0;
+  font-size: 18px;
+  line-height: 28px;
+  font-weight: 500;
+  color: var(--vp-c-text-2);
+}
+.ms-hero-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 28px 0 0;
+}
+.vp-doc a.ms-hero-button {
+  display: inline-block;
+  border-radius: 20px;
+  padding: 0 20px;
+  line-height: 38px;
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  color: var(--vp-button-alt-text);
+  background-color: var(--vp-button-alt-bg);
+  transition: background-color 0.12s;
+}
+.vp-doc a.ms-hero-button:hover {
+  background-color: var(--vp-button-alt-hover-bg);
+}
+.vp-doc a.ms-hero-button.is-brand {
+  color: var(--vp-button-brand-text);
+  background-color: var(--vp-button-brand-bg);
+}
+.vp-doc a.ms-hero-button.is-brand:hover {
+  background-color: var(--vp-button-brand-hover-bg);
+}
+.ms-hero-picture img {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+}
+.ms-hero-dark,
+.dark .ms-hero-light {
+  display: none !important;
+}
+.dark .ms-hero-dark {
+  display: block !important;
+}
+@media (min-width: 640px) {
+  .ms-hero h1 {
+    font-size: 44px;
+    line-height: 52px;
+  }
+}
+@media (min-width: 960px) {
+  .ms-hero {
+    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: 48px;
+    padding: 72px 0 56px;
+  }
+  .ms-hero h1 {
+    font-size: 48px;
+    line-height: 56px;
+  }
+}

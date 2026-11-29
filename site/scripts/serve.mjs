@@ -18,6 +18,7 @@ const TYPES = {
   '.json': 'application/json',
   '.xml': 'application/xml',
   '.txt': 'text/plain',
+  '.md': 'text/markdown; charset=utf-8',
   '.woff2': 'font/woff2',
   '.png': 'image/png',
 };
@@ -36,9 +37,10 @@ export function readHeaders(text) {
   return rules;
 }
 
+/** A pattern of _headers: `*` stands for any text, in any place of the path. */
 function matches(pattern, url) {
-  if (pattern.endsWith('*')) return url.startsWith(pattern.slice(0, -1));
-  return url === pattern;
+  const expression = pattern.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*');
+  return new RegExp(`^${expression}$`).test(url);
 }
 
 /** The file for an address, or null. */
