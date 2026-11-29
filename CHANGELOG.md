@@ -11,7 +11,7 @@
 - A drawing that says it is another type of diagram than its source starts (its `aria-roledescription`) is not read, and stays static as an `unreadable-diagram`.
 - Two new rows in the legend, `show` and `hide`. Flowcharts, state diagrams and the types added in 0.2.0 draw every script of 0.2.0 exactly as before.
 
-Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-kNpXIkLrbeHFvptH0oYyCL7kbpQEPtmTuWNdnZK6LFYY0wChBv6M3DroGg5E5Uh6`
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-HgVrGgG5dc6qnSDg1uCGbz/QRJWYIhFzA3rF3l1mzVH3AQe4Q5y9bb7kKJSQKCBe`
 
 ## 0.2.0 (2026-11-29)
 
