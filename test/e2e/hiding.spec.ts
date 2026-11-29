@@ -5,8 +5,9 @@ import { kindExample } from './support/examples';
 
 /*
  * How parts are hidden: with marks of fixed names on Mermaid's own elements, which stay inside the
- * diagram, come off in the Mermaid view and on removal, and cost time in proportion to the number
- * of parts, for the library's own part of opening a diagram and for each frame of a fade.
+ * diagram, come off in the Mermaid view and on removal, and cost work in proportion to the number
+ * of parts they change: the same rules however many parts there are, and in a frame of a fade no
+ * more changes to the drawing with more parts.
  */
 
 const open = async (page: Page, site: { open(html: string): Promise<void> }, sources: string[]) => {
@@ -14,29 +15,65 @@ const open = async (page: Page, site: { open(html: string): Promise<void> }, sou
   await waitForDone(page);
 };
 
-/** Large diagrams that hide many parts from the start and show them again. */
-const LARGE: { name: string; source: string; frames: [number, number][] }[] = [
+/**
+ * Large diagrams that hide many parts from the start and show them again, made with `n` parts: the
+ * step to look at in each, and how many parts it shows.
+ */
+const LARGE: { name: string; source: (n: number) => string; step: (n: number) => number; shows: (n: number) => number }[] = [
   {
-    name: 'a timeline of 300 time points, all hidden and then all shown',
-    source: ['timeline', ...Array.from({ length: 300 }, (_, k) => `  ${k} : e`), '  %% @hide #1..', '  %% @step a', '  %% @do show #1..'].join('\n'),
-    frames: [[1, 0.2], [1, 1]],
+    name: 'a timeline whose time points are all hidden and then all shown',
+    source: (n) => ['timeline', ...Array.from({ length: n }, (_, k) => `  ${k} : e`), '  %% @hide #1..', '  %% @step a', '  %% @do show #1..'].join('\n'),
+    step: () => 1,
+    shows: (n) => n,
   },
   {
-    name: 'a sequence diagram of 300 messages, shown one at a time',
-    source: ['sequenceDiagram', '  participant A', '  participant B', ...Array.from({ length: 300 }, (_, k) => `  ${k % 2 ? 'B->>A' : 'A->>B'}: m${k}`), '  %% @hide #2..', ...Array.from({ length: 299 }, (_, k) => `  %% @step s${k + 2}\n  %% @do show #${k + 2}`)].join('\n'),
-    frames: [[150, 0.2], [299, 0.2]],
+    name: 'a sequence diagram whose messages are shown one at a time',
+    source: (n) => ['sequenceDiagram', '  participant A', '  participant B', ...Array.from({ length: n }, (_, k) => `  ${k % 2 ? 'B->>A' : 'A->>B'}: m${k}`), '  %% @hide #2..', ...Array.from({ length: n - 1 }, (_, k) => `  %% @step s${k + 2}\n  %% @do show #${k + 2}`)].join('\n'),
+    step: (n) => n / 2,
+    shows: () => 1,
   },
   {
-    name: 'a git graph of 300 commits, all but the first hidden and then shown',
-    source: ['gitGraph', ...Array.from({ length: 300 }, (_, k) => `  commit id: "c${k}"`), '  %% @hide #2..', '  %% @step a', '  %% @do show #2..'].join('\n'),
-    frames: [[1, 0.2], [1, 1]],
+    name: 'a git graph whose commits but the first are hidden and then shown',
+    source: (n) => ['gitGraph', ...Array.from({ length: n }, (_, k) => `  commit id: "c${k}"`), '  %% @hide #2..', '  %% @step a', '  %% @do show #2..'].join('\n'),
+    step: () => 1,
+    shows: (n) => n - 1,
   },
 ];
 
-for (const { name, source, frames } of LARGE) {
-  test(`when ${name}, the library opens it within a second, and each frame of a fade takes less than 50 ms`, async ({ page, site }) => {
-    await open(page, site, [source]);
-    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+/** What one frame costs: the time (the best of three tries), the changes to Mermaid's own elements, and the length of the rules the overlay holds then. */
+interface Frame { ms: number; writes: number; rules: number }
+
+const frame = (page: Page, host: string, from: [number, number], to: [number, number]): Promise<Frame> => page.evaluate(({ host, from, to }) => {
+  const el = document.getElementById(host) as HTMLElement;
+  const player = window.mermaidStepper.get(el)!;
+  const svg = el.querySelector('svg') as SVGSVGElement;
+  let ms = Infinity;
+  let writes = 0;
+  for (let k = 0; k < 3; k++) {
+    player.goto(from[0], from[1]);
+    void document.documentElement.offsetHeight;
+    const watch = new MutationObserver(() => {});
+    watch.observe(svg, { subtree: true, attributes: true, characterData: true, childList: true });
+    const t0 = performance.now();
+    player.goto(to[0], to[1]);
+    // The style of the page worked out, as the browser must before it shows the frame.
+    void document.documentElement.offsetHeight;
+    ms = Math.min(ms, performance.now() - t0);
+    writes = watch.takeRecords().filter((r) => {
+      const target = r.target instanceof Element ? r.target : r.target.parentElement;
+      return !target?.closest('.ms-overlay');
+    }).length;
+    watch.disconnect();
+  }
+  const rules = Array.from(el.querySelectorAll('.ms-overlay style')).reduce((sum, s) => sum + (s.textContent ?? '').length, 0);
+  return { ms, writes, rules };
+}, { host, from, to });
+
+for (const { name, source, step, shows } of LARGE) {
+  test(`when ${name}, with 300 parts, the library opens it within a second, and what a frame costs does not grow faster than the parts it changes`, async ({ page, site }) => {
+    const [small, large] = [30, 300];
+    await open(page, site, [source(large), source(small)]);
+    expect(await page.evaluate(() => [window.__T.shownErrors('d1'), window.__T.shownErrors('d2')])).toEqual([[], []]);
     // The library's own part of opening (Mermaid's drawing is left out), with the style of the page
     // worked out, as the browser must before it shows the picture. The best of three attempts.
     const took = await page.evaluate((src) => {
@@ -50,25 +87,28 @@ for (const { name, source, frames } of LARGE) {
         best = Math.min(best, performance.now() - t0);
       }
       return best;
-    }, source);
+    }, source(large));
     test.info().annotations.push({ type: 'opening', description: `${Math.round(took)} ms` });
     expect(took, 'milliseconds to open').toBeLessThan(1000);
-    for (const [step, t] of frames) {
-      const frame = await page.evaluate(([s, p]) => {
-        const player = window.mermaidStepper.players[0]!;
-        let best = Infinity;
-        for (let k = 0; k < 3; k++) {
-          player.goto(s! - 1, 1);
-          void document.documentElement.offsetHeight;
-          const t0 = performance.now();
-          player.goto(s!, p);
-          void document.documentElement.offsetHeight;
-          best = Math.min(best, performance.now() - t0);
-        }
-        return best;
-      }, [step, t]);
-      test.info().annotations.push({ type: `frame at ${step}, ${t}`, description: `${Math.round(frame)} ms` });
-      expect(frame, `milliseconds for the frame at step ${step}, ${t}`).toBeLessThan(50);
+    // The step that shows the parts, a frame in the middle of their fade, and its end.
+    const frames = (n: number): [string, [number, number], [number, number]][] => [
+      ['the step begins', [step(n) - 1, 1], [step(n), 0.2]],
+      ['a frame of the fade', [step(n), 0.2], [step(n), 0.25]],
+      ['the step ends', [step(n), 0.25], [step(n), 1]],
+    ];
+    const smallFrames = frames(small);
+    for (const [k, [what, from, to]] of frames(large).entries()) {
+      const big = await frame(page, 'd1', from, to);
+      const few = await frame(page, 'd2', smallFrames[k]![1], smallFrames[k]![2]);
+      test.info().annotations.push({ type: what, description: `${Math.round(big.ms)} ms, ${big.writes} changes, ${big.rules} characters of rules (with ${small} parts: ${few.writes} changes, ${few.rules} characters)` });
+      // The rules are the same however many parts are hidden: no rule names the elements one by one.
+      expect(big.rules, `${what}: the length of the rules`).toBe(few.rules);
+      // A frame in the middle of a fade changes nothing more with more parts; a step changes the
+      // elements of the parts it shows or hides, and no more.
+      if (what === 'a frame of the fade') expect(big.writes, `${what}: the changes to the drawing`).toBe(few.writes);
+      else expect(big.writes, `${what}: the changes to the drawing`).toBeLessThanOrEqual((shows(large) / shows(small)) * few.writes + 10);
+      // Far longer than such a frame takes, and far shorter than with rules that name each element.
+      expect(big.ms, `${what}: milliseconds`).toBeLessThan(250);
     }
   });
 }
