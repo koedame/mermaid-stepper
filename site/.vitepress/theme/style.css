@@ -317,18 +317,79 @@
 .ms-playground-gutter span {
   display: block;
 }
-.ms-playground-code textarea {
+/* A line with a mistake: its number in bold, on the colour of an alert. */
+.ms-playground-gutter span.is-mistake {
+  margin-right: -4px;
+  border-radius: 4px;
+  padding-right: 4px;
+  font-weight: 700;
+  color: var(--vp-c-danger-1);
+  background-color: var(--vp-c-danger-soft);
+}
+/* The textarea draws its text transparent, over the coloured copy of it (paint.ts). Both have the same
+   font, padding, tab size and white space, and never wrap, so each letter of the copy is where the
+   textarea has it; the copy moves with the textarea's scrolling. */
+.ms-playground-input {
+  position: relative;
   flex: 1;
+  min-width: 0;
+}
+.ms-playground-paint,
+.ms-playground-code textarea {
   margin: 0;
   border: 0;
   padding: 12px;
-  resize: none;
-  white-space: pre;
-  overflow: auto;
-  color: var(--vp-c-text-1);
-  background: transparent;
   font: inherit;
+  letter-spacing: normal;
+  font-variant-ligatures: none;
+  font-kerning: none;
   tab-size: 2;
+  white-space: pre;
+}
+.ms-playground-paint {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  color: var(--ms-hl-text);
+  /* A font without a bold face is not made bold, which could make its letters wider than the textarea's. */
+  font-synthesis: none;
+}
+/* One block for each line, so that a change to one line lays out that line alone. */
+.ms-playground-paint > div > span {
+  display: block;
+}
+.ms-playground-code textarea {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: auto;
+  color: var(--ms-hl-text);
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--vp-c-text-1);
+  background: transparent;
+}
+.ms-playground-code textarea::selection {
+  -webkit-text-fill-color: transparent;
+  background-color: rgba(44, 108, 176, 0.3);
+}
+/* While an input method composes text, and with the system's own colours (Windows contrast themes),
+   the textarea shows its text itself. */
+.ms-playground-code.is-composing .ms-playground-paint {
+  visibility: hidden;
+}
+.ms-playground-code.is-composing textarea {
+  -webkit-text-fill-color: currentColor;
+}
+@media (forced-colors: active) {
+  .ms-playground-paint {
+    display: none;
+  }
+  .ms-playground-code textarea {
+    -webkit-text-fill-color: currentColor;
+  }
 }
 .ms-playground-code:focus-within {
   outline: 2px solid var(--vp-c-brand-2);
