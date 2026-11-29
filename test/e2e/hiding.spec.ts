@@ -169,6 +169,46 @@ test('when thousands of parts fade in, and then are all lit, a frame between two
   }
 });
 
+test('when a step hides a part and the next shows it again, frame by frame in order its shape and its text stay, fade out and are hidden, then fade in and stay, as the browser draws them', async ({ page, site }) => {
+  const source = ['pie', '  "s1" : 3', '  "s2" : 2', '  "s3" : 1', '  %% @step out', '  %% @do hide "s1"', '  %% @step in', '  %% @do show "s1"'].join('\n');
+  await open(page, site, [source]);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  const frames: [number, number][] = [[1, 0], [1, 0.2], [1, 0.6], [1, 0.8], [1, 1], [2, 0], [2, 0.1], [2, 0.4], [2, 1]];
+  const seen = await page.evaluate((frames) => {
+    const host = document.getElementById('d1')!;
+    const player = window.mermaidStepper.get(host)!;
+    const svg = host.querySelector('svg') as SVGSVGElement;
+    const slice = window.__T.readDiagram(svg)!.parts.find((p) => p.text === 's1')!.element;
+    const opacity = (el: Element) => {
+      let o = 1;
+      for (let e: Element | null = el; e && e !== svg; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+      return o;
+    };
+    // How the browser draws an element: hidden, faded (seen, but less than as Mermaid drew it), or shown.
+    const drawn = opacity(slice);
+    const how = (el: Element) => {
+      if (getComputedStyle(el).visibility !== 'visible') return 'hidden';
+      const o = opacity(el);
+      return o <= 0 ? 'hidden' : o < drawn - 1e-6 ? 'faded' : 'shown';
+    };
+    return frames.map(([step, t]) => {
+      player.goto(step, t);
+      return `${step} ${t}: ${how(slice)} ${window.__T.drawnTexts(host)['s1']}`;
+    });
+  }, frames);
+  expect(seen).toEqual([
+    '1 0: shown shown',
+    '1 0.2: shown shown',
+    '1 0.6: faded faded',
+    '1 0.8: hidden hidden',
+    '1 1: hidden hidden',
+    '2 0: hidden hidden',
+    '2 0.1: faded faded',
+    '2 0.4: shown shown',
+    '2 1: shown shown',
+  ]);
+});
+
 test('when two diagrams of the same shape are on a page and one hides parts, nothing of the other is hidden', async ({ page, site }) => {
   await open(page, site, [SEQ_HIDE, SEQ_PLAIN]);
   await page.evaluate(() => {
