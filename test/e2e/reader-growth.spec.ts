@@ -1,5 +1,6 @@
 import { test, expect } from './support/fixtures';
 import { scriptPage } from './support/pages';
+import { DIAGRAM_POINTS } from '../../src/diagram/read.js';
 
 /*
  * How the time the library takes to read a drawing grows with what the source writes: many
@@ -80,3 +81,39 @@ for (const { what, make, drawn = make, sizes, limit } of CASES) {
     expect(ratio, said).toBeLessThanOrEqual(most);
   });
 }
+
+/** Drawings with so many lines that the points along them, read as for a few, would pass the diagram's limit. */
+const MANY_LINES: { what: string; source: string; lines: number }[] = [
+  {
+    what: 'a Cynefin diagram with 1,600 transitions',
+    source: ['cynefin-beta', '  complex', '    "a"', '  clear', '    "b"', ...Array.from({ length: 1600 }, (_, i) => (i % 2 ? '  clear --> complex' : '  complex --> clear'))].join('\n'),
+    lines: 1600,
+  },
+  {
+    what: 'a Wardley map with 1,300 links',
+    source: ['wardley-beta', 'component a [0.10, 0.10]', 'component b [0.90, 0.90]', ...Array.from({ length: 1300 }, () => 'a -> b')].join('\n'),
+    lines: 1300,
+  },
+];
+
+test(`when a drawing has so many lines that reading as many points along each as along a few would pass ${DIAGRAM_POINTS.toLocaleString('en-US')} (a Cynefin diagram, a Wardley map), attaching reads only their ends, and all of them are followed by at most that many points`, async ({ page, site }) => {
+  test.setTimeout(240_000);
+  await site.open(scriptPage({
+    diagrams: [],
+    harness: true,
+    init: { startOnLoad: false, maxTextSize: 1_000_000, maxEdges: 10_000 },
+    script: `(async () => { for (const [k, src] of ${JSON.stringify(MANY_LINES.map((m) => m.source))}.entries()) { const r = await mermaid.render('m' + k + '-svg', src); document.body.insertAdjacentHTML('beforeend', '<div id="m' + k + '">' + r.svg + '</div>'); } window.done = true; })();`,
+  }));
+  await page.waitForFunction(() => window.done === true, null, { timeout: 200_000 });
+  const read = await page.evaluate((cases) => cases.map(({ source }, k) => {
+    const scripted = `${source}\n%% @step s\n%% @do focus #1`;
+    return { attach: window.__T.attachCost(`#m${k}`, scripted).points, ...window.__T.edgePoints(`#m${k}`, scripted) };
+  }), MANY_LINES);
+  for (const [k, { what, lines }] of MANY_LINES.entries()) {
+    const r = read[k] as { attach: number; edges: number; points: number };
+    test.info().annotations.push({ type: 'points', description: `${what}: ${r.attach} read while attaching, ${r.points} along all ${r.edges} lines` });
+    expect(r.edges, what).toBe(lines);
+    expect(r.attach, `${what}: points read while attaching`).toBeLessThanOrEqual(2 * lines);
+    expect(r.points, `${what}: points along all the lines`).toBeLessThanOrEqual(DIAGRAM_POINTS);
+  }
+});

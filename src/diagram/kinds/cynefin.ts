@@ -21,7 +21,7 @@
  * transitions between domains, or go in a straight line.
  */
 
-import { boxer, centre, drawnText, keyOf, ownElements, partsMap, pointsAlong, quoted, unasked, type DiagramEdge, type DiagramMap, type Part, type Point, type Why } from './common.js';
+import { boxer, centre, drawnText, endsOf, keyOf, ownElements, partsMap, pointsAlong, quoted, unasked, type DiagramEdge, type DiagramMap, type Part, type Point, type Why } from './common.js';
 import { entities, sourceLines } from './drawn.js';
 
 const DOMAINS = ['complex', 'complicated', 'chaotic', 'clear', 'confusion'] as const;
@@ -82,8 +82,9 @@ export function readCynefin(svg: SVGSVGElement, written: CynefinItem[] | null, w
     const shown = drawnText((drawn[k] as SVGGElement).querySelector(':scope > text'));
     if (shown !== it.text) return why(`the item ${quoted(it.text)} of the source (in ${it.domain}) is drawn where Mermaid shows ${quoted(shown)}`);
   }
+  const drawnAt = new Map(byDomain.map((it, k) => [it, k]));
   const parts: Part[] = list.map((it, n) => {
-    const g = drawn[byDomain.indexOf(it)] as SVGGElement;
+    const g = drawn[drawnAt.get(it) as number] as SVGGElement;
     const shape = g.querySelector<SVGRectElement>(':scope > rect') ?? g;
     return {
       key: keyOf('item', n + 1), role: 'item', id: null, text: it.text || null, number: null, place: false,
@@ -107,16 +108,18 @@ export function readCynefin(svg: SVGSVGElement, written: CynefinItem[] | null, w
   };
   const edges: DiagramEdge[] = [];
   let unmatched = 0;
-  for (const path of ownElements<SVGPathElement>(svg, 'path.cynefinArrowLine')) {
-    const points = pointsAlong(svg, path, 24);
-    const all = points();
-    const from = all.length > 1 ? nearest(all[0] as Point) : -1;
-    const to = all.length > 1 ? nearest(all[all.length - 1] as Point) : -1;
+  const arrows = ownElements<SVGPathElement>(svg, 'path.cynefinArrowLine');
+  for (const path of arrows) {
+    // The ends now; the points along it when an item first follows it.
+    const [start, end] = endsOf(svg, path);
+    const from = start && end ? nearest(start) : -1;
+    const to = start && end ? nearest(end) : -1;
     if (from < 0 || to < 0 || from === to) {
       unmatched++;
       continue;
     }
-    edges.push({ from: (domains[from] as Part).key, to: (domains[to] as Part).key, points: all, box: box(path), element: path, markerStart: null, markerEnd: null });
+    const points = pointsAlong(svg, path, 24, arrows.length);
+    edges.push({ from: (domains[from] as Part).key, to: (domains[to] as Part).key, get points() { return points(); }, box: box(path), element: path, markerStart: null, markerEnd: null });
   }
   // The title, the lines under the names of the domains and the texts of the transitions, which items keep off.
   const map = partsMap([...domains, ...parts], { edges, titles: ownElements<SVGTextElement>(svg, 'text.cynefinTitle, text.cynefinSubtitle, text.cynefinArrowLabel').map(box) });

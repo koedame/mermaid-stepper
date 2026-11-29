@@ -365,39 +365,53 @@ export function drawnTexts(target: Element | string): Record<string, TextShown> 
  * What attaching the library to the drawing in `target` with `source` costs, Mermaid's drawing
  * left out: the best time of three attempts (with the style of the page worked out, as the browser
  * must before it shows the picture), the work, as the number of times the library asks the browser
- * where an element is and how large (`getScreenCTM`, `getBBox`, `getBoundingClientRect`), the parts
- * read, and the mistakes of the player (`null` when none attached).
+ * where an element is and how large (`getScreenCTM`, `getBBox`, `getBoundingClientRect`), the
+ * points it reads along lines (`getPointAtLength`), the parts read, and the mistakes of the player
+ * (`null` when none attached).
  */
-export function attachCost(target: Element | string, source: string): { ms: number; work: number; parts: number; errors: string[] | null } {
+export function attachCost(target: Element | string, source: string): { ms: number; work: number; points: number; parts: number; errors: string[] | null } {
   const el = (typeof target === 'string' ? document.querySelector(target) : target) as HTMLElement;
   const parts = readDiagram(svgIn(el), source)?.parts.length ?? 0;
   const graphics = SVGGraphicsElement.prototype;
+  const geometry = SVGGeometryElement.prototype;
   const elements = Element.prototype;
-  const kept = { ctm: graphics.getScreenCTM, bbox: graphics.getBBox, rect: elements.getBoundingClientRect };
+  const kept = { ctm: graphics.getScreenCTM, bbox: graphics.getBBox, rect: elements.getBoundingClientRect, point: geometry.getPointAtLength };
   let asks = 0;
+  let pointsAsked = 0;
   graphics.getScreenCTM = function (this: SVGGraphicsElement) { asks++; return kept.ctm.call(this); };
   graphics.getBBox = function (this: SVGGraphicsElement, o?: SVGBoundingBoxOptions) { asks++; return kept.bbox.call(this, o); };
   elements.getBoundingClientRect = function (this: Element) { asks++; return kept.rect.call(this); };
+  geometry.getPointAtLength = function (this: SVGGeometryElement, d: number) { pointsAsked++; return kept.point.call(this, d); };
   let ms = Infinity;
   let work = 0;
+  let points = 0;
   let errors: string[] | null = null;
   try {
     for (let k = 0; k < 3; k++) {
       window.mermaidStepper.get(el)?.destroy();
       asks = 0;
+      pointsAsked = 0;
       const t0 = performance.now();
       const player = window.mermaidStepper.attach(el, source);
       void document.documentElement.offsetHeight;
       ms = Math.min(ms, performance.now() - t0);
       work = asks;
+      points = pointsAsked;
       errors = player ? player.errors.map((e) => e.kind) : null;
     }
   } finally {
     graphics.getScreenCTM = kept.ctm;
     graphics.getBBox = kept.bbox;
     elements.getBoundingClientRect = kept.rect;
+    geometry.getPointAtLength = kept.point;
   }
-  return { ms, work, parts, errors };
+  return { ms, work, points, parts, errors };
+}
+
+/** The edges read from the drawing in `target` with `source`, and the points along all of them. */
+export function edgePoints(target: Element | string, source?: string): { edges: number; points: number } {
+  const edges = readDiagram(svgIn(target), source)?.edges ?? [];
+  return { edges: edges.length, points: edges.reduce((n, e) => n + e.points.length, 0) };
 }
 
 /** The shapes Mermaid draws parts with (not the overlay's, not those inside a label). */

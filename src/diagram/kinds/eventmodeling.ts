@@ -49,7 +49,8 @@ export function readEventModeling(svg: SVGSVGElement): DiagramMap | null {
   const links: Link[] = [];
   let unmatched = 0;
   const boxes = frames.map((f) => f.box);
-  for (const path of ownElements<SVGPathElement>(svg, 'path.em-relation')) {
+  const relations = ownElements<SVGPathElement>(svg, 'path.em-relation');
+  for (const path of relations) {
     const [start, end] = endsOf(svg, path);
     const a = start ? nearest(boxes, start) : null;
     const b = end ? nearest(boxes, end) : null;
@@ -60,7 +61,7 @@ export function readEventModeling(svg: SVGSVGElement): DiagramMap | null {
     const from = (frames[a.index] as Part).key;
     const to = (frames[b.index] as Part).key;
     links.push({ from, to, with: [path] });
-    const points = pointsAlong(svg, path);
+    const points = pointsAlong(svg, path, 16, relations.length);
     edges.push({ from, to, get points() { return points(); }, box: box(path), element: path, markerStart: null, markerEnd: null });
   }
   const map = partsMap([...lanes, ...frames], { edges, links, containers: new Set(['lane']) });

@@ -248,7 +248,7 @@ export function readC4(svg: SVGSVGElement, read: C4Written | null, why: Why = un
     // Mermaid draws a relation from the part it starts at; read it the other way if a version does not.
     const [start] = endsOf(svg, line);
     const reverse = start !== null && distanceToBox(to.box, start) < distanceToBox(from.box, start);
-    const points = pointsAlong(svg, line, 24);
+    const points = pointsAlong(svg, line, 24, lines.length);
     let along: Point[] | null = null;
     edges.push({
       from: from.key, to: to.key, box: box(line), element: line as unknown as SVGPathElement, markerStart: null, markerEnd: null,

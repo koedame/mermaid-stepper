@@ -290,7 +290,7 @@ export function readWardley(svg: SVGSVGElement, read: WardleyWritten | null): Di
     const link: Link = { from: (parts[from] as Part).key, to: (parts[to] as Part).key, with: [line] };
     links.push(link);
     linkOf.set(k, link);
-    const points = pointsAlong(svg, line);
+    const points = pointsAlong(svg, line, 16, lines.length);
     edges.push({ from: link.from, to: link.to, get points() { return points(); }, box: box(line), element: line as unknown as SVGPathElement, markerStart: null, markerEnd: null });
   });
   // Labels come in the order of the links drawn that have one; without that order, a label goes
