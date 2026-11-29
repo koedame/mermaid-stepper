@@ -13,7 +13,7 @@ import type { PartSeen } from './support/harness';
 const EXAMPLES = ['pie', 'xychart', 'quadrant', 'radar', 'packet', 'venn', 'cynefin', 'sankey', 'treemap'] as const;
 
 const open = async (page: Page, site: { open(html: string): Promise<void> }, sources: string | string[], addOn: AddOn = 'sync') => {
-  await site.open(scriptPage({ diagrams: Array.isArray(sources) ? sources : [sources], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true }, script: 'mermaid.run().then(() => { window.done = true; }, (e) => { window.failure = String(e); window.done = true; });' }));
+  await site.open(scriptPage({ diagrams: Array.isArray(sources) ? sources : [sources], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true, handDrawnSeed: 1 }, script: 'mermaid.run().then(() => { window.done = true; }, (e) => { window.failure = String(e); window.done = true; });' }));
   await waitForDone(page);
 };
 const seen = (page: Page) => page.evaluate(() => window.__T.partsSeen('#d1'));
@@ -280,6 +280,34 @@ test('when a diagram of each of these kinds that hides and lights parts is destr
     });
     expect(await page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML), name).toBe(drawn);
   }
+});
+
+test('when the kinds that Mermaid draws the same with the hand-drawn look are drawn with it, their drawings are those of the usual look, and they are animated as usual', async ({ page, site }) => {
+  const kinds = EXAMPLES.filter((n) => n !== 'venn');
+  const drawings = async (look: string | null) => {
+    await open(page, site, kinds.map((n) => (look ? `---\nconfig:\n  look: ${look}\n---\n${kindExample(n)}` : kindExample(n))), 'none');
+    // The ids carry the element's id, a Sankey diagram counts them over the page, and a Cynefin diagram's boundaries wobble at random.
+    return page.evaluate((n) => Array.from({ length: n }, (_, i) => (document.querySelector(`#d${i + 1} svg`)?.outerHTML ?? '').replaceAll(`mermaid-${i}`, 'mermaid-x').replace(/(<path class="cynefinBoundary" d=")[^"]*/g, '$1').replace(/(node|linearGradient)-\d+/g, '$1-n')), kinds.length);
+  };
+  const usual = await drawings(null);
+  const hand = await drawings('handDrawn');
+  kinds.forEach((n, i) => expect(hand[i], n).toBe(usual[i]));
+  await open(page, site, kinds.map((n) => `---\nconfig:\n  look: handDrawn\n---\n${kindExample(n)}`));
+  for (const [i, n] of kinds.entries()) expect(await errors(page, `d${i + 1}`), n).toEqual([]);
+  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(kinds.length);
+});
+
+test('when a Venn diagram with a script uses the hand-drawn look, whose circles are sketches, it stays exactly as Mermaid draws it, and one unreadable-diagram mistake is listed that names the hand-drawn look', async ({ page, site }) => {
+  const source = `---\nconfig:\n  look: handDrawn\n---\n${kindExample('venn')}`;
+  await open(page, site, source, 'none');
+  const without = await page.evaluate(() => document.querySelector('#d1 svg')?.outerHTML ?? null);
+  await open(page, site, source);
+  expect(await page.evaluate(() => document.querySelector('#d1 svg')?.outerHTML ?? null)).toBe(without);
+  const shown = await page.evaluate(() => window.__T.shownErrors('d1'));
+  expect(shown.map((e) => e.kind)).toEqual(['unreadable-diagram']);
+  expect(shown[0]!.text).toContain('the hand-drawn look (look: handDrawn), which is not supported');
+  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
+  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static[^]*hand-drawn look/)]);
 });
 
 /** For each kind, a source of about 500 elements a reader goes through, the part a script lights in it, and how many parts it has at least. */

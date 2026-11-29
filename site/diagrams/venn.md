@@ -18,7 +18,7 @@ description: Animating Mermaid Venn diagrams with mermaid-stepper - sets and the
 - An overlap is drawn only while all its sets are: hiding a set hides the overlaps it is in, and the `text` items in them.
 - The overlaps Mermaid adds itself (a pair of sets in a `union` of three or more that the source does not write) are not parts; each is drawn while both its sets are.
 - A lit set is outlined around its circle, a lit overlap around its lens, so their fills stay as they are.
-- A set of size 0 is not drawn and cannot be named. The hand-drawn look is not supported.
+- A set of size 0 is not drawn and cannot be named. With the hand-drawn look, Mermaid draws the circles as sketches: such a diagram stays static (`unreadable-diagram`).
 
 ## Example
 
