@@ -55,6 +55,13 @@ export const ORDER: [id: string, shape: string][] = [
   ['timeline', 'Other diagram types'],
   ['gitgraph', 'Other diagram types'],
   ['kanban', 'Other diagram types'],
+  ['mindmap', 'Other diagram types'],
+  ['treeview', 'Other diagram types'],
+  ['ishikawa', 'Other diagram types'],
+  ['architecture', 'Other diagram types'],
+  ['c4', 'Other diagram types'],
+  ['eventmodeling', 'Other diagram types'],
+  ['wardley', 'Other diagram types'],
 ];
 
 const KIND_NAMES: Record<DiagramKind, string> = {
@@ -73,6 +80,13 @@ const KIND_NAMES: Record<DiagramKind, string> = {
   timeline: 'Timeline',
   gitGraph: 'Git graph',
   kanban: 'Kanban',
+  mindmap: 'Mindmap',
+  treeView: 'Tree view',
+  ishikawa: 'Ishikawa diagram',
+  architecture: 'Architecture diagram',
+  c4: 'C4 diagram',
+  eventmodeling: 'Event modeling',
+  wardley: 'Wardley map',
 };
 
 export function loadExamples(): Example[] {

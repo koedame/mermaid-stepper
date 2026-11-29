@@ -39,6 +39,13 @@ const CASES: { name: string; source: string; nodes: string[]; edges: string[]; s
   { name: 'timeline', source: kindExample('timeline'), nodes: [...keys('point', 4), ...keys('event', 5)], edges: [] },
   { name: 'git graph', source: kindExample('gitgraph'), nodes: keys('commit', 6), edges: ['1>2', '2>3', '3>4', '2>5', '5>6', '4>6'].map((e) => e.replace(/(\d)>(\d)/, '@commit:$1>@commit:$2')) },
   { name: 'kanban board', source: kindExample('kanban'), nodes: [...keys('column', 3), ...keys('card', 4)], edges: [] },
+  { name: 'mindmap', source: kindExample('mindmap'), nodes: keys('node', 10), edges: ['1>2', '2>3', '2>4', '1>5', '5>6', '5>7', '1>8', '8>9', '8>10'].map((e) => e.replace(/(\d+)>(\d+)/, '@node:$1>@node:$2')) },
+  { name: 'tree view', source: kindExample('treeview'), nodes: [...keys('root', 1), ...keys('entry', 10)], edges: [] },
+  { name: 'Ishikawa diagram', source: kindExample('ishikawa'), nodes: [...keys('effect', 1), ...keys('cause', 7)], edges: [] },
+  { name: 'architecture diagram', source: kindExample('architecture'), nodes: keys('service', 4), edges: ['@service:1>@service:2', '@service:2>@service:3', '@service:2>@service:4'] },
+  { name: 'C4 diagram', source: kindExample('c4'), nodes: [...keys('element', 5), ...keys('relation', 4)], edges: ['1>2', '2>3', '3>4', '3>5'].map((e) => e.replace(/(\d+)>(\d+)/, '@element:$1>@element:$2')) },
+  { name: 'event model', source: kindExample('eventmodeling'), nodes: keys('frame', 5), edges: ['1>2', '2>3', '3>4', '4>5'].map((e) => e.replace(/(\d+)>(\d+)/, '@frame:$1>@frame:$2')) },
+  { name: 'Wardley map', source: kindExample('wardley'), nodes: [...keys('anchor', 1), ...keys('component', 5)], edges: ['@anchor:1>@component:1', '@component:1>@component:2', '@component:1>@component:3', '@component:3>@component:4', '@component:4>@component:5'] },
 ];
 
 const COMBINATIONS = [

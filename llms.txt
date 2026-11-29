@@ -2,7 +2,7 @@
 
 > Step-by-step animation for Mermaid diagrams, written as `%% @` comment lines.
 
-mermaid-stepper is a JavaScript library that turns an ordinary Mermaid diagram (a flowchart, a state, class, ER, requirement, block, swimlane or sequence diagram, a Gantt chart, a user journey, a timeline, a git graph or a kanban board, and with Mermaid 12 a use case diagram or an agentflow) into a diagram you can step through and play. The animation is a script in Mermaid comment lines that start with `%% @`: items move along the arrows, queue up, get turned away, or take one path and not the other, and parts are lit (`focus`), brought in (`show`, `@hide`) or taken away (`hide`), named by ID, by their text in quotes or by their number in the order written. Because the script is only comments, the same source still renders as a static diagram in any Mermaid tool. It loads with one `<script>` line after Mermaid, or from npm next to Mermaid or in place of it, and `parse(source)` checks a script without a browser.
+mermaid-stepper is a JavaScript library that turns an ordinary Mermaid diagram (a flowchart, a state, class, ER, requirement, block, swimlane or sequence diagram, a Gantt chart, a user journey, a timeline, a git graph, a kanban board, a mindmap, a tree view, an Ishikawa, architecture or C4 diagram, an event model or a Wardley map, and with Mermaid 12 a use case diagram or an agentflow) into a diagram you can step through and play. The animation is a script in Mermaid comment lines that start with `%% @`: items move along the arrows, queue up, get turned away, or take one path and not the other, and parts are lit (`focus`), brought in (`show`, `@hide`) or taken away (`hide`), named by ID, by their text in quotes or by their number in the order written. Because the script is only comments, the same source still renders as a static diagram in any Mermaid tool. It loads with one `<script>` line after Mermaid, or from npm next to Mermaid or in place of it, and `parse(source)` checks a script without a browser.
 
 ## Docs
 
@@ -34,22 +34,22 @@ A diagram is animated when its first line starts with one of the words below (af
 | Pie chart | `pie` | Not yet | — | — |
 | Quadrant chart | `quadrantChart` | Not yet | — | — |
 | Git graph | `gitGraph` | Yes | Commits | Arrows from parent to child |
-| C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Not yet | — | — |
-| Mindmap | `mindmap` | Not yet | — | — |
+| C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Yes | Elements (people, systems, containers, components) by alias, not boundaries | Relations |
+| Mindmap | `mindmap` | Yes | Nodes, by the ID written before their shape | Branches |
 | Timeline | `timeline` | Yes | Time points | None: straight lines |
 | Sankey | `sankey` `sankey-beta` | Not yet | — | — |
 | XY chart | `xychart` `xychart-beta` | Not yet | — | — |
 | Packet | `packet` `packet-beta` | Not yet | — | — |
 | Kanban | `kanban` | Yes | Columns and cards | None: straight lines |
-| Architecture | `architecture-beta` | Not yet (beta) | — | — |
+| Architecture | `architecture-beta` | Yes (beta) | Service and junction IDs, not groups | Edges |
 | Radar | `radar-beta` | Not yet (beta) | — | — |
 | Treemap | `treemap` `treemap-beta` | Not yet | — | — |
 | Venn | `venn-beta` | Not yet (beta) | — | — |
-| Ishikawa | `ishikawa` `ishikawa-beta` | Not yet | — | — |
-| Wardley map | `wardley-beta` | Not yet (beta) | — | — |
+| Ishikawa | `ishikawa` `ishikawa-beta` | Yes | None: items cannot be used; the effect and its causes can be lit, shown and hidden | None |
+| Wardley map | `wardley-beta` | Yes (beta) | Anchors and components, by their names in quotes | Links |
 | Cynefin | `cynefin-beta` | Not yet (beta) | — | — |
-| Tree view | `treeView-beta` | Not yet (beta) | — | — |
-| Event modeling | `eventmodeling` | Not yet | — | — |
+| Tree view | `treeView-beta` | Yes (beta) | Files and folders, and the root | None: straight lines |
+| Event modeling | `eventmodeling` | Yes | Frames | Relations |
 | Info | `info` | No: it draws only the version of Mermaid, so nothing can move | — | — |
 | ZenUML | `zenuml` | No: it is not bundled with Mermaid but added as an external diagram | — | — |
 | Railroad | `railroad-beta` `railroad-ebnf-beta` `railroad-abnf-beta` `railroad-peg-beta` | No (beta): its lines nest as a grammar rather than going from place to place | — | — |
@@ -73,3 +73,10 @@ A diagram is animated when its first line starts with one of the words below (af
 - [Timeline](examples/timeline.mmd): four years of a small company, one year at a time (timeline)
 - [Git graph](examples/gitgraph.mmd): from a branch to a merge, following HEAD (git graph)
 - [Kanban](examples/kanban.mmd): a card crosses the board (kanban)
+- [Mindmap](examples/mindmap.mmd): what launching a podcast takes, one branch at a time (mindmap)
+- [Tree view](examples/treeview.mmd): a helpers file split into a folder with a file for each job (tree view)
+- [Ishikawa](examples/ishikawa.mmd): why deliveries are late, one cause at a time (Ishikawa diagram)
+- [Architecture](examples/architecture.mmd): a cache takes reads off the database (architecture diagram)
+- [C4](examples/c4.mmd): what happens when a customer signs in (C4 container diagram)
+- [Event modeling](examples/eventmodeling.mmd): one click on Add to cart, from the screen to the event and back (event model)
+- [Wardley map](examples/wardley.mmd): what to build and what to buy in a tea shop (Wardley map)

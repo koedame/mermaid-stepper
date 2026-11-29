@@ -58,6 +58,14 @@ const SPACING: Record<DiagramKind, ((gaps: Gaps, vertical: boolean) => object) |
   timeline: null,
   gitGraph: null,
   kanban: null,
+  // These kinds place their parts by a layout of their own (a tree, a map, a grid of lanes), with no gaps to widen.
+  mindmap: null,
+  treeView: null,
+  ishikawa: null,
+  architecture: null,
+  c4: null,
+  eventmodeling: null,
+  wardley: null,
 };
 
 /** True when `spacing wide` changes how a kind is drawn. */

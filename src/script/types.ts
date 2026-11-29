@@ -29,7 +29,8 @@ export const FATAL_KINDS: ReadonlySet<ErrorKind> = new Set<ErrorKind>([
  */
 export type DiagramKind =
   | 'flowchart' | 'stateDiagram' | 'classDiagram' | 'erDiagram' | 'requirementDiagram' | 'block' | 'swimlane' | 'usecase' | 'agentflow'
-  | 'sequenceDiagram' | 'gantt' | 'journey' | 'timeline' | 'gitGraph' | 'kanban';
+  | 'sequenceDiagram' | 'gantt' | 'journey' | 'timeline' | 'gitGraph' | 'kanban'
+  | 'mindmap' | 'treeView' | 'ishikawa' | 'architecture' | 'c4' | 'eventmodeling' | 'wardley';
 export type Direction = 'TB' | 'BT' | 'LR' | 'RL';
 export type Mark = 'ok' | 'ng' | 'wait';
 

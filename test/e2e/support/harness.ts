@@ -17,6 +17,7 @@ const KIND_BY_ROLE: Record<string, DiagramKind> = {
   er: 'erDiagram', requirement: 'requirementDiagram', block: 'block',
   swimlane: 'swimlane', usecase: 'usecase', agentflow: 'agentflow',
   sequence: 'sequenceDiagram', gantt: 'gantt', journey: 'journey', timeline: 'timeline', gitGraph: 'gitGraph', kanban: 'kanban',
+  mindmap: 'mindmap', treeView: 'treeView', ishikawa: 'ishikawa', architecture: 'architecture', c4: 'c4', eventmodeling: 'eventmodeling', wardley: 'wardley',
 };
 
 export function kindOf(svg: SVGSVGElement): DiagramKind {
@@ -334,7 +335,8 @@ export function drawnTexts(target: Element | string): Record<string, TextShown> 
   const states = new Map<string, Set<TextShown>>();
   const elements = Array.from(svg.querySelectorAll('text, foreignObject')).filter((e) => !e.closest('.ms-overlay') && !e.parentElement?.closest('text, foreignObject'));
   for (const el of elements) {
-    const lines = el.localName === 'text' && el.querySelector('tspan') ? Array.from(el.querySelectorAll('tspan')).map((t) => t.textContent ?? '') : [el.textContent ?? ''];
+    // A text drawn a <tspan> a line, or a <tspan> a line holding a <tspan> a word: the innermost ones.
+    const lines = el.localName === 'text' && el.querySelector('tspan') ? Array.from(el.querySelectorAll('tspan')).filter((t) => !t.querySelector('tspan')).map((t) => t.textContent ?? '') : [el.textContent ?? ''];
     const text = lines.join(' ').replace(/\s+/g, ' ').trim();
     if (text === '') continue;
     const hidden = getComputedStyle(el).visibility === 'hidden' && Array.from(el.querySelectorAll('*')).every((c) => getComputedStyle(c).visibility === 'hidden');

@@ -62,7 +62,7 @@ More examples are in [`examples/`](./examples/).
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.3.0/dist/mermaid-stepper.min.js" integrity="sha384-5fxaQj77DfDcFFwuR+3rwcph0iy1Bhlcx/KWZA52JZyFgWdxuO8QLaWQwp9ggxY3" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.3.0/dist/mermaid-stepper.min.js" integrity="sha384-gZv8vqqxWf2E2x/yT7hiu+gPKXcXbWIo5ixuKkY8aaOCv+xLXxv6rd3lF0wQFTh1" crossorigin="anonymous"></script>
 ```
 
 The second line may be plain, `async` or `defer`, as long as it comes after Mermaid. It attaches to `window.mermaid` when it loads, so diagrams Mermaid draws from then on (on page load, or when the page calls `mermaid.run()` or `mermaid.init()`) get the controls. If it loads after Mermaid has already drawn the page, it says so in the console and those diagrams stay static.
@@ -134,22 +134,22 @@ A diagram is animated when its first line starts with one of the words below (af
 | Pie chart | `pie` | Not yet | — | — |
 | Quadrant chart | `quadrantChart` | Not yet | — | — |
 | Git graph | `gitGraph` | Yes | Commits | Arrows from parent to child |
-| C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Not yet | — | — |
-| Mindmap | `mindmap` | Not yet | — | — |
+| C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Yes | Elements (people, systems, containers, components) by alias, not boundaries | Relations |
+| Mindmap | `mindmap` | Yes | Nodes, by the ID written before their shape | Branches |
 | Timeline | `timeline` | Yes | Time points | None: straight lines |
 | Sankey | `sankey` `sankey-beta` | Not yet | — | — |
 | XY chart | `xychart` `xychart-beta` | Not yet | — | — |
 | Packet | `packet` `packet-beta` | Not yet | — | — |
 | Kanban | `kanban` | Yes | Columns and cards | None: straight lines |
-| Architecture | `architecture-beta` | Not yet (beta) | — | — |
+| Architecture | `architecture-beta` | Yes (beta) | Service and junction IDs, not groups | Edges |
 | Radar | `radar-beta` | Not yet (beta) | — | — |
 | Treemap | `treemap` `treemap-beta` | Not yet | — | — |
 | Venn | `venn-beta` | Not yet (beta) | — | — |
-| Ishikawa | `ishikawa` `ishikawa-beta` | Not yet | — | — |
-| Wardley map | `wardley-beta` | Not yet (beta) | — | — |
+| Ishikawa | `ishikawa` `ishikawa-beta` | Yes | None: items cannot be used; the effect and its causes can be lit, shown and hidden | None |
+| Wardley map | `wardley-beta` | Yes (beta) | Anchors and components, by their names in quotes | Links |
 | Cynefin | `cynefin-beta` | Not yet (beta) | — | — |
-| Tree view | `treeView-beta` | Not yet (beta) | — | — |
-| Event modeling | `eventmodeling` | Not yet | — | — |
+| Tree view | `treeView-beta` | Yes (beta) | Files and folders, and the root | None: straight lines |
+| Event modeling | `eventmodeling` | Yes | Frames | Relations |
 | Info | `info` | No: it draws only the version of Mermaid, so nothing can move | — | — |
 | ZenUML | `zenuml` | No: it is not bundled with Mermaid but added as an external diagram | — | — |
 | Railroad | `railroad-beta` `railroad-ebnf-beta` `railroad-abnf-beta` `railroad-peg-beta` | No (beta): its lines nest as a grammar rather than going from place to place | — | — |
@@ -263,9 +263,9 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `unknown-text` | A text in quotes that no part shows | The directive or event is ignored |
 | `ambiguous-text` | A text in quotes that two or more parts show | The directive or event is ignored |
 | `unknown-number` | A number past the last part | The directive or event is ignored |
-| `number-unavailable` | `#n` where the drawing does not keep the order written (a Gantt chart with `displayMode: compact` or a section with no task, a timeline with time points before its first section) | The directive or event is ignored |
-| `unsupported-name` | A part of a user journey or a timeline named without quotes (their parts have no IDs) | The directive or event is ignored |
-| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence diagram | The directive or event is ignored |
+| `number-unavailable` | `#n` where the drawing does not keep the order written (a Gantt chart with `displayMode: compact` or a section with no task, a timeline with time points before its first section, a Wardley map whose source does not give the components drawn) | The directive or event is ignored |
+| `unsupported-name` | A part of a user journey, a timeline, a tree view, an Ishikawa diagram, an event model or a Wardley map named without quotes (their parts have no IDs) | The directive or event is ignored |
+| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence diagram or an Ishikawa diagram | The directive or event is ignored |
 | `hidden-part` | An event that touches a hidden part; hiding a part an item is on | The event is ignored |
 | `unknown-item` | An event moves, changes or removes an item that is not on the diagram | The event is ignored |
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static |
@@ -348,7 +348,7 @@ Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: {
 
 ## Limitations
 
-- **The hand-drawn look** (`look: handDrawn`) is not supported in the diagrams of nodes and edges and in kanban boards; such diagrams stay static and are listed as a mistake (`unreadable-diagram`), state diagrams with composite states too (0.2.0 read them in part). Mermaid draws sequence diagrams, Gantt charts, user journeys, timelines and git graphs the same with it, so they are animated as usual.
+- **The hand-drawn look** (`look: handDrawn`) is not supported in the diagrams of nodes and edges and in kanban boards; such diagrams stay static and are listed as a mistake (`unreadable-diagram`), state diagrams with composite states too (0.2.0 read them in part). Mermaid draws sequence diagrams, Gantt charts, user journeys, timelines and git graphs the same with it, so they are animated as usual. Mindmaps, Ishikawa diagrams and C4 diagrams are animated with it too, their lit parts outlined by the borders of their hand-drawn shapes, and Mermaid draws tree views, architecture diagrams, event models and Wardley maps the same with it.
 - **Two copies of Mermaid on one page**: diagrams drawn by a copy mermaid-stepper is not attached to stay static.
 - **`securityLevel: 'sandbox'`**: Mermaid draws each diagram inside a sandboxed frame, so nothing can be laid over it; such diagrams stay static and say so.
 - **Loading late**: the `<script>` file must load before Mermaid draws the page (that is, before the page's `load` event). Diagrams drawn earlier stay static, and the console says how many.

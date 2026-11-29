@@ -1,0 +1,29 @@
+wardley-beta
+title Tea shop
+anchor Public [0.95, 0.78]
+component Cup of Tea [0.79, 0.61]
+component Tea [0.63, 0.81]
+component Hot water [0.52, 0.80]
+component Kettle [0.43, 0.35]
+component Power [0.10, 0.70]
+Public -> Cup of Tea
+Cup of Tea -> Tea
+Cup of Tea -> Hot water
+Hot water -> Kettle
+Kettle -> Power
+evolve Kettle 0.62
+
+%% @title What to build and what to buy in a tea shop
+%% @claim Following one cup down the chain shows that the kettle is no longer worth building
+%% @item N a cup tone=1 w=50
+%% @step Need: the public wants a cup of tea
+%% @do N "Public" -> "Cup of Tea"
+%% @step Water: a cup needs hot water
+%% @do N -> "Hot water"
+%% @step Kettle: hot water needs a kettle, which is still built in house
+%% @do N -> "Kettle"
+%% @do note "Kettle" built in house
+%% @step Buy: kettles are becoming a product anyone can buy
+%% @do focus "Kettle"
+%% @do flag "Kettle" ok
+%% @do note "Kettle" buy one
