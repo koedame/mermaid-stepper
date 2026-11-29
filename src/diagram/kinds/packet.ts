@@ -50,25 +50,67 @@ export function packetWritten(source: string, why: Why = unasked): Field[] | nul
   return out;
 }
 
-/** How Mermaid puts fields into rows of `perRow` bits: the blocks of each field, and how many blocks each row holds. */
-function split(list: Field[], perRow: number): { groups: number[][]; rows: number[] } {
+/** How many blocks of fields are tried, at most, when the bits of a row are worked out from the rows drawn. */
+const SPLIT_BUDGET = 200_000;
+
+/**
+ * The blocks of each field when Mermaid puts the fields into rows of `perRow` bits, if that gives
+ * the rows drawn (how many blocks each holds); `null` at the first row that differs, or past
+ * `budget` blocks. `work` counts the blocks made.
+ */
+function split(list: Field[], perRow: number, drawn: number[], budget: number): { groups: number[][] | null; work: number } {
   const groups: number[][] = [];
-  const rows: number[] = [0];
+  let row = 0;
+  let inRow = 0;
   let n = 0;
   for (const f of list) {
     const mine: number[] = [];
     for (let start = f.start; start <= f.end;) {
+      if (n >= budget || row >= drawn.length) return { groups: null, work: n };
       const rowEnd = (Math.floor(start / perRow) + 1) * perRow - 1;
       const end = Math.min(f.end, rowEnd);
       mine.push(n++);
-      rows[rows.length - 1] = (rows[rows.length - 1] as number) + 1;
-      if (end === rowEnd) rows.push(0);
+      inRow++;
+      if (end === rowEnd) {
+        if (inRow !== drawn[row]) return { groups: null, work: n };
+        row++;
+        inRow = 0;
+      }
       start = end + 1;
     }
     groups.push(mine);
   }
-  if (rows[rows.length - 1] === 0) rows.pop();
-  return { groups, rows };
+  if (inRow > 0 && inRow === drawn[row]) row++;
+  else if (inRow > 0) return { groups: null, work: n };
+  return { groups: row === drawn.length ? groups : null, work: n };
+}
+
+/**
+ * The blocks of each field, with the bits of a row worked out from the rows drawn (how many blocks
+ * each holds). The fields cover the bits from 0 on with no gap (Mermaid draws no other), so with
+ * `m` rows, a row holds `perRow` bits where `m` rows are what `perRow` makes of all the bits, and
+ * the first row ends in the field its last block is of: only the values these leave are tried, each
+ * up to the first row that differs, and within a budget of blocks; `null` when none gives the rows.
+ */
+function byRows(list: Field[], drawn: number[]): number[][] | null {
+  const bits = (list[list.length - 1]?.end ?? -1) + 1;
+  const m = drawn.length;
+  if (bits <= 0 || m === 0) return null;
+  let lo = bits;
+  let hi = bits;
+  if (m > 1) {
+    const ends = list[(drawn[0] as number) - 1];
+    if (!ends) return null;
+    lo = Math.max(Math.ceil(bits / m), ends.start + 1);
+    hi = Math.min(Math.floor((bits - 1) / (m - 1)), ends.end + 1);
+  }
+  let budget = SPLIT_BUDGET;
+  for (let perRow = lo; perRow <= hi && budget > 0; perRow++) {
+    const s = split(list, perRow, drawn, budget);
+    if (s.groups) return s.groups;
+    budget -= Math.max(1, s.work);
+  }
+  return null;
 }
 
 interface Block {
@@ -82,6 +124,8 @@ interface Block {
 }
 
 export function readPacket(svg: SVGSVGElement, written: Field[] | null, why: Why = unasked): DiagramMap | null {
+  // A row's first block is the first one met in its <g>.
+  const rowsSeen = new Set<Element | null>();
   const blocks: Block[] = ownElements<SVGRectElement>(svg, 'rect.packetBlock').map((rect) => {
     // A block's label and bit numbers are the texts after its rect, up to the next rect.
     const texts: SVGTextElement[] = [];
@@ -89,8 +133,9 @@ export function readPacket(svg: SVGSVGElement, written: Field[] | null, why: Why
       if (el instanceof SVGTextElement) texts.push(el);
     }
     const numbers = texts.filter((t) => t.matches('.packetByte')).map((t) => Number(drawnText(t))).filter((n) => Number.isInteger(n));
-    const row = Array.from(rect.parentElement?.children ?? []).filter((el) => el.matches('rect.packetBlock'));
-    return { rect, texts, label: texts.find((t) => t.matches('.packetLabel')) ?? null, bits: numbers.length > 0 ? [Math.min(...numbers), Math.max(...numbers)] : null, first: row[0] === rect };
+    const first = !rowsSeen.has(rect.parentElement);
+    rowsSeen.add(rect.parentElement);
+    return { rect, texts, label: texts.find((t) => t.matches('.packetLabel')) ?? null, bits: numbers.length > 0 ? [Math.min(...numbers), Math.max(...numbers)] : null, first };
   });
   if (blocks.length === 0) return null;
   const list = written;
@@ -119,11 +164,7 @@ export function readPacket(svg: SVGSVGElement, written: Field[] | null, why: Why
       if (b.first || rows.length === 0) rows.push(0);
       rows[rows.length - 1] = (rows[rows.length - 1] as number) + 1;
     }
-    const last = list[list.length - 1]?.end ?? 0;
-    for (let perRow = 1; perRow <= last + 1 && !groups; perRow++) {
-      const s = split(list, perRow);
-      if (s.rows.length === rows.length && s.rows.every((c, i) => c === rows[i])) groups = s.groups;
-    }
+    groups = byRows(list, rows);
     if (!groups) return why('the fields of the source do not give the rows of blocks Mermaid drew, whatever the bits of a row');
   }
 

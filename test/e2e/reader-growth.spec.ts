@@ -1,0 +1,65 @@
+import { test, expect, waitForDone } from './support/fixtures';
+import { scriptPage } from './support/pages';
+
+/*
+ * How the time the library takes to read a drawing grows with what the source writes: many
+ * statements of one kind, or a large value in its settings. Each source is drawn by Mermaid at a
+ * small and a large size, and the library is attached to each (Mermaid's own drawing left out):
+ * its time may grow at most twice as fast as the size, so that a reading that takes the square of
+ * the size fails on any machine. Where the size should not matter at all (a setting), the limit is
+ * twice the time at the small size.
+ */
+
+interface Case {
+  what: string;
+  /** The source at size `n`, with a script. */
+  make: (n: number) => string;
+  sizes: [number, number];
+  /** How many times the time may grow; twice the ratio of the sizes when not given. */
+  limit?: number;
+}
+
+const step = (target: string) => `  %% @step s\n  %% @do focus ${target}`;
+
+const CASES: Case[] = [
+  {
+    what: 'a packet diagram puts many fields in one row (a row of 100,000 bits)',
+    make: (n) => ['---', 'config:', '  packet:', '    bitsPerRow: 100000', '---', 'packet-beta', ...Array.from({ length: n }, () => '  +1: "a"'), step('#1')].join('\n'),
+    sizes: [250, 1500],
+  },
+  {
+    what: 'a packet diagram without bit numbers has rows of many bits',
+    make: (n) => ['---', 'config:', '  packet:', '    showBits: false', `    bitsPerRow: ${n}`, '---', 'packet-beta', `  0-${10 * n - 1}: "x"`, step('#1')].join('\n'),
+    sizes: [1000, 1000000],
+    limit: 2,
+  },
+  {
+    what: 'a Wardley map has many labelled links, and one with an empty label',
+    make: (n) => ['wardley-beta', 'component a [0.10, 0.10]', 'component b [0.90, 0.90]', "a+''>b", ...Array.from({ length: n }, () => "a+'x'>b"), step('"a"')].join('\n'),
+    sizes: [100, 800],
+  },
+];
+
+for (const { what, make, sizes, limit } of CASES) {
+  test(`when ${what}, the time to read it grows no faster than the source`, async ({ page, site }) => {
+    test.setTimeout(240_000);
+    const [small, large] = sizes;
+    // Drawn without the library, so that nothing attaches before the library is timed attaching it.
+    const plain = (n: number) => make(n).split('\n').filter((l) => !/^\s*%%\s*@/.test(l)).join('\n');
+    await site.open(scriptPage({
+      diagrams: [],
+      harness: true,
+      init: { startOnLoad: false, maxTextSize: 1_000_000, maxEdges: 10_000 },
+      script: `(async () => { for (const [id, src] of [['few', ${JSON.stringify(plain(small))}], ['many', ${JSON.stringify(plain(large))}]]) { const r = await mermaid.render(id + '-svg', src); document.body.insertAdjacentHTML('beforeend', '<div id="' + id + '">' + r.svg + '</div>'); } window.done = true; })();`,
+    }));
+    await page.waitForFunction(() => window.done === true, null, { timeout: 200_000 });
+    const few = await page.evaluate((src) => window.__T.attachCost('#few', src), make(small));
+    const many = await page.evaluate((src) => window.__T.attachCost('#many', src), make(large));
+    const most = limit ?? 2 * (large / small);
+    const ratio = (many.ms + 20) / (few.ms + 20);
+    const said = `${few.ms.toFixed(1)} ms at ${small}, ${many.ms.toFixed(1)} ms at ${large}: ${ratio.toFixed(1)} times, at most ${most}`;
+    test.info().annotations.push({ type: 'attach', description: said });
+    expect([few.errors, many.errors]).toEqual([[], []]);
+    expect(ratio, said).toBeLessThanOrEqual(most);
+  });
+}
