@@ -57,6 +57,11 @@ export const DEPART = 0.1;
 export const DECIDE = 0.32;
 export const ARRIVE = 0.8;
 
+/** Adds the parts not in a list yet, in their order: a part named twice in a step is read out once. */
+function addOnce(list: string[], parts: string[]): void {
+  for (const p of parts) if (!list.includes(p)) list.push(p);
+}
+
 function touchOf(touches: Map<string, Touch>, id: string): Touch {
   let t = touches.get(id);
   if (!t) {
@@ -131,10 +136,10 @@ export function planSteps(script: Script, worlds: World[]): { plans: StepPlan[];
         case 'focus':
         case 'show':
           for (const p of e.parts) active.add(p);
-          (e.type === 'focus' ? focused : shown).push(...e.parts);
+          addOnce(e.type === 'focus' ? focused : shown, e.parts);
           break;
         case 'hide':
-          hidden.push(...e.parts);
+          addOnce(hidden, e.parts);
           break;
       }
     }

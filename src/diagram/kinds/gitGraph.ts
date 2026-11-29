@@ -121,7 +121,8 @@ export function readGitGraph(svg: SVGSVGElement): DiagramMap | null {
       if (text === '') continue;
       const c = byId.get(text) ?? nearest(box(e));
       if (!c) continue;
-      c.text = text;
+      // The label of a commit written with no ID is an ID made at random, different at each drawing: not a text to name it by.
+      c.text = AUTO_ID.test(text) ? null : text;
       c.with.push(e);
     }
     closeTag();

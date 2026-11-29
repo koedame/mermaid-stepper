@@ -121,6 +121,19 @@ test('when a step lights, shows or hides parts, the screen reader hears which, a
   expect(await page.evaluate(() => document.querySelector('#d1 [data-ms-part="stage"]')!.getAttribute('aria-label'))).toBe('Three nodes. Some parts appear in later steps; the Mermaid view shows the whole diagram.');
 });
 
+test('when a step names a part twice, names many, or names a commit written without an ID or a part with a long text, the screen reader hears each part once, five at most, the commit by its number, and the text cut at a whole character', async ({ page, site }) => {
+  const live = async (source: string) => {
+    await open(page, site, source);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+    await page.evaluate(() => window.mermaidStepper.players[0]!.goto(1));
+    return page.evaluate(() => document.querySelector('#d1 .ms-live')?.textContent);
+  };
+  expect(await live(['flowchart LR', '  a[Start] --> b[Middle]', '  %% @step One', '  %% @do focus b', '  %% @do focus b', '  %% @do focus "Middle" a'].join('\n'))).toBe('One. Look at: Middle and Start.');
+  expect(await live(['gitGraph', '  commit', '  commit id: "named"', '  %% @step One', '  %% @do focus #1 #2'].join('\n'))).toBe('One. Look at: commit 1 and named.');
+  expect(await live(['sequenceDiagram', ...Array.from({ length: 100 }, (_, k) => `  A->>B: m${k}`), '  %% @step One', '  %% @do focus #1..'].join('\n'))).toBe('One. Look at: m0, m1, m2, m3, m4 and 95 more.');
+  expect(await live(['flowchart LR', `  a["${'😀'.repeat(50)}"]`, '  %% @step One', '  %% @do focus a'].join('\n'))).toBe(`One. Look at: ${'😀'.repeat(39)}….`);
+});
+
 test('when the system asks for reduced motion, a part shown or hidden at a step is drawn at once as it ends', async ({ page, site }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await open(page, site, CACHE);

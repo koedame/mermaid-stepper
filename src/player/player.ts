@@ -7,7 +7,7 @@ import { buildTimeline, Notes } from '../script/timeline.js';
 import { isError, parseEvent } from '../script/event.js';
 import { syntaxOf } from '../script/kinds.js';
 import { isGraphKind } from '../diagram/kinds/graph.js';
-import { partName, resolveParts, structureOf } from './resolve.js';
+import { cut, partName, resolveParts, structureOf } from './resolve.js';
 import { sortErrors } from '../script/parse.js';
 import { Budget } from '../script/budget.js';
 import { toNumber } from '../script/options.js';
@@ -917,8 +917,9 @@ export class Player {
     const names = (keys: string[]): string => {
       const said = keys.slice(0, SAID_PARTS).map((k) => {
         const p = byKey.get(k);
-        const name = p ? (p.text ?? p.id ?? partName(p)) : k;
-        return name.length > SAID_NAME ? `${name.slice(0, SAID_NAME - 1)}…` : name;
+        // A part with no text and no ID (a commit written without one) is read out by its role and number.
+        const name = p ? (p.text ?? p.id ?? (p.number !== null ? `${p.role} ${p.number}` : partName(p))) : k;
+        return cut(name, SAID_NAME);
       });
       const more = keys.length - said.length;
       return more > 0 ? `${said.join(', ')} and ${more} more` : said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said.join('');
