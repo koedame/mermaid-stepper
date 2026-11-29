@@ -617,6 +617,18 @@ test('when a Gantt source has a section with no title to show and a section whos
   expect((await drawnGantt(page)).bars).toEqual({ a: true, b: false });
 });
 
+test('when a Gantt chart has a section with no task, or its source asks for a compact chart whose tasks do not share rows, #n names the task written n-th', async ({ page, site }) => {
+  const empty = ['gantt', '  dateFormat YYYY-MM-DD', '  section Empty', '  section Full', '    One :a, 2024-01-01, 1d', '    Two :b, 2024-01-02, 1d', '  %% @step s', '  %% @do hide #2'].join('\n');
+  const compact = ['---', 'displayMode: compact', '---', 'gantt', '  dateFormat YYYY-MM-DD', '  section S', '    Late :b, 2024-01-05, 5d', '    Early :a, 2024-01-01, 20d', '  %% @step s', '  %% @do hide #1'].join('\n');
+  for (const [source, hidden] of [[empty, 'b'], [compact, 'b']] as const) {
+    await open(page, site, source);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+    await at(page, 1);
+    const { bars } = await drawnGantt(page);
+    expect(Object.entries(bars).filter(([, shown]) => !shown).map(([id]) => id)).toEqual([hidden]);
+  }
+});
+
 test('when two Gantt tasks are given one ID, each bar is hidden with its own text, and naming that ID is ambiguous-id', async ({ page, site }) => {
   const source = ['gantt', '  dateFormat YYYY-MM-DD', '  section A', '    t1 :x, 2024-01-01, 1d', '  section B', '    t2 :x, 2024-01-02, 1d', '  %% @step One', '  %% @do hide #1', '  %% @step Two', '  %% @do show #1', '  %% @do hide #2', '  %% @step Three', '  %% @do focus x'].join('\n');
   await open(page, site, source);
