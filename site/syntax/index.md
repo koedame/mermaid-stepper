@@ -22,6 +22,8 @@ flowchart LR
   %% @do A -> done
 ```
 
+<ScriptColours />
+
 ## The rules
 
 <!--@include: ../../docs/syntax.md#lines-->

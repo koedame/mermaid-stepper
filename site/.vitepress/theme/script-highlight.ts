@@ -240,6 +240,6 @@ export const KEY: { samples: [Kind, string][]; meaning: string }[] = [
   { samples: [['node', 'q']], meaning: 'Node ID' },
   { samples: [['word', '->'], ['word', 'not']], meaning: 'Arrow or event word' },
   { samples: [['value', '2'], ['value', 'play']], meaning: 'Number or other value' },
-  { samples: [['name', 'Arrive'], ['text', 'A joins the queue']], meaning: 'Text: the name of a step (in bold) and its caption, a title, a label' },
+  { samples: [['name', 'Arrive'], ['text', 'joins the queue']], meaning: 'Text: the name of a step (in bold) and its caption, a title, a label' },
   { samples: [['comment', '%% memo']], meaning: 'A comment that is not part of the script, or what follows a directive when it cannot be read' },
 ];
