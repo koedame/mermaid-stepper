@@ -4,12 +4,12 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
 import { parse } from '../../src/script/parse.js';
-import type { Script } from '../../src/script/types.js';
 import { LEGEND_TEXT } from '../../src/player/legend.js';
 import { DIRECTIVES, EFFECTS, ERROR_KINDS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES } from '../../src/script/vocabulary.js';
 import { LIMITS } from '../../src/script/types.js';
 import { DIAGRAM_POINTS, EDGE_POINTS } from '../../src/diagram/read.js';
 import { codeBlocks, markedLists, markedTableRows, relativeLinks } from '../support/markdown.js';
+import { inDiagram, scriptNodes } from '../support/script-nodes.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SKILL = 'skills/mermaid-stepper/SKILL.md';
@@ -44,26 +44,6 @@ const REQUIRED: Record<string, string[]> = {
   [SYNTAX]: Object.keys(ACCEPTED),
   'README.md': ['directives', 'options', 'node-event-words', 'error-kinds', 'effects'],
 };
-
-/** Every node ID a script names. */
-function scriptNodes(script: Script): string[] {
-  const nodes = [...script.caps.map((c) => c.node), ...script.notes.map((n) => n.node), ...script.items.flatMap((d) => (d.at === null ? [] : [d.at]))];
-  for (const e of script.steps.flatMap((s) => s.events)) {
-    if (e.type === 'move') nodes.push(...(e.from === null ? [] : [e.from]), e.to, ...e.not);
-    else if (e.type === 'bounce') nodes.push(...(e.from === null ? [] : [e.from]), e.via, ...(e.to === null ? [] : [e.to]));
-    else if (e.type === 'at') nodes.push(e.node);
-    else if (e.type === 'copy') nodes.push(e.to);
-    else if (e.type === 'busy' || e.type === 'flag' || e.type === 'note') nodes.push(e.node);
-  }
-  return nodes;
-}
-
-/** True when `id` is written as a whole word in the lines of the diagram that are not comments. */
-function inDiagram(source: string, id: string): boolean {
-  const code = source.split('\n').filter((l) => !/^\s*%%/.test(l)).join('\n');
-  const escaped = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(?<![\\w])${escaped}(?![\\w])`).test(code);
-}
 
 /** Files that llms.txt must point to; a directory counts when a link points into it. */
 const LLMS_TARGETS = ['README.md', SYNTAX, SKILL, 'examples/'];
