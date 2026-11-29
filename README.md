@@ -220,7 +220,7 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 They are checked before anything is played through or drawn. Steps added with `push()` count towards the same limits, after they are added.
 
 <!-- list: limits -->
-| | Limit |
+| Limit on | Limit |
 |---|---|
 | Steps | 500 |
 | Items (declared and appearing) | 200 |

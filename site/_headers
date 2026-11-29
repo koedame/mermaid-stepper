@@ -17,6 +17,9 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()
-# For agents: llms.txt is Markdown in UTF-8 (Cloudflare sends text/plain without a charset).
+# For agents: llms.txt is Markdown in UTF-8 (Cloudflare sends text/plain without a charset), and so is the
+# Markdown version of each page (<page>.md, named in the page's <head>).
 /llms.txt
   Content-Type: text/plain; charset=utf-8
+/*.md
+  Content-Type: text/markdown; charset=utf-8
