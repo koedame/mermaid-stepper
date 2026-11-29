@@ -1,0 +1,24 @@
+usecase-beta
+direction LR
+actor customer
+actor clerk
+systemBoundary Shop
+  browse("Browse catalogue")
+  checkout("Check out")
+  refund("Handle refund")
+end
+customer --> browse
+customer --> checkout
+clerk --> refund
+
+%% @title A visit to the shop
+%% @claim A customer browses and checks out; a refund is the clerk's own use case
+%% @item v Visit at=customer
+%% @step Browse: the customer looks around
+%% @do v ~> browse
+%% @step Check out: and buys
+%% @do v -> checkout
+%% @do busy checkout 1 paying
+%% @do v ok
+%% @step Refund: later, the clerk handles a refund
+%% @do R clerk -> refund

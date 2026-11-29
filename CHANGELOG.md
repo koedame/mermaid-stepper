@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.2.0 (unreleased)
+
+- Animate seven more types of Mermaid diagram with the same script: class, ER, requirement and block diagrams, swimlanes (`swimlane-beta`), and, with Mermaid 12, use case diagrams (`usecase-beta`) and agentflows (`agentflow-beta`; `agentflow` from Mermaid 12.4). `flowchart-elk` is read as a flowchart. Places are named by the IDs written in the source (class, entity, requirement and element names, block, node, actor and use case IDs), and items follow the lines Mermaid draws between them. The README, the syntax page, the skill and `llms.txt` list every type of Mermaid diagram with whether it is animated, what its places are and which lines items follow, and there is an example of each new type in `examples/`.
+- Each type takes its direction where Mermaid does: after the first word for flowcharts, swimlanes and agentflows; from the last `direction` line outside `{ … }` blocks for state, class, ER, requirement and use case diagrams (a use case diagram is left to right without one); a block diagram has none, and its items wait as in a left-to-right diagram.
+- A lit relation of a class, ER or requirement diagram keeps its own end marks (an inheritance triangle, a cardinality) in the item's tone, rather than an arrowhead the way the item goes.
+- `@option spacing wide` widens each type with that type's own Mermaid settings; swimlanes keep their lanes and block diagrams their grid, with wider gaps.
+- With a Mermaid that does not know a first word (`usecase-beta` or `agentflow-beta` with Mermaid 11, `agentflow` before Mermaid 12.4), a scripted diagram is listed as `unsupported-diagram`, with the release the word needs.
+- An edge to a block that holds other blocks, or (in a flowchart, a swimlane or an agentflow) to a subgraph, is not followed: it used to be read as an edge to a block or node near its end, which ELK puts close to it.
+- New mistake `script-in-front-matter`: a script line at the start of a line inside the front matter (`---` … `---` at the top), which Mermaid cannot read as YAML, so it fails to draw the diagram, of any type. `%% @` in an indented line, a YAML comment or a quoted value of the front matter is YAML text, and is no longer read as script or as `trailing-script`. The front matter ends where Mermaid ends it (at the next line that is `---` at its start), and front matter that is not closed is said to be not closed.
+- A quoted name in an event (a place whose name has a space) is a `bad-do` that says such a place cannot be named.
+- Opening a large diagram is quicker: the points along an edge are read only when an item uses the edge or waits near it.
+- Fixed: a state diagram with more than one `direction` line outside composite states took its direction from the first of them, while Mermaid lays it out by the last. Items now wait on the sides that match the drawing.
+- Fixed: the fill of a node is read from the first shape of it that is seen, not from a group of shapes or a hidden box, so a lit node keeps its label readable however its box is drawn.
+
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-2iKlNrCo7UKHunKmEjrKajpbx30QnvhcXkfzPXmaDjmVCbXawvt3rbCpxhtS0cOj`
+
 ## 0.1.0 (2026-11-29)
 
 First release.

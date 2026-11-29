@@ -47,9 +47,15 @@ function pageBackground(from: Element): string {
   return 'rgb(255, 255, 255)';
 }
 
-/** The opaque fill of a node's shape, or `null`. */
+const SHAPE = 'rect, polygon, circle, ellipse, path';
+
+/**
+ * The opaque fill of a node's shape, or `null`. The shape is the first one in the node (inside its
+ * box when the box is a group of shapes, as a class's is), but never one in its label, nor one that
+ * is not seen (the box a use case actor is measured by).
+ */
 function fillOf(node: DiagramNode): Rgba | null {
-  const shape = node.element.querySelector('.label-container, rect, polygon, circle, ellipse, path');
+  const shape = Array.from(node.element.querySelectorAll(SHAPE)).find((el) => !el.closest('g.label') && getComputedStyle(el).opacity !== '0');
   const fill = shape ? parse(getComputedStyle(shape).fill) : null;
   return fill && fill[3] > 0.5 ? fill : null;
 }

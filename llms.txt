@@ -1,8 +1,8 @@
 # mermaid-stepper
 
-> Step-by-step animation for Mermaid flowcharts and state diagrams, written as `%% @` comment lines.
+> Step-by-step animation for Mermaid diagrams, written as `%% @` comment lines.
 
-mermaid-stepper is a JavaScript library that turns an ordinary Mermaid `flowchart` or `stateDiagram-v2` into a diagram you can step through and play. The animation is a script in Mermaid comment lines that start with `%% @`: items move along the arrows, queue up, get turned away, or take one path and not the other. Because the script is only comments, the same source still renders as a static diagram in any Mermaid tool. It loads with one `<script>` line after Mermaid, or from npm next to Mermaid or in place of it, and `parse(source)` checks a script without a browser.
+mermaid-stepper is a JavaScript library that turns an ordinary Mermaid diagram (a flowchart, a state, class, ER, requirement, block or swimlane diagram, and with Mermaid 12 a use case diagram or an agentflow) into a diagram you can step through and play. The animation is a script in Mermaid comment lines that start with `%% @`: items move along the arrows, queue up, get turned away, or take one path and not the other. Because the script is only comments, the same source still renders as a static diagram in any Mermaid tool. It loads with one `<script>` line after Mermaid, or from npm next to Mermaid or in place of it, and `parse(source)` checks a script without a browser.
 
 ## Docs
 
@@ -12,9 +12,58 @@ mermaid-stepper is a JavaScript library that turns an ordinary Mermaid `flowchar
 
 A page that shows diagrams written by others can call `install(mermaid, { enforce: { mode: 'step' } })`, so that no diagram plays by itself; a diagram that plays by itself can always be paused, and each of its steps lasts at least 0.2 seconds.
 
+## Diagram types
+
+A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are named by the IDs written in the source, never by labels, and items follow the lines Mermaid draws between them. A place whose name has a space (a quoted requirement, element or entity name, a class name in backquotes) is drawn, but a script cannot name it: give it a name without spaces. A generic class such as `List~T~` is named `List`. With Mermaid 11, a relation of a class, ER or requirement diagram from a node to itself cannot be followed (Mermaid draws it in pieces). "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
+
+<!-- list: diagram-types -->
+| Diagram | First words | Animated | Places (what a script names) | Lines items follow |
+|---|---|---|---|---|
+| Flowchart | `flowchart` `graph` `flowchart-elk` | Yes | Node IDs, not subgraphs | Arrows |
+| State diagram | `stateDiagram-v2` `stateDiagram` | Yes | State IDs, not composite states or `[*]` | Transitions |
+| Class diagram | `classDiagram` `classDiagram-v2` | Yes | Class names | Relations |
+| ER diagram | `erDiagram` | Yes | Entity names | Relationships |
+| Requirement diagram | `requirementDiagram` | Yes | Requirement and element names | Relationships (`satisfies`, `verifies`…) |
+| Block diagram | `block-beta` `block` | Yes | Block IDs, not blocks that hold other blocks | Arrows |
+| Swimlane | `swimlane-beta` | Yes (beta) | Node IDs, not lanes | Arrows |
+| Use case diagram | `usecase-beta` | Mermaid 12 only (beta) | Actor and use case IDs, not system boundaries | Arrows |
+| Agentflow | `agentflow-beta` `agentflow` | Mermaid 12 only (`agentflow` from 12.4.0) | Node IDs, not flows | Arrows |
+| Sequence diagram | `sequenceDiagram` | Not yet | — | — |
+| Gantt | `gantt` | Not yet | — | — |
+| User journey | `journey` | Not yet | — | — |
+| Pie chart | `pie` | Not yet | — | — |
+| Quadrant chart | `quadrantChart` | Not yet | — | — |
+| Git graph | `gitGraph` | Not yet | — | — |
+| C4 | `C4Context` `C4Container` `C4Component` `C4Dynamic` `C4Deployment` | Not yet | — | — |
+| Mindmap | `mindmap` | Not yet | — | — |
+| Timeline | `timeline` | Not yet | — | — |
+| Sankey | `sankey` `sankey-beta` | Not yet | — | — |
+| XY chart | `xychart` `xychart-beta` | Not yet | — | — |
+| Packet | `packet` `packet-beta` | Not yet | — | — |
+| Kanban | `kanban` | Not yet | — | — |
+| Architecture | `architecture-beta` | Not yet (beta) | — | — |
+| Radar | `radar-beta` | Not yet (beta) | — | — |
+| Treemap | `treemap` `treemap-beta` | Not yet | — | — |
+| Venn | `venn-beta` | Not yet (beta) | — | — |
+| Ishikawa | `ishikawa` `ishikawa-beta` | Not yet | — | — |
+| Wardley map | `wardley-beta` | Not yet (beta) | — | — |
+| Cynefin | `cynefin-beta` | Not yet (beta) | — | — |
+| Tree view | `treeView-beta` | Not yet (beta) | — | — |
+| Event modeling | `eventmodeling` | Not yet | — | — |
+| Info | `info` | No: it draws only the version of Mermaid, so nothing can move | — | — |
+| ZenUML | `zenuml` | No: it is not bundled with Mermaid but added as an external diagram | — | — |
+| Railroad | `railroad-beta` `railroad-ebnf-beta` `railroad-abnf-beta` `railroad-peg-beta` | No (beta): its lines nest as a grammar rather than going from place to place | — | — |
+
 ## Examples
 
 - [Queue](examples/queue.mmd): a queue in front of a worker fills up and turns requests away (flowchart)
 - [Approval](examples/approval.mmd): a claim is sent back and approved on the second submission (state diagram)
 - [CPU](examples/cpu.mmd): instructions go round the fetch, decode, execute and advance loop (flowchart)
 - [Cache](examples/cache.mmd): the second request is answered from the cache without the database (flowchart)
+- [Class](examples/class.mmd): a call goes down from a controller to the database and the order comes back up (class diagram)
+- [ER](examples/er.mmd): one customer row leads to its orders and each order to its line items (ER diagram)
+- [Requirement](examples/requirement.mmd): a requirement is met by an element and proven by a test (requirement diagram)
+- [Block](examples/block.mmd): a request passes the parts of a web system in turn (block diagram)
+- [Swimlane](examples/swimlane.mmd): an order passes from the customer to the shop and the warehouse (swimlane)
+- [Use case](examples/usecase.mmd): a customer browses and checks out (use case diagram, Mermaid 12)
+- [Agentflow](examples/agentflow.mmd): a draft goes back to the writer until it is accurate (agentflow, Mermaid 12)

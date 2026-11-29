@@ -1,0 +1,36 @@
+erDiagram
+  direction LR
+  CUSTOMER {
+    int id PK
+    string name
+  }
+  ORDER {
+    int id PK
+    int customer_id FK
+  }
+  LINE_ITEM {
+    int order_id FK
+    string product
+  }
+  CUSTOMER ||--o{ ORDER : places
+  ORDER ||--|{ LINE_ITEM : contains
+
+  %% @title Following the joins
+  %% @claim One customer row leads to each of its orders, and each order to its line items
+  %% @item c customer 42 at=CUSTOMER w=96
+  %% @step Customer: start from one customer
+  %% @do note CUSTOMER id = 42
+  %% @step Join: an order has customer_id 42
+  %% @do c -> ORDER
+  %% @do c = order 7
+  %% @step Many: so does a second order
+  %% @do c copy o9 -> ORDER
+  %% @do o9 = order 9
+  %% @step Line items: order 7 has two
+  %% @do c copy i1 -> LINE_ITEM
+  %% @do c copy i2 -> LINE_ITEM
+  %% @do i1 = pen
+  %% @do i2 = ink
+  %% @step Line items: order 9 has one
+  %% @do o9 copy i3 -> LINE_ITEM
+  %% @do i3 = paper

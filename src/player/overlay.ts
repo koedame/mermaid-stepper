@@ -125,9 +125,11 @@ export class Overlay {
   /** The box of the text that may show under each node: its notes and the labels of its bars. */
   private readonly notes = new Map<string, Box>();
   /** Mermaid's edges, each with the box around it, which items should rather not cover. */
-  private readonly lines: { box: Box; points: Point[] }[];
+  private readonly lines: DiagramEdge[];
   /** For each node, the distance from the centre of one item to the next at full size: the width of the widest item it has. */
   private readonly pitches = new Map<string, number>();
+  /** The width of each edge's line as Mermaid drew it, before any is lit; read only where edge ends are notation. */
+  private readonly widths = new Map<DiagramEdge, number>();
 
   /**
    * `scope` is a selector for the player's own wrapper around the SVG. The highlight rules are
@@ -139,7 +141,8 @@ export class Overlay {
     this.edges = scene.map.edges;
     this.direction = scene.script.direction;
     this.texts = [...scene.map.labels, ...scene.map.titles];
-    this.lines = scene.map.edges.map((e) => ({ box: bounds(e.points), points: e.points }));
+    this.lines = scene.map.edges;
+    if (scene.map.notation) for (const e of scene.map.edges) this.widths.set(e, parseFloat(getComputedStyle(e.element).strokeWidth) || 1);
     for (const c of scene.script.caps) this.caps.set(c.node, c.value);
     this.group = svgEl('g', { class: 'ms-overlay' });
     this.style = svgEl('style', {}, this.group);
@@ -167,6 +170,7 @@ export class Overlay {
     this.placeItems();
     this.indexBars();
     this.createItems();
+    this.readPaths();
   }
 
   /** Replaces the played-out script (after steps are pushed). Where items wait is worked out again. */
@@ -175,6 +179,22 @@ export class Overlay {
     this.placeItems();
     this.indexBars();
     this.createItems();
+    this.readPaths();
+  }
+
+  /**
+   * Reads the points of the edges the script's items travel along, now rather than in the first
+   * picture of the step that uses them, so that a step does not start late. Other edges are read
+   * only if an item waits near them.
+   */
+  private readPaths(): void {
+    for (const plan of this.scene.plans) {
+      for (const m of plan.moves) {
+        if (m.copy) continue;
+        this.path(m.from, m.via ?? m.to);
+        for (const x of m.not) if (this.boxes.has(x)) this.path(m.from, x);
+      }
+    }
   }
 
   private indexBars(): void {
@@ -378,8 +398,9 @@ export class Overlay {
   /** How many of Mermaid's edges pass through a box. */
   private crossings(region: Box): number {
     let count = 0;
-    for (const { box, points } of this.lines) {
-      if (!meets(region, box)) continue;
+    for (const edge of this.lines) {
+      if (!meets(region, edge.box)) continue;
+      const points = edge.points;
       for (let k = 1; k < points.length; k++) {
         if (crosses(region, points[k - 1] as Point, points[k] as Point)) {
           count++;
@@ -587,11 +608,16 @@ export class Overlay {
 
   /**
    * A copy of an arrowhead in an item's tone. `flip` points it the other way, for travel against
-   * the edge. `null` when the arrowhead is not in the drawing (the edge then keeps its own).
+   * the edge. `null` when the arrowhead is not in the drawing (the edge then keeps its own). Where
+   * the ends of edges are notation, a mark keeps its shape and size: a hollow one (an inheritance
+   * triangle, the circle of "zero or more") stays hollow, with only its lines and the parts filled in
+   * the colour of its lines in the tone, and one sized by the edge's line (`width`) keeps the size it
+   * was drawn at, rather than growing with the lit edge's thicker line.
    */
-  private toneMarker(id: string | null, tone: number, flip = false): string | null {
+  private toneMarker(id: string | null, tone: number, flip = false, width = 1): string | null {
     if (!id) return 'none';
-    const key = `${id}-ms${tone}${flip ? 'r' : ''}`;
+    const notation = this.scene.map.notation;
+    const key = `${id}-ms${tone}${flip ? 'r' : ''}${notation ? `-w${width}` : ''}`;
     const known = this.tonedMarkers.get(key);
     if (known !== undefined) return known;
     // Only an arrowhead Mermaid defined itself, never one inside a label.
@@ -606,17 +632,27 @@ export class Overlay {
     if (flip) copy.setAttribute('orient', 'auto-start-reverse');
     const vb = (copy.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
     const K = 1.4;
-    if (vb.length === 4 && vb.every(Number.isFinite)) {
+    if (notation) {
+      if (copy.getAttribute('markerUnits') !== 'userSpaceOnUse') {
+        copy.setAttribute('markerUnits', 'userSpaceOnUse');
+        copy.setAttribute('markerWidth', String((Number(copy.getAttribute('markerWidth')) || 3) * width));
+        copy.setAttribute('markerHeight', String((Number(copy.getAttribute('markerHeight')) || 3) * width));
+      }
+    } else if (vb.length === 4 && vb.every(Number.isFinite)) {
       const refX = Number(copy.getAttribute('refX')) || 0;
       const tip = /End/.test(id) ? (vb[0] as number) + (vb[2] as number) : (vb[0] as number);
       copy.setAttribute('refX', String(tip - (tip - refX) / K));
       copy.setAttribute('markerWidth', String((Number(copy.getAttribute('markerWidth')) || 8) * K));
       copy.setAttribute('markerHeight', String((Number(copy.getAttribute('markerHeight')) || 8) * K));
     }
-    for (const child of Array.from(copy.querySelectorAll<SVGElement>('*'))) {
-      child.style.setProperty('fill', toneVar(tone), 'important');
+    const originals = Array.from(source.querySelectorAll<SVGElement>('*'));
+    Array.from(copy.querySelectorAll<SVGElement>('*')).forEach((child, k) => {
+      const original = originals[k];
+      const style = original ? getComputedStyle(original) : null;
+      const solid = !notation || !style || style.fill === style.stroke || style.stroke === 'none';
+      if (solid) child.style.setProperty('fill', toneVar(tone), 'important');
       child.style.setProperty('stroke', toneVar(tone), 'important');
-    }
+    });
     this.defs.appendChild(copy);
     const url = `url(#${CSS.escape(key)})`;
     this.tonedMarkers.set(key, url);
@@ -674,9 +710,10 @@ export class Overlay {
       const node = this.scene.map.nodes.get(id);
       if (node?.element.id && plan?.active.includes(id)) {
         const n = `${this.scope} #${CSS.escape(node.element.id)}`;
-        const shapes = ['> rect', '> polygon', '> circle', '> ellipse', '> path', '.label-container', '.label-container > path'].map((s) => `${n} ${s}`).join(', ');
+        const { shapes, outlines } = this.scene.map.paint;
         const paint = this.paintOf(id, tone);
-        rules.push(`${shapes} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important;${paint.fill === null ? '' : ` fill: ${paint.fill} !important;`} }`);
+        rules.push(`${shapes.map((s) => `${n} ${s}`).join(', ')} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important;${paint.fill === null ? '' : ` fill: ${paint.fill} !important;`} }`);
+        if (outlines.length > 0) rules.push(`${outlines.map((s) => `${n} ${s}`).join(', ')} { stroke: ${paint.stroke} !important; stroke-width: 2.5px !important; }`);
       }
       const bar = step > 0 ? this.bars.get(id)?.find((b) => step >= b.start && step < b.start + b.count) : undefined;
       const working = !!bar && !(step === bar.start + bar.count - 1 && t >= 1);
@@ -809,9 +846,12 @@ export class Overlay {
       rules.push(`${sel} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important; stroke-dasharray: 5 5 !important; }`);
     } else {
       const anyEnd = this.edges.find((x) => x.markerEnd)?.markerEnd ?? null;
-      // One-way travel shows a head only at the end it goes to; a round trip keeps the edge's own heads.
-      const start = oneWay ? (forward ? 'none' : this.toneMarker(edge.markerEnd ?? anyEnd, tone, true)) : this.toneMarker(edge.markerStart, tone);
-      const end = oneWay ? (forward ? this.toneMarker(edge.markerEnd ?? anyEnd, tone) : 'none') : this.toneMarker(edge.markerEnd, tone);
+      // One-way travel shows a head only at the end it goes to; a round trip keeps the edge's own heads,
+      // and so does an edge whose ends are part of the notation (a class diagram's inheritance, say).
+      const own = !oneWay || this.scene.map.notation;
+      const width = this.widths.get(edge) ?? 1;
+      const start = own ? this.toneMarker(edge.markerStart, tone, false, width) : forward ? 'none' : this.toneMarker(edge.markerEnd ?? anyEnd, tone, true);
+      const end = own ? this.toneMarker(edge.markerEnd, tone, false, width) : forward ? this.toneMarker(edge.markerEnd ?? anyEnd, tone) : 'none';
       // Without a toned copy of an arrowhead, the edge keeps the arrowheads it was drawn with.
       const heads = start !== null && end !== null ? ` marker-start: ${start} !important; marker-end: ${end} !important;` : '';
       rules.push(`${sel} { stroke: ${toneVar(tone)} !important; stroke-width: 2.5px !important;${heads} }`);
@@ -923,15 +963,6 @@ function union(a: Box, b: Box): Box {
 /** True when two boxes touch or overlap; a box may have no width or no height (that of a straight edge). */
 function meets(a: Box, b: Box): boolean {
   return a.x0 <= b.x1 && b.x0 <= a.x1 && a.y0 <= b.y1 && b.y0 <= a.y1;
-}
-
-/** The smallest box that holds every point. */
-function bounds(points: Point[]): Box {
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const [x, y] of points) {
-    x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y);
-  }
-  return { x0, y0, x1, y1 };
 }
 
 /** True when the straight line from `p` to `q` passes through the box (Liang–Barsky clipping). */

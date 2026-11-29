@@ -1,0 +1,28 @@
+agentflow-beta TB
+  brief["Brief"]@{ shape: input }
+  flow writer["Writer agent"]
+    draft["Draft"]@{ shape: task }
+    check["Accurate?"]@{ shape: decision }
+    draft --> check
+    check -- no --> draft
+  end
+  publish["Publish"]@{ shape: action }
+  brief --> draft
+  check -- yes --> publish
+
+  %% @title A writer agent checks its own draft
+  %% @claim A draft goes back to the writer until it is accurate, and only then is published
+  %% @step Draft: the agent writes from the brief
+  %% @do D brief -> draft
+  %% @do busy draft 1 writing
+  %% @step Check: one claim is wrong
+  %% @do D -> check
+  %% @do D ng
+  %% @step Rewrite: back to the draft
+  %% @do D -> draft
+  %% @do D clear
+  %% @step Check again: now it is accurate
+  %% @do D -> check
+  %% @do D ok
+  %% @step Publish: it goes out
+  %% @do D -> publish not draft

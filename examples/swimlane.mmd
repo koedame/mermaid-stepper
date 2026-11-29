@@ -1,0 +1,27 @@
+swimlane-beta LR
+  subgraph customer [Customer]
+    order[Place order]
+    receive[Receive parcel]
+  end
+  subgraph shop [Shop]
+    pay[Take payment]
+  end
+  subgraph warehouse [Warehouse]
+    pack[Pack]
+    ship[Ship]
+  end
+  order --> pay --> pack --> ship --> receive
+
+  %% @title Who handles an order
+  %% @claim An order passes from the customer to the shop and the warehouse, and back to the customer
+  %% @item o Order 12 at=order
+  %% @step Pay: the shop takes the payment
+  %% @do o -> pay
+  %% @do busy pay 1 charging
+  %% @step Pack: the warehouse packs it
+  %% @do o -> pack
+  %% @step Ship: it leaves the warehouse
+  %% @do o -> ship
+  %% @step Receive: the customer has it
+  %% @do o -> receive
+  %% @do o ok

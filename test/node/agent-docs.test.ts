@@ -9,6 +9,7 @@ import { LEGEND_TEXT } from '../../src/player/legend.js';
 import { DIRECTIVES, EFFECTS, ERROR_KINDS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES } from '../../src/script/vocabulary.js';
 import { LIMITS } from '../../src/script/types.js';
 import { DIAGRAM_POINTS, EDGE_POINTS } from '../../src/diagram/read.js';
+import { KIND_WORDS } from '../../src/script/kinds.js';
 import { codeBlocks, markedLists, markedTableRows, relativeLinks } from '../support/markdown.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -100,13 +101,33 @@ describe('documents for AI agents', () => {
       const lists = markedLists(read(file));
       for (const name of required) expect(lists.has(name), `${file} lists ${name}`).toBe(true);
       for (const [name, words] of lists) {
-        // The table of limits is checked by its numbers, below.
-        if (name === 'limits') continue;
+        // The table of limits is checked by its numbers, and the table of diagram types by its first words, below.
+        if (name === 'limits' || name === 'diagram-types') continue;
         const accepted = ACCEPTED[name];
         expect(accepted, `${file}: unknown list "${name}"`).toBeDefined();
         expect([...words].sort(), `${file}: ${name}`).toEqual([...(accepted ?? [])].sort());
       }
     }
+  });
+
+  test('when the tables of diagram types in the README, the syntax page, the skill and llms.txt are read, they are the same, each says whether a type is animated, and the first words of the animated types are exactly those the parser reads', () => {
+    const tables = ['README.md', SYNTAX, SKILL, 'llms.txt'].map((file) => ({ file, rows: markedTableRows(read(file), 'diagram-types') }));
+    const [first] = tables;
+    expect(first?.rows.length).toBeGreaterThan(9);
+    for (const t of tables) expect(t.rows, t.file).toEqual(first?.rows);
+    const STATUS = /^(Yes|Yes \(beta\)|Mermaid 12 only( \(beta\)| \(.+\))?|Not yet|Not yet \(beta\)|No: .+|No \(beta\): .+)$/;
+    const animated: string[] = [];
+    for (const cells of first?.rows ?? []) {
+      expect(cells[2], cells[0]).toMatch(STATUS);
+      const words = [...(cells[1] ?? '').matchAll(/`([^`]+)`/g)].map((m) => m[1] as string);
+      expect(words.length, cells[0]).toBeGreaterThan(0);
+      if (/^(Yes|Mermaid 12 only)/.test(cells[2] ?? '')) {
+        animated.push(...words);
+        expect(cells[3], `${cells[0]}: places`).not.toBe('—');
+        expect(cells[4], `${cells[0]}: lines`).not.toBe('—');
+      }
+    }
+    expect([...animated].sort()).toEqual([...KIND_WORDS].sort());
   });
 
   test('when the tables of limits in the syntax page and the README are read, they give every limit the library has, with its value, in its order', () => {
