@@ -3,9 +3,35 @@
  * part of the library.
  */
 import { parse } from '../../../src/script/parse.js';
-import { distanceToBox, readDiagram, type Point } from '../../../src/diagram/read.js';
+import { distanceToBox, readDiagram as readAs, type Point } from '../../../src/diagram/read.js';
+import type { DiagramKind } from '../../../src/script/types.js';
 
-export { parse, readDiagram };
+export { parse };
+
+/** The kind of diagram Mermaid says it drew (its aria-roledescription); a drawing without one is read as a flowchart. */
+const KIND_BY_ROLE: Record<string, DiagramKind> = {
+  'flowchart-v2': 'flowchart', flowchart: 'flowchart', 'flowchart-elk': 'flowchart',
+  stateDiagram: 'stateDiagram', state: 'stateDiagram',
+  class: 'classDiagram', classDiagram: 'classDiagram',
+  er: 'erDiagram', requirement: 'requirementDiagram', block: 'block',
+  swimlane: 'swimlane', usecase: 'usecase', agentflow: 'agentflow',
+};
+
+export function kindOf(svg: SVGSVGElement): DiagramKind {
+  return KIND_BY_ROLE[svg.getAttribute('aria-roledescription') ?? ''] ?? 'flowchart';
+}
+
+/** Reads a drawing as the kind Mermaid says it is. */
+export function readDiagram(svg: SVGSVGElement) {
+  return readAs(svg, kindOf(svg));
+}
+
+/** Node IDs (sorted) and edges as "a|b" (sorted) read from a drawing as a diagram of `kind`. */
+export function idsAs(target: Element | string, kind: DiagramKind): { nodes: string[]; edges: string[] } {
+  const map = readAs(svgIn(target), kind);
+  if (!map) return { nodes: [], edges: [] };
+  return { nodes: [...map.nodes.keys()].sort(), edges: map.edges.map((e) => [e.from, e.to].sort().join('|')).sort() };
+}
 
 export interface Box { x0: number; y0: number; x1: number; y1: number }
 

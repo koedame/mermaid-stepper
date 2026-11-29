@@ -1,0 +1,31 @@
+requirementDiagram
+  direction LR
+  requirement fast_load {
+    id: 1
+    text: Pages load within one second
+    risk: medium
+    verifymethod: test
+  }
+  element cache {
+    type: service
+  }
+  element load_test {
+    type: "test suite"
+  }
+  cache - satisfies -> fast_load
+  load_test - verifies -> fast_load
+
+  %% @title From a requirement to its proof
+  %% @claim A requirement is met by an element and proven by a test
+  %% @item r Req 1 at=fast_load
+  %% @step Requirement: pages must load within a second
+  %% @do note fast_load not verified yet
+  %% @step Satisfied by: the cache serves the pages
+  %% @do r ~> cache
+  %% @step Verified by: the load test measures it
+  %% @do r -> load_test
+  %% @do busy load_test 1 measuring
+  %% @step Passed: 0.4 s, within the limit
+  %% @do r ok
+  %% @do r -> fast_load
+  %% @do note fast_load verified

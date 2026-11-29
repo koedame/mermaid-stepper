@@ -94,3 +94,18 @@ export const PLACES: Record<string, Record<string, string>[]> = {
 
 /** The examples most browser tests use, and the state diagram that starts and ends with `[*]`. */
 export const SHAPES: [string, string][] = [...PAIR, ['order (stateDiagram-v2 from [*] to [*])', ORDER]];
+
+/** The examples of the kinds other than flowcharts and state diagrams: the nodes and the lines (as "a|b") their drawing has. */
+export const KIND_EXAMPLES: { name: string; file: string; since: 11 | 12; nodes: string[]; edges: string[] }[] = [
+  { name: 'class diagram', file: 'class', since: 11, nodes: ['OrderController', 'OrderService', 'OrderRepository', 'Database'], edges: ['OrderController|OrderService', 'OrderRepository|OrderService', 'Database|OrderRepository'] },
+  { name: 'ER diagram', file: 'er', since: 11, nodes: ['CUSTOMER', 'ORDER', 'LINE_ITEM'], edges: ['CUSTOMER|ORDER', 'LINE_ITEM|ORDER'] },
+  { name: 'requirement diagram', file: 'requirement', since: 11, nodes: ['fast_load', 'cache', 'load_test'], edges: ['cache|fast_load', 'fast_load|load_test'] },
+  { name: 'block diagram', file: 'block', since: 11, nodes: ['browser', 'lb', 'app', 'db'], edges: ['browser|lb', 'app|lb', 'app|db'] },
+  { name: 'swimlane diagram', file: 'swimlane', since: 11, nodes: ['order', 'receive', 'pay', 'pack', 'ship'], edges: ['order|pay', 'pack|pay', 'pack|ship', 'receive|ship'] },
+  { name: 'use case diagram', file: 'usecase', since: 12, nodes: ['customer', 'clerk', 'browse', 'checkout', 'refund'], edges: ['browse|customer', 'checkout|customer', 'clerk|refund'] },
+  { name: 'agentflow', file: 'agentflow', since: 12, nodes: ['brief', 'draft', 'check', 'publish'], edges: ['brief|draft', 'check|draft', 'check|draft', 'check|publish'] },
+];
+
+export function kindExample(file: string): string {
+  return readFileSync(path.join(ROOT, 'examples', `${file}.mmd`), 'utf8').trimEnd();
+}

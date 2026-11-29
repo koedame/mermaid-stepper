@@ -2,10 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect, ROOT } from '../support/fixtures';
 import { escapeHtml } from '../support/pages';
-import { example, EXAMPLE_NODES, ORDER } from '../support/examples';
+import { example, EXAMPLE_NODES, KIND_EXAMPLES, kindExample, ORDER } from '../support/examples';
 
-/** Diagrams with what the source says their nodes and edges are. */
-const CASES: { name: string; source: string; nodes: string[]; edges: string[] }[] = [
+/** Diagrams with what the source says their nodes and edges are, and the first Mermaid series that has their kind (11 when left out). */
+const CASES: { name: string; source: string; nodes: string[]; edges: string[]; since?: number; unordered?: boolean }[] = [
   { name: 'queue', source: example('queue'), nodes: EXAMPLE_NODES.queue, edges: ['src>q', 'q>w', 'w>done', 'q>lost'] },
   { name: 'approval', source: example('approval'), nodes: EXAMPLE_NODES.approval, edges: ['draft>mgr', 'mgr>draft', 'mgr>acc', 'acc>ok'] },
   {
@@ -21,6 +21,9 @@ const CASES: { name: string; source: string; nodes: string[]; edges: string[] }[
   { name: 'composite state', source: 'stateDiagram-v2\n  direction LR\n  idle --> running\n  state Busy {\n    working --> waiting\n  }', nodes: ['idle', 'running', 'working', 'waiting'], edges: ['idle>running', 'working>waiting'] },
   { name: 'two-way edge', source: 'flowchart LR\n  p <--> q2\n  q2 --> r', nodes: ['p', 'q2', 'r'], edges: ['p>q2', 'q2>r'] },
   { name: 'node IDs with "-" and ending in digits', source: 'flowchart LR\n  my-node --> n2-3\n  n2-3 --> x10', nodes: ['my-node', 'n2-3', 'x10'], edges: ['my-node>n2-3', 'n2-3>x10'] },
+  { name: 'flowchart-elk', source: 'flowchart-elk LR\n  a --> b\n  b --> c', nodes: ['a', 'b', 'c'], edges: ['a>b', 'b>c'] },
+  { name: 'blocks side by side whose IDs end in each other', source: 'block-beta\n  columns 3\n  x["One"] xx["Two"] x_x["Three"]\n  x --> xx\n  xx --> x_x', nodes: ['x', 'xx', 'x_x'], edges: ['x>xx', 'xx>x_x'] },
+  ...KIND_EXAMPLES.map((k) => ({ name: k.name, source: kindExample(k.file), nodes: k.nodes, edges: k.edges, since: k.since, unordered: true })),
 ];
 
 const COMBINATIONS = [
@@ -44,28 +47,32 @@ mermaid.run().then(() => { window.done = true; });
 
 type Read = { nodes: string[]; edges: string[]; same: boolean }[];
 
+/** The cases whose kind the Mermaid of an alias has. */
+const casesFor = (alias: string) => CASES.filter((c) => Number(/^mermaid-(\d+)/.exec(alias)?.[1]) >= (c.since ?? 11));
+
 async function readAll(site: { open(html: string): Promise<void> }, pg: import('@playwright/test').Page, alias: string, init: object): Promise<Read> {
-  await site.open(page(alias, init, CASES.map((c) => c.source)));
+  const cases = casesFor(alias);
+  await site.open(page(alias, init, cases.map((c) => c.source)));
   await pg.waitForFunction(() => window.done === true);
-  return pg.evaluate((count) => {
+  return pg.evaluate((unordered) => {
     const T = window.__T;
-    const out = [];
-    for (let i = 0; i < count; i++) {
+    return unordered.map((u, i) => {
       const svg = document.querySelector(`#d${i} svg`) as SVGSVGElement;
       const before = svg.outerHTML;
-      const read = T.ids(svg);
-      out.push({ ...read, same: svg.outerHTML === before });
-    }
-    return out;
-  }, CASES.length);
+      const read = T.ids(svg, u);
+      return { ...read, same: svg.outerHTML === before };
+    });
+  }, cases.map((c) => c.unordered === true));
 }
 
-test('when the same diagrams are drawn by Mermaid 11 (dagre), 12 (ELK) and 12 (dagre), reading returns the same nodes and edges, matching the source, without changing the SVG', async ({ page: pg, site }) => {
+test('when the same diagrams are drawn by Mermaid 11 (dagre), 12 (ELK) and 12 (dagre), reading returns the same nodes and edges, matching the source, without changing the SVG; kinds only Mermaid 12 has are read from the Mermaid 12 drawings', async ({ page: pg, site }) => {
   const results: Read[] = [];
   for (const c of COMBINATIONS) results.push(await readAll(site, pg, c.alias, c.init));
-  CASES.forEach((c, i) => {
+  CASES.forEach((c) => {
     for (const [k, combo] of COMBINATIONS.entries()) {
-      const r = (results[k] as Read)[i] as Read[number];
+      const at = casesFor(combo.alias).indexOf(c);
+      if (at < 0) continue;
+      const r = (results[k] as Read)[at] as Read[number];
       expect(r.nodes, `${c.name} nodes, ${combo.name}`).toEqual([...c.nodes].sort());
       expect(r.edges, `${c.name} edges, ${combo.name}`).toEqual([...c.edges].sort());
       expect(r.same, `${c.name} SVG unchanged, ${combo.name}`).toBe(true);
