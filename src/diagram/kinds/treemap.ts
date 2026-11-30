@@ -9,17 +9,20 @@
  * The groups are not nested, and not in the order written: Mermaid sorts the children of each
  * section by value, largest first (equal values keep the order written), then draws the sections
  * breadth first and the leaves depth first. So the tree is built from the source as Mermaid
- * builds it, sorted the same way, and matched with the drawing in Mermaid's order by the names;
- * when they are not those drawn, the treemap is not read. A section with nothing in it is drawn
- * as a leaf.
+ * builds it (a value after ":" or ",", written with digits, "." and ","; names as written, with no
+ * escapes), summed and sorted the same way, and matched with the drawing in Mermaid's order by the
+ * names. The sums decide the order, so they are added as d3 adds them, the last child first: with
+ * decimals, another order gives another sum. Each part must also lie inside the section it is
+ * written in; when the names or the places are not those drawn, the treemap is not read. A section
+ * with nothing in it is drawn as a leaf.
  *
  * Parts: a "section" per section, holding its children, and a "leaf" per leaf, in the order
  * written. A section is named by the name written (its label is often cut), a leaf by its label.
  * They are not numbered. Items cannot be used.
  */
 
-import { boxer, drawnText, keyOf, ownElements, partsMap, type DiagramMap, type Part } from './common.js';
-import { sourceLines } from './drawn.js';
+import { boxer, drawnText, keyOf, ownElements, partsMap, quoted, unasked, type Box, type DiagramMap, type Part, type Why } from './common.js';
+import { entities, sourceLines } from './drawn.js';
 
 export interface Row {
   name: string;
@@ -32,19 +35,22 @@ export interface Row {
 }
 
 /** The tree a treemap's source writes, sorted as Mermaid sorts it, or `null` when it cannot be read. */
-export function treemapWritten(source: string): Row[] | null {
-  const body = sourceLines(source, /^treemap(?:-beta)?\b/);
+export function treemapWritten(source: string, why: Why = unasked): Row[] | null {
+  const body = sourceLines(source, /^treemap(?:-beta)?\b/, { descriptions: true });
   if (!body) return null;
   const roots: Row[] = [];
   const open: { row: Row; indent: number }[] = [];
   let order = 0;
-  for (const { text } of body) {
+  for (const { text, line } of body) {
     if (text.trim() === '' || /^\s*(title|accTitle|accDescr|classDef)\b/.test(text)) continue;
-    const m = /^(\s*)(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')\s*(?::\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?)\s*)?(?::::\s*[\w-]+\s*)?$/.exec(text);
-    if (!m) return null;
+    // A name in quotes, then maybe its value after ":" or "," (digits, with "." and ","), then maybe its class.
+    const m = /^(\s*)(?:"([^"]*)"|'([^']*)')\s*(?:[:,]\s*([\d.,][\d_.,]*)\s*)?(?::::\s*[\w-]+\s*)?$/.exec(text);
+    if (!m) return why(`line ${line} of the source is not read as a section or a leaf (a name in quotes, then ": " and a number for a leaf)`);
     const indent = (m[1] as string).length;
     const leaf = m[4] !== undefined;
-    const row: Row = { name: (m[2] ?? m[3] ?? '').replace(/\\(.)/g, '$1').replace(/\s+/g, ' ').trim(), order: order++, own: leaf ? Number(m[4]) : 0, value: 0, children: [], parent: null };
+    const own = leaf ? parseFloat((m[4] as string).replace(/,/g, '')) : 0;
+    if (Number.isNaN(own)) return why(`the value on line ${line} of the source is not a number`);
+    const row: Row = { name: entities(m[2] ?? m[3] ?? '').replace(/\s+/g, ' ').trim(), order: order++, own, value: 0, children: [], parent: null };
     while (open.length > 0 && (open[open.length - 1] as { indent: number }).indent >= indent) open.pop();
     const top = open[open.length - 1];
     if (top) {
@@ -53,8 +59,13 @@ export function treemapWritten(source: string): Row[] | null {
     } else roots.push(row);
     if (!leaf) open.push({ row, indent });
   }
-  // Values summed up the tree; children sorted largest first, keeping the order written for equal values, as d3 does.
-  const sum = (r: Row): number => (r.value = r.own + r.children.reduce((a, c) => a + sum(c), 0));
+  // Values summed up the tree, each section from its last child to its first, as d3 adds them;
+  // children sorted largest first, keeping the order written for equal values, as d3 does.
+  const sum = (r: Row): number => {
+    let total = r.own;
+    for (let k = r.children.length - 1; k >= 0; k--) total += sum(r.children[k] as Row);
+    return (r.value = total);
+  };
   roots.forEach(sum);
   const sort = (list: Row[]) => {
     list.sort((a, b) => b.value - a.value);
@@ -70,7 +81,10 @@ function cutFrom(drawn: string, name: string): boolean {
   return drawn.endsWith('...') && name.startsWith(drawn.slice(0, -3).trimEnd());
 }
 
-export function readTreemap(svg: SVGSVGElement, written: Row[] | null): DiagramMap | null {
+/** True when a box lies in another, give or take a unit. */
+const within = (inner: Box, outer: Box): boolean => inner.x0 >= outer.x0 - 1 && inner.y0 >= outer.y0 - 1 && inner.x1 <= outer.x1 + 1 && inner.y1 <= outer.y1 + 1;
+
+export function readTreemap(svg: SVGSVGElement, written: Row[] | null, why: Why = unasked): DiagramMap | null {
   // The first section is the root, drawn hidden.
   const sectionGroups = ownElements<SVGGElement>(svg, 'g.treemapContainer > g.treemapSection').slice(1);
   const leafGroups = ownElements<SVGGElement>(svg, 'g.treemapContainer > g.treemapLeafGroup');
@@ -83,10 +97,16 @@ export function readTreemap(svg: SVGSVGElement, written: Row[] | null): DiagramM
   const leaves: Row[] = [];
   const walk = (r: Row) => (r.children.length === 0 ? leaves.push(r) : r.children.forEach(walk));
   roots.forEach(walk);
-  if (sections.length !== sectionGroups.length || leaves.length !== leafGroups.length) return null;
+  if (sections.length !== sectionGroups.length || leaves.length !== leafGroups.length) return why(`the source writes ${sections.length} sections and ${leaves.length} leaves, and Mermaid drew ${sectionGroups.length} and ${leafGroups.length}`);
   const label = (g: SVGGElement, cls: string) => drawnText(g.querySelector(`:scope > text.${cls}`));
-  if (!sections.every((r, k) => cutFrom(label(sectionGroups[k] as SVGGElement, 'treemapSectionLabel'), r.name))) return null;
-  if (!leaves.every((r, k) => label(leafGroups[k] as SVGGElement, 'treemapLabel') === r.name)) return null;
+  for (const [k, r] of sections.entries()) {
+    const drawn = label(sectionGroups[k] as SVGGElement, 'treemapSectionLabel');
+    if (!cutFrom(drawn, r.name)) return why(`the section ${quoted(r.name)} of the source is drawn where Mermaid shows ${quoted(drawn)}`);
+  }
+  for (const [k, r] of leaves.entries()) {
+    const drawn = label(leafGroups[k] as SVGGElement, 'treemapLabel');
+    if (drawn !== r.name) return why(`the leaf ${quoted(r.name)} of the source is drawn where Mermaid shows ${quoted(drawn)}`);
+  }
 
   const box = boxer(svg);
   const drawn = new Map<Row, { g: SVGGElement; rect: SVGRectElement | null; leaf: boolean }>();
@@ -99,13 +119,21 @@ export function readTreemap(svg: SVGSVGElement, written: Row[] | null): DiagramM
     const role = (drawn.get(r) as { leaf: boolean }).leaf ? 'leaf' : 'section';
     keyOfRow.set(r, keyOf(role, ++counts[role]));
   }
+  const boxOf = new Map<Row, Box>();
+  for (const r of inOrder) {
+    const rect = (drawn.get(r) as { rect: SVGRectElement | null }).rect;
+    if (!rect) return null;
+    boxOf.set(r, box(rect));
+  }
   const parts: Part[] = [];
   for (const r of inOrder) {
-    const d = drawn.get(r) as { g: SVGGElement; rect: SVGRectElement | null; leaf: boolean };
-    if (!d.rect) return null;
+    const d = drawn.get(r) as { g: SVGGElement; rect: SVGRectElement; leaf: boolean };
+    const b = boxOf.get(r) as Box;
+    // Two sections whose labels are cut to the same text are told apart only by where their parts are.
+    if (r.parent && !within(b, boxOf.get(r.parent) as Box)) return why(`${quoted(r.name)} is not drawn inside ${quoted(r.parent.name)}, the section the source writes it in`);
     parts.push({
       key: keyOfRow.get(r) as string, role: d.leaf ? 'leaf' : 'section', id: null, text: r.name || null, number: null, place: false,
-      element: d.rect, box: box(d.rect), outline: [d.rect], with: [d.g], within: r.parent ? [keyOfRow.get(r.parent) as string] : [],
+      element: d.rect, box: b, outline: [d.rect], with: [d.g], within: r.parent ? [keyOfRow.get(r.parent) as string] : [],
     });
   }
   return partsMap(parts, { containers: new Set(['section']) });

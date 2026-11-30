@@ -323,6 +323,8 @@ export const MISMATCHED: { kind: ValueKind; drawn: string; read: string }[] = [
   { kind: 'cynefin', drawn: lines('cynefin-beta', '  clear', '    "x"', '  complex', '    "y"'), read: lines('cynefin-beta', '  clear', '    "y"', '  complex', '    "x"') },
   { kind: 'treemap', drawn: lines('treemap-beta', '"S"', '    "a": 1', '    "b": 9'), read: lines('treemap-beta', '"S"', '    "b": 1', '    "a": 9') },
   { kind: 'packet', drawn: lines('packet-beta', '  0-15: "A"', '  16-31: "B"'), read: lines('packet-beta', '  0-7: "A"', '  8-31: "B"') },
+  // A block more than the fields of the source take: the last field is not written.
+  { kind: 'packet', drawn: lines('packet-beta', '  0-15: "A"', '  16-31: "B"', '  32-47: "C"'), read: lines('packet-beta', '  0-15: "A"', '  16-31: "B"') },
   { kind: 'venn', drawn: lines('venn-beta', '  set A', '  set B', '  union A,B'), read: lines('venn-beta', '  set B', '  set A', '  union A,B') },
   { kind: 'radar', drawn: lines('radar-beta', '  axis a["A"], b["B"], c["C"]', '  curve x{1,2,3}'), read: lines('radar-beta', '  axis a["A"], c["C"], b["B"]', '  curve x{1,2,3}') },
   { kind: 'sankey', drawn: lines('sankey-beta', 'a,b,1', 'b,c,1'), read: lines('sankey-beta', 'b,c,1', 'a,b,1') },

@@ -110,10 +110,12 @@ describe('the kinds that show values and regions', () => {
     };
     for (const [kind, words] of Object.entries(heads)) {
       const syntax = KINDS.find((k) => k.kind === kind)!;
-      const read = sourceReaderOf(syntax.kind)!;
+      // An XY chart is read from its drawing alone: nothing of its source is.
+      const read = sourceReaderOf(syntax.kind);
+      expect(read === null, `${kind}: has no reader of its source`).toBe(kind === 'xychart');
       const source = (line: string) => `${syntax.words[0]}\n${line}\n  %% @step s\n  %% @do focus "a"`;
       expect(slowGrowth((line) => parse(source(line)), words), `${kind}: the script`).toEqual([]);
-      expect(slowGrowth((line) => read(source(line)), words), `${kind}: the source`).toEqual([]);
+      if (read) expect(slowGrowth((line) => read(source(line)), words), `${kind}: the source`).toEqual([]);
     }
   }, 120_000);
 });

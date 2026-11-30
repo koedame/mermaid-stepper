@@ -457,3 +457,98 @@ export function shapesApart(target: Element | string): string[] {
 export function textsShown(target: Element | string, how: TextShown): string[] {
   return Object.entries(drawnTexts(target)).filter(([, s]) => s === how).map(([t]) => t).sort();
 }
+
+/** A shape of Mermaid's own drawing, told by what the drawing says of it, not by the library. */
+export interface Traced {
+  tag: string;
+  classes: string[];
+  /** Its id, or that of the nearest element around it that has one, without the id of the svg before it. */
+  id: string;
+  /** The fill it is painted with, as the page works it out. */
+  fill: string;
+  /** The texts of the nearest group around it that shows any, joined by " | ". */
+  text: string;
+  /** Whether the page hides it. */
+  hidden: boolean;
+}
+
+function describeShape(svg: SVGSVGElement, el: Element): Traced {
+  let id = '';
+  for (let e: Element | null = el; e && e !== svg && id === ''; e = e.parentElement) id = e.id;
+  if (svg.id !== '' && id.startsWith(`${svg.id}-`)) id = id.slice(svg.id.length + 1);
+  let text = '';
+  for (let e: Element | null = el.parentElement; e && e !== svg && text === ''; e = e.parentElement) {
+    const texts = Array.from(e.querySelectorAll('text, foreignObject')).filter((t) => !t.closest('.ms-overlay') && !t.parentElement?.closest('text, foreignObject'));
+    text = texts.map(textOf).filter((t) => t !== '').join(' | ');
+  }
+  return { tag: el.localName, classes: (el.getAttribute('class') ?? '').split(/\s+/).filter(Boolean), id, fill: getComputedStyle(el).fill, text, hidden: getComputedStyle(el).visibility === 'hidden' };
+}
+
+/** The shapes of Mermaid's own drawing a selector finds (not the overlay's, not those inside a label), as the drawing tells them. */
+export function shapesDrawn(target: Element | string, selector: string): Traced[] {
+  const svg = svgIn(target);
+  return Array.from(svg.querySelectorAll(selector)).filter((e) => !e.closest('.ms-overlay') && !e.closest('foreignObject')).map((e) => describeShape(svg, e));
+}
+
+/** The attributes that give each kind of shape its geometry. */
+const GEOMETRY_OF: Record<string, string[]> = {
+  rect: ['x', 'y', 'width', 'height'], circle: ['cx', 'cy', 'r'], ellipse: ['cx', 'cy', 'rx', 'ry'], line: ['x1', 'y1', 'x2', 'y2'],
+  path: ['d'], polygon: ['points'], polyline: ['points'],
+};
+
+/** The box of a shape on screen, from its geometry (its stroke left out). */
+function screenBox(el: SVGGraphicsElement): Rect | null {
+  const m = el.getScreenCTM();
+  let b: DOMRect;
+  try {
+    b = el.getBBox();
+  } catch {
+    return null;
+  }
+  if (!m) return null;
+  const xs: number[] = [];
+  const ys: number[] = [];
+  for (const [x, y] of [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]] as const) {
+    xs.push(m.a * x + m.c * y + m.e);
+    ys.push(m.b * x + m.d * y + m.f);
+  }
+  return { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };
+}
+
+/**
+ * For each outline that can be seen (by the key of the part it lights), the shapes of Mermaid's own
+ * drawing it traces: for each line of the outline, the shape of the same kind and the same geometry
+ * that lies at the same place on screen, within a pixel. Which shape that is is read from the page
+ * alone, not through the library's reading of the drawing; a line that traces no shape of the
+ * drawing (the box drawn around a part that has no shape of its own) is listed as a "box".
+ */
+export function outlinesTrace(target: Element | string): Record<string, Traced[]> {
+  const svg = svgIn(target);
+  const own = Array.from(svg.querySelectorAll<SVGGraphicsElement>(SHAPES)).filter((e) => !e.closest('.ms-overlay') && !e.closest('foreignObject') && !e.closest('defs, marker, mask, clipPath'));
+  const boxes = new Map<Element, Rect | null>();
+  const out: Record<string, Traced[]> = {};
+  for (const g of Array.from(svg.querySelectorAll<SVGGElement>('[data-ms-outline]'))) {
+    const traces = Array.from(g.querySelectorAll<SVGGraphicsElement>('.ms-trace'));
+    if (traces.length === 0 || !isSeen(traces[0] as Element)) continue;
+    out[g.getAttribute('data-ms-outline') as string] = traces.map((trace) => {
+      const at = screenBox(trace);
+      const names = GEOMETRY_OF[trace.localName] ?? [];
+      const match = at && own.find((e) => {
+        if (e.localName !== trace.localName || names.some((n) => e.getAttribute(n) !== trace.getAttribute(n))) return false;
+        if (!boxes.has(e)) boxes.set(e, screenBox(e));
+        const b = boxes.get(e);
+        return !!b && Math.abs(b.x0 - at.x0) <= 1 && Math.abs(b.y0 - at.y0) <= 1 && Math.abs(b.x1 - at.x1) <= 1 && Math.abs(b.y1 - at.y1) <= 1;
+      });
+      return match ? describeShape(svg, match) : { tag: 'box', classes: [], id: '', fill: '', text: '', hidden: false };
+    });
+  }
+  return out;
+}
+
+/** Whether a drawing is read with `source`, as the kind it says it is; what its reader says did not match is added to `said`. */
+export function readWhy(svg: SVGSVGElement, source: string, said: string[]): boolean {
+  return readAs(svg, kindOf(svg), source, (reason) => {
+    said.push(reason);
+    return null;
+  }) !== null;
+}

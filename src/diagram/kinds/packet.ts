@@ -14,7 +14,7 @@
  * `#n` counts the fields in the order written. Items cannot be used.
  */
 
-import { boxer, drawnText, keyOf, ownElements, partsMap, union, type DiagramMap, type Part } from './common.js';
+import { boxer, drawnText, keyOf, ownElements, partsMap, unasked, union, type DiagramMap, type Part, type Why } from './common.js';
 import { sourceLines } from './drawn.js';
 
 export interface Field {
@@ -23,13 +23,13 @@ export interface Field {
 }
 
 /** The fields a packet's source writes, with their bits as Mermaid works them out, or `null` when a line cannot be read. */
-export function packetWritten(source: string): Field[] | null {
-  const body = sourceLines(source, /^packet(?:-beta)?\b/);
+export function packetWritten(source: string, why: Why = unasked): Field[] | null {
+  const body = sourceLines(source, /^packet(?:-beta)?(?![\w-])/, { inline: true });
   if (!body) return null;
   const out: Field[] = [];
   let last = -1;
   let description = false;
-  for (const { text } of body) {
+  for (const { text, line } of body) {
     const t = text.trim();
     if (description) {
       description = !t.includes('}');
@@ -41,7 +41,7 @@ export function packetWritten(source: string): Field[] | null {
       continue;
     }
     const m = /^(?:(\d+)(?:\s*-\s*(\d+))?|\+\s*(\d+))\s*:(.*)$/.exec(t);
-    if (!m || !/^\s*["']/.test(m[4] as string)) return null;
+    if (!m || !/^\s*["']/.test(m[4] as string)) return why(`line ${line} of the source is not read as a field (its bits, as "0-15", "16" or "+8", then ":" and its name in quotes)`);
     const start = m[3] !== undefined ? last + 1 : Number(m[1]);
     const end = m[3] !== undefined ? start + Number(m[3]) - 1 : m[2] !== undefined ? Number(m[2]) : start;
     last = end;
@@ -81,7 +81,7 @@ interface Block {
   first: boolean;
 }
 
-export function readPacket(svg: SVGSVGElement, written: Field[] | null): DiagramMap | null {
+export function readPacket(svg: SVGSVGElement, written: Field[] | null, why: Why = unasked): DiagramMap | null {
   const blocks: Block[] = ownElements<SVGRectElement>(svg, 'rect.packetBlock').map((rect) => {
     // A block's label and bit numbers are the texts after its rect, up to the next rect.
     const texts: SVGTextElement[] = [];
@@ -108,10 +108,10 @@ export function readPacket(svg: SVGSVGElement, written: Field[] | null): Diagram
         if (lo < f.start || hi > f.end) break;
         mine.push(k);
       }
-      if (mine.length === 0) return null;
+      if (mine.length === 0) return why(`no block is drawn with the bits ${f.start} to ${f.end} of field #${groups.length + 1} of the source`);
       groups.push(mine);
     }
-    if (k !== blocks.length) return null;
+    if (k !== blocks.length) return why(`Mermaid drew ${blocks.length - k} more ${blocks.length - k === 1 ? 'block' : 'blocks'} than the fields of the source take`);
   } else {
     // Without bit numbers: the bits of a row with which the fields give the rows drawn.
     const rows: number[] = [];
@@ -124,7 +124,7 @@ export function readPacket(svg: SVGSVGElement, written: Field[] | null): Diagram
       const s = split(list, perRow);
       if (s.rows.length === rows.length && s.rows.every((c, i) => c === rows[i])) groups = s.groups;
     }
-    if (!groups) return null;
+    if (!groups) return why('the fields of the source do not give the rows of blocks Mermaid drew, whatever the bits of a row');
   }
 
   const box = boxer(svg);

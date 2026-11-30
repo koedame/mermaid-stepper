@@ -11,17 +11,18 @@
  *                                                    the middle of another, then its text
  *
  * The items are drawn domain by domain in the order above, not as written, so they are put back in
- * the order written by reading the source: a domain written twice keeps its last block's items,
- * confusion shows its first three and a "+N more" badge, and a transition from a domain to itself
- * is not drawn. When the items written are not those drawn, the diagram is not read.
+ * the order written by reading the source (items in quotes, on the line of their domain or on the
+ * lines after it; a line may end with a comment): a domain written twice keeps its last block's
+ * items, confusion shows its first three and a "+N more" badge, and a transition from a domain to
+ * itself is not drawn. When the items written are not those drawn, the diagram is not read.
  *
  * Parts: a "domain" per domain (a place, named by its text, where items wait by its name; the
  * background, so it cannot be hidden) and an "item" per item drawn, in its domain. They are not numbered. Items follow the
  * transitions between domains, or go in a straight line.
  */
 
-import { boxer, centre, drawnText, keyOf, ownElements, partsMap, pointsAlong, type DiagramEdge, type DiagramMap, type Part, type Point } from './common.js';
-import { sourceLines } from './drawn.js';
+import { boxer, centre, drawnText, keyOf, ownElements, partsMap, pointsAlong, quoted, unasked, type DiagramEdge, type DiagramMap, type Part, type Point, type Why } from './common.js';
+import { entities, sourceLines } from './drawn.js';
 
 const DOMAINS = ['complex', 'complicated', 'chaotic', 'clear', 'confusion'] as const;
 type Domain = (typeof DOMAINS)[number];
@@ -35,27 +36,31 @@ const CONFUSION_ITEMS = 3;
 
 /** The items a Cynefin diagram's source writes that Mermaid draws, in the order written, or `null` when it cannot be read. */
 export function cynefinWritten(source: string): CynefinItem[] | null {
-  const body = sourceLines(source, /^cynefin-beta\b/);
+  const body = sourceLines(source, /^cynefin-beta\b/, { comments: true });
   if (!body) return null;
   const blocks: { domain: Domain; labels: string[] }[] = [];
   const last = new Map<Domain, { domain: Domain; labels: string[] }>();
   let current: { domain: Domain; labels: string[] } | null = null;
+  const item = /\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')/y;
   for (const { text } of body) {
-    const t = text.trim();
-    const domain = /^(complex|complicated|chaotic|clear|confusion)$/.exec(t)?.[1] as Domain | undefined;
+    let t = text.trim();
+    const domain = /^(complex|complicated|chaotic|clear|confusion)(?![\w-])/.exec(t)?.[1] as Domain | undefined;
     if (domain) {
+      t = t.slice(domain.length).trimStart();
+      // A domain is followed by nothing or by its items; by an arrow, the line is a transition.
+      if (t !== '' && t[0] !== '"' && t[0] !== "'") continue;
       current = { domain, labels: [] };
       blocks.push(current);
       last.set(domain, current);
-      continue;
     }
-    const item = /^(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]|\\.)*)')$/.exec(t);
-    if (item && current) current.labels.push((item[1] ?? item[2] ?? '').replace(/\\(.)/g, '$1'));
+    // The items of the line: texts in quotes, one after another.
+    item.lastIndex = 0;
+    for (let m = item.exec(t); m && current; m = item.exec(t)) current.labels.push(entities((m[1] ?? m[2] ?? '').replace(/\\(.)/g, '$1')));
   }
   return blocks.filter((b) => last.get(b.domain) === b).flatMap((b) => (b.domain === 'confusion' ? b.labels.slice(0, CONFUSION_ITEMS) : b.labels).map((text) => ({ domain: b.domain, text: text.replace(/\s+/g, ' ').trim() })));
 }
 
-export function readCynefin(svg: SVGSVGElement, written: CynefinItem[] | null): DiagramMap | null {
+export function readCynefin(svg: SVGSVGElement, written: CynefinItem[] | null, why: Why = unasked): DiagramMap | null {
   const rects = ownElements<SVGRectElement>(svg, 'g.cynefin-backgrounds > rect.cynefinDomain');
   const confusion = ownElements<SVGPathElement>(svg, 'path.cynefinConfusion')[0];
   const labels = ownElements<SVGTextElement>(svg, 'g.cynefin-labels > text.cynefinDomainLabel');
@@ -70,9 +75,13 @@ export function readCynefin(svg: SVGSVGElement, written: CynefinItem[] | null): 
   // The items, drawn domain by domain, and the order written.
   const drawn = ownElements<SVGGElement>(svg, 'g.cynefin-items > g').filter((g) => !g.querySelector(':scope > rect.cynefinItemOverflow'));
   const list = written;
-  if (!list || list.length !== drawn.length) return null;
+  if (!list) return null;
+  if (list.length !== drawn.length) return why(`the source writes ${list.length} items Mermaid would draw, and it drew ${drawn.length}`);
   const byDomain = DOMAINS.flatMap((d) => list.filter((it) => it.domain === d));
-  if (!byDomain.every((it, k) => drawnText((drawn[k] as SVGGElement).querySelector(':scope > text')) === it.text)) return null;
+  for (const [k, it] of byDomain.entries()) {
+    const shown = drawnText((drawn[k] as SVGGElement).querySelector(':scope > text'));
+    if (shown !== it.text) return why(`the item ${quoted(it.text)} of the source (in ${it.domain}) is drawn where Mermaid shows ${quoted(shown)}`);
+  }
   const parts: Part[] = list.map((it, n) => {
     const g = drawn[byDomain.indexOf(it)] as SVGGElement;
     const shape = g.querySelector<SVGRectElement>(':scope > rect') ?? g;

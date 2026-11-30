@@ -17,7 +17,7 @@
  * rows. Items follow the flows.
  */
 
-import { boxer, distanceToBox, keyOf, ownElements, partsMap, rootTransform, type DiagramEdge, type DiagramMap, type Part, type Point } from './common.js';
+import { boxer, distanceToBox, keyOf, ownElements, partsMap, quoted, unasked, rootTransform, type DiagramEdge, type DiagramMap, type Part, type Point, type Why } from './common.js';
 import { sourceLines } from './drawn.js';
 
 /** The fields of one CSV row, as Mermaid's grammar reads them (quotes, "" for a quote), or `null`. */
@@ -53,7 +53,7 @@ function csv(line: string): string[] | null {
  * are first named (the order Mermaid draws them in, whatever it makes of their names), with how
  * many nodes there are; `null` when the source cannot be read.
  */
-export function sankeyWritten(source: string): SankeyWritten | null {
+export function sankeyWritten(source: string, why: Why = unasked): SankeyWritten | null {
   const body = sourceLines(source, /^sankey(?:-beta)?$/);
   if (!body) return null;
   const names = new Map<string, number>();
@@ -63,10 +63,10 @@ export function sankeyWritten(source: string): SankeyWritten | null {
     return names.get(n) as number;
   };
   const ends: [number, number][] = [];
-  for (const { text } of body) {
+  for (const { text, line } of body) {
     if (text.trim() === '') continue;
     const f = csv(text.trim());
-    if (!f || f.length !== 3) return null;
+    if (!f || f.length !== 3) return why(`line ${line} of the source is not read as a flow (a source, a target and a value, with commas between them)`);
     ends.push([node(f[0] as string), node(f[1] as string)]);
   }
   return { ends, nodes: names.size };
@@ -99,7 +99,7 @@ export interface SankeyWritten {
   nodes: number;
 }
 
-export function readSankey(svg: SVGSVGElement, written: SankeyWritten | null): DiagramMap | null {
+export function readSankey(svg: SVGSVGElement, written: SankeyWritten | null, why: Why = unasked): DiagramMap | null {
   const groups = ownElements<SVGGElement>(svg, 'g.nodes > g.node');
   const all = ownElements<SVGTextElement>(svg, 'g.node-labels > text');
   const front = all.filter((t) => t.classList.contains('sankey-label-fg'));
@@ -135,7 +135,7 @@ export function readSankey(svg: SVGSVGElement, written: SankeyWritten | null): D
     return best;
   };
   const links = ownElements<SVGGElement>(svg, 'g.links > g.link');
-  if (written && (written.ends.length !== links.length || written.nodes !== nodes.length)) return null;
+  if (written && (written.ends.length !== links.length || written.nodes !== nodes.length)) return why(`the source writes ${written.ends.length} flows between ${written.nodes} nodes, and Mermaid drew ${links.length} between ${nodes.length}`);
   const flows: Part[] = [];
   const edges: DiagramEdge[] = [];
   for (const [k, g] of links.entries()) {
@@ -148,7 +148,7 @@ export function readSankey(svg: SVGSVGElement, written: SankeyWritten | null): D
     const to = at(q[3]);
     if (!from || !to) return null;
     const row = written?.ends[k];
-    if (row && (nodes[row[0]] !== from || nodes[row[1]] !== to)) return null;
+    if (row && (nodes[row[0]] !== from || nodes[row[1]] !== to)) return why(`flow #${k + 1} is drawn from ${quoted(from.text ?? '')} to ${quoted(to.text ?? '')}, and row ${k + 1} of the source goes from ${quoted(nodes[row[0]]?.text ?? '')} to ${quoted(nodes[row[1]]?.text ?? '')}`);
     const xs = q.map((p) => p[0]);
     const ys = q.map((p) => p[1]);
     const b = { x0: Math.min(...xs), y0: Math.min(...ys), x1: Math.max(...xs), y1: Math.max(...ys) };

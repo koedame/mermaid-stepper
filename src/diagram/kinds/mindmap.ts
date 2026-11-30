@@ -10,22 +10,30 @@
  *
  * The drawing keeps no trace of the IDs the source gives nodes (the `eq` of `eq[Equipment]`): they
  * are read from the source (`writtenNodes`), whose nodes come in the order of n. A node written without an ID (its
- * text alone, or a shape with nothing before it) is named by its text or its number. When the
- * source does not give the nodes the drawing has, with the same parents, the drawing is not read.
+ * text alone, or a shape with nothing before it) is named by its text or its number. The first
+ * node may be written on the first line, after `mindmap`. A text in quotes opens only where a quote
+ * mark comes right after the mark that opens a shape (`a["…`), and runs to the next quote mark, on
+ * that line or a later one; any other quote mark is text (`a[5" tall]`). When the source does not
+ * give the nodes the drawing has, with the same parents and the texts drawn, the drawing is not read.
  *
  * `#n` counts the nodes, the root first. A node is drawn only while the node it branches from is;
  * items follow the branches.
  */
 
-import { afterSvgId, boxer, distanceToBox, drawnText, keyOf, ownElements, partsMap, pointsAlong, type DiagramEdge, type DiagramMap, type Link, type Part, type Point } from './common.js';
-import { outlineOf, sourceLines } from './drawn.js';
+import { afterSvgId, boxer, distanceToBox, drawnText, keyOf, ownElements, partsMap, pointsAlong, quoted, unasked, type DiagramEdge, type DiagramMap, type Link, type Part, type Point, type Why } from './common.js';
+import { outlineOf, showsText, sourceLines } from './drawn.js';
 
 export interface WrittenNode {
   /** The ID written before its shape, or `null`. */
   id: string | null;
+  /** The text written for it: what follows the mark of its shape, or the whole line without one. */
+  text: string;
   /** The index of the node it branches from, or -1 for the root. */
   parent: number;
 }
+
+/** The mark that closes the shape each mark opens. */
+const CLOSE: Record<string, string> = { '((': '))', '))': '((', '(-': '-)', '-)': '(-', '{{': '}}', '(': ')', ')': '(', '[': ']' };
 
 /** The marks that open a node's shape, as Mermaid reads them after its ID. */
 const OPEN = /(\(\(|\)\)|\(-|-\)|\{\{|\(|\)|\[)/;
@@ -35,28 +43,50 @@ const OPEN = /(\(\(|\)\)|\(-|-\)|\{\{|\(|\)|\[)/;
  * before it that is indented less, as Mermaid finds it), or `null` when the source is not a mindmap.
  */
 export function writtenNodes(source: string): WrittenNode[] | null {
-  const lines = sourceLines(source, /^mindmap$/);
+  const lines = sourceLines(source, /^mindmap(?=\s|$)/, { inline: true });
   if (!lines) return null;
   const out: WrittenNode[] = [];
-  const indents: number[] = [];
+  /** The nodes a later node may branch from: the root, then each node indented more than the one before it. */
+  const above: { index: number; indent: number }[] = [];
+  /** The node whose text in quotes an earlier line opened and none has closed yet. */
+  let open: WrittenNode | null = null;
   for (const { text } of lines) {
+    if (open) {
+      // The lines up to the next quote mark are that node's text.
+      const close = text.indexOf('"');
+      open.text += ` ${close < 0 ? text : text.slice(0, close)}`;
+      if (close >= 0) open = null;
+      continue;
+    }
     if (text.trim() === '') continue;
     const rest = text.replace(/^\s+/, '');
-    // An icon or the classes of the node before.
-    if (/^::icon\(/.test(rest) || /^:::/.test(rest)) continue;
+    // An icon or the classes of the node before, or a comment after the first word of the diagram.
+    if (/^::icon\(/.test(rest) || /^:::/.test(rest) || rest.startsWith('%%')) continue;
     const indent = text.length - rest.length;
-    const open = OPEN.exec(rest);
+    const shape = OPEN.exec(rest);
     let id: string | null = null;
-    if (open && /^[^([\n){}]*$/.test(rest.slice(0, open.index))) id = rest.slice(0, open.index).trim() || null;
-    let parent = -1;
-    for (let k = out.length - 1; k >= 0; k--) {
-      if ((indents[k] as number) < indent || k === 0) {
-        parent = k;
-        break;
+    let written = rest.trim();
+    let quoted = false;
+    if (shape && /^[^([\n){}]*$/.test(rest.slice(0, shape.index))) {
+      id = rest.slice(0, shape.index).trim() || null;
+      written = rest.slice(shape.index + shape[0].length);
+      // A quote mark right after the mark of the shape opens a text that runs to the next one.
+      if (written.startsWith('"')) {
+        const close = written.indexOf('"', 1);
+        quoted = close < 0;
+        written = written.slice(1, close < 0 ? undefined : close);
+      } else {
+        const end = CLOSE[shape[0]] as string;
+        if (written.trimEnd().endsWith(end)) written = written.trimEnd().slice(0, -end.length);
       }
     }
-    out.push({ id, parent });
-    indents.push(out.length === 1 ? -Infinity : indent);
+    // The last node before it that is indented less: the nodes indented as much or more are closed
+    // for good, so each is looked at once. The root holds every node, however it is indented.
+    while (above.length > 1 && (above[above.length - 1] as { indent: number }).indent >= indent) above.pop();
+    const node = { id, text: written, parent: above[above.length - 1]?.index ?? -1 };
+    above.push({ index: out.length, indent });
+    out.push(node);
+    if (quoted) open = node;
   }
   return out;
 }
@@ -69,7 +99,7 @@ function shapeOf(node: SVGGElement): SVGGraphicsElement | null {
   return null;
 }
 
-export function readMindmap(svg: SVGSVGElement, written: WrittenNode[] | null): DiagramMap | null {
+export function readMindmap(svg: SVGSVGElement, written: WrittenNode[] | null, why: Why = unasked): DiagramMap | null {
   const box = boxer(svg);
   const byNumber = new Map<number, SVGGElement>();
   for (const g of ownElements<SVGGElement>(svg, 'g.nodes > g.mindmap-node')) {
@@ -94,8 +124,20 @@ export function readMindmap(svg: SVGSVGElement, written: WrittenNode[] | null): 
   }
 
   // The source must give the nodes drawn, each under the node it branches from in the drawing.
-  if (!written || written.length !== count) return null;
-  for (let n = 1; n < count; n++) if (branches.get(n)?.from !== (written[n] as WrittenNode).parent) return null;
+  if (!written) return null;
+  if (written.length !== count) return why(`the source is read as ${written.length} ${written.length === 1 ? 'node' : 'nodes'}, and Mermaid drew ${count}`);
+  for (let n = 1; n < count; n++) {
+    const from = branches.get(n)?.from;
+    if (from === (written[n] as WrittenNode).parent) continue;
+    const text = (k: number | undefined) => (k === undefined ? 'no node' : quoted(drawnText(byNumber.get(k)?.querySelector(':scope > g.label'))));
+    return why(`node #${n + 1} (${text(n)}) branches from ${text(from)} in the drawing, and from ${text((written[n] as WrittenNode).parent)} as the source is read`);
+  }
+  // As many nodes under the same nodes could still be other nodes: each must show the text written for it.
+  for (let n = 0; n < count; n++) {
+    const shown = drawnText(byNumber.get(n)?.querySelector(':scope > g.label'));
+    const said = (written[n] as WrittenNode).text.replace(/\s+/g, ' ').trim();
+    if (!showsText(shown, said)) return why(`node #${n + 1} shows ${quoted(shown)} in the drawing, and the source writes ${quoted(said)} for it`);
+  }
 
   const parts: Part[] = [];
   for (let n = 0; n < count; n++) {

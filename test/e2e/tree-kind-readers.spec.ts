@@ -194,10 +194,12 @@ test('when a C4 diagram is attached with a source in which the elements are in a
   await waitForDone(page);
   const swapped = UNMATCHED.find((u) => u.why === 'the elements in another order')!.source;
   const drawn = await page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML);
-  site.expectProblems([expect.stringContaining('could not find the nodes in a diagram Mermaid drew')]);
+  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not match a diagram Mermaid drew with its source, so it stays static: Mermaid drew the element /)]);
   const player = await page.evaluate((s) => window.mermaidStepper.attach(document.getElementById('d1')!, s) !== null, swapped);
   expect(player).toBe(false);
   expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['unreadable-diagram']);
+  // The mistake names the first element drawn where the source, as it is read, has another.
+  expect(await page.evaluate(() => window.__T.shownErrors('d1')[0]!.text)).toMatch(/^What Mermaid drew could not be matched with the source, because Mermaid drew the element "[^"]+"(?: \("[^"]+"\))? where the source, read in the order Mermaid draws, has the element "[^"]+" \("[^"]+"\)$/);
   expect(await page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML)).toBe(drawn);
 });
 

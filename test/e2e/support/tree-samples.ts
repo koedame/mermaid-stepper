@@ -547,8 +547,8 @@ export const TREE_CASES: TreeCase[] = [
       component: [[null, 'Gamma Δ (v2)'], [null, 'x/y-z'], [null, 'A very long component name that keeps going and going on'], [null, 'Kettle'], [null, 'Electric'], [null, '日本語 ケトル'], [null, 'Electric']],
     },
     within: { 'component:5': 'component:4', 'component:6': 'component:4', 'component:7': null },
-    // The pipeline's box goes with the component that holds it.
-    with: { 'component:4': 2 },
+    // The component that holds the pipeline hides its group, the box of the pipeline and the dashed line between the pipeline's components.
+    with: { 'component:4': 3 },
     links: ['anchor:1>component:2', 'anchor:1>component:2', 'component:2>component:1', 'component:6>component:7', 'component:4>component:7'],
   },
 ];

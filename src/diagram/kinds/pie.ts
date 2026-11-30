@@ -27,20 +27,11 @@ export interface PieWritten {
 
 /** The sections a pie's source writes, in Mermaid's order (the first of each label), and whether it shows the values; `null` when it is not a pie chart. */
 export function pieWritten(source: string): PieWritten | null {
-  const body = sourceLines(source, /^pie\b/);
+  const body = sourceLines(source, /^pie\b/, { descriptions: true });
   if (!body) return null;
   const seen = new Map<string, number>();
-  let description = false;
   for (const { text } of body) {
     const t = text.trim();
-    if (description) {
-      description = !t.includes('}');
-      continue;
-    }
-    if (/^accDescr\s*\{/.test(t)) {
-      description = !t.includes('}');
-      continue;
-    }
     const m = /^"((?:[^"\\]|\\.)*)"\s*:\s*([-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?)$/i.exec(t);
     if (!m) continue;
     const label = (m[1] as string).replace(/\\(.)/g, '$1');
@@ -99,7 +90,9 @@ export function readPie(svg: SVGSVGElement, written: PieWritten | null): Diagram
     const text = read?.showData ? shown.replace(/ \[[^\]]*\]$/, '') : shown;
     return {
       key: keyOf('slice', i + 1), role: 'slice', id: null, text: text || null, number: i + 1, place: false,
-      element: slice ?? row, box: box(slice ?? row), outline: [...(slice ? [slice] : []), ...(mark ? [mark] : [])],
+      // A section with no slice is its legend row; the mark of the row stands for it (not the row: it
+      // holds the label, and a part that holds its label is taken for a place with that fill).
+      element: slice ?? mark ?? row, box: box(slice ?? row), outline: [...(slice ? [slice] : []), ...(mark ? [mark] : [])],
       with: [...(slice ? [slice, percents[s] as SVGTextElement] : []), row], within: [],
     };
   });
