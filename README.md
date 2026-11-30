@@ -298,7 +298,7 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Characters of all the text given to `push()`, added up | 50,000 |
 | Free places from `@cap`, added up over the nodes | 1,000 |
 | Parts named in one `focus`, `show`, `hide` or `@hide` line (a range counts as one) | 100 |
-| Parts named in all the `focus`, `show`, `hide` and `@hide` lines and pushed steps, a range counting the parts it reaches (told once the diagram is drawn) | 50,000 |
+| Parts named in all the `focus`, `show`, `hide` and `@hide` lines and pushed steps, a range counting the parts it reaches (told once the diagram is drawn) | 1,000,000 |
 
 However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick.
 
@@ -334,7 +334,7 @@ A player has:
 | `play()` / `pause()` | Starts or stops playing. `play()` works only in the *Animated* view |
 | `reset()` | Goes back to before the first step |
 | `view(name, group?)` | `'anim'`, `'mermaid'` or `'overview'`. Another name changes nothing, and the console says so |
-| `push(step)` | Adds a step at the end: `{ name, caption?, do: ['A -> y', …], dur?, beat? }`, where `dur` is a number or a decimal written as text. Its text is shown as text. Its events name parts as script lines do, under the same rules: where `#n` cannot be used in the diagram (`number-unavailable`), an event that uses it is left out of the step. Anything else, or a step over the limits, is not added and is listed as a mistake. The first 100 mistakes from `push()` are listed; after them, one `over-limit` entry says that later ones are not |
+| `push(step)` | Adds a step at the end: `{ name, caption?, do: ['A -> y', …], dur?, beat? }`, where `dur` is a number or a decimal written as text. Its text is shown as text. Its events name parts as script lines do, under the same rules: where `#n` cannot be used in the diagram (`number-unavailable`), an event that uses it is left out of the step. Anything else, or a step over the limits, is not added and is listed as a mistake. The first 100 mistakes from `push()` are kept in `errors`; after them, one `over-limit` entry says that later ones are not. Under the diagram they are listed while the list has room (it shows the first 200 mistakes in all, then how many more there are) |
 | `state` | `{ step, t, total, playing, view, group }` |
 | `errors` | The list of mistakes |
 | `element` | The element that holds the diagram |
