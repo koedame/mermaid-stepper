@@ -147,6 +147,21 @@ test('when a curve of a radar chart has its label in single quotes and the chart
   site.expectProblems([`warning: mermaid-stepper: could not match a diagram Mermaid drew with its source, so it stays static: ${why}.`]);
 });
 
+test('when a radar chart has no legend and curves of zeros, with no max Mermaid draws them with NaN and the chart stays static saying so; with a max they are drawn at the middle and the curve the step names is the one that is hidden', async ({ page, site }) => {
+  const head = ['radar-beta', '  axis a, b, c', '  curve p{0, 0, 0}', '  curve q{0, 0, 0}', '  showLegend false'];
+  const script = ['  %% @step S1', '  %% @do hide q'];
+  await open(page, site, [lines(...head, ...script), lines(...head, '  max 10', ...script)]);
+  const why = 'Mermaid drew the curve "p" at no place (its coordinates are NaN, as it does for values that are all 0 with no `max`): write a `max` above 0 in the source, or keep the legend';
+  expect(await errors(page, 'd1')).toEqual([['unreadable-diagram', null, `What Mermaid drew could not be matched with the source, because ${why}`]]);
+  // The browser's own complaints about the NaN paths Mermaid draws come first (two curves, each reported twice).
+  const nan = 'error: Error: <path> attribute d: Expected number, "MNaN,NaN CNaN,NaN…".';
+  site.expectProblems([nan, nan, nan, nan, `warning: mermaid-stepper: could not match a diagram Mermaid drew with its source, so it stays static: ${why}.`]);
+  expect(await errors(page, 'd2')).toEqual([]);
+  await at(page, 1, 1, 0);
+  // Both curves are one point at the middle, drawn alike: the one the source gives the ID is the one that goes.
+  expect((await shapes(page, '[class*="radarCurve-"]', 'd2')).map((c) => [c.classes.find((x) => x.startsWith('radarCurve-')), c.hidden])).toEqual([['radarCurve-0', false], ['radarCurve-1', true]]);
+});
+
 for (const [how, head] of [['the configuration in its front matter', ['---', 'config:', '  xyChart:', '    chartOrientation: horizontal', '---', 'xychart-beta']], ['an init directive', ['%%{init: {"xyChart": {"chartOrientation": "horizontal"}}}%%', 'xychart-beta']], ['its first line', ['xychart-beta horizontal']]] as const) {
   test(`when an XY chart is made horizontal by ${how}, a column is hidden with its category and tick, and is named by the category's text`, async ({ page, site }) => {
     await open(page, site, lines(...head, '  x-axis [Jan, Feb, Mar]', '  y-axis "Y" 0 --> 50', '  bar [10, 40, 20]', '  %% @step S1', '  %% @do hide #1', '  %% @step S2', '  %% @do focus "Feb"'));
