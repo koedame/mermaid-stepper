@@ -408,5 +408,5 @@ export function readC4(svg: SVGSVGElement, read: C4Written | null, why: Why = un
       },
     });
   }
-  return partsMap([...parts, ...relations], { edges, containers: new Set(['boundary']) });
+  return partsMap([...parts, ...relations], { edges, containers: new Set(['boundary']), onPage: true });
 }

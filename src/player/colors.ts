@@ -144,8 +144,9 @@ export function diagramColors(svg: SVGSVGElement, map: DiagramMap): DiagramColor
   let surface: string | null = null;
   let label: Element | null = places[0]?.label ?? null;
   let most = 0;
-  // The first fill wins a tie, so the same drawing always gives the same colours.
-  for (const [fill, seen] of counts) {
+  // The first fill wins a tie, so the same drawing always gives the same colours. Where the
+  // places are tiles on the page, no fill is the ground: the overlay's colours come from the page.
+  for (const [fill, seen] of map.onPage ? [] : counts) {
     if (seen.n <= most) continue;
     most = seen.n;
     surface = fill;

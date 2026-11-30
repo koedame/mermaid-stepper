@@ -489,6 +489,56 @@ test('when a pie or a radar chart has a part drawn as its legend row only, or a 
   }
 });
 
+/** Each of the six tones lights every kind of part of a C4 diagram (an element, a boundary, a relation), with a note by the first element. */
+const c4Tones = (first: string, ...ids: string[]) => [
+  `  %% @item q at=${first}`,
+  ...[1, 2, 3, 4, 5, 6].flatMap((k) => [`  %% @step t${k}`, `  %% @note ${first} hello note`, `  %% @do q tone ${k}`, `  %% @do focus ${ids.join(' ')}`, '  %% @do focus #1']),
+];
+const C4_SMALL = lines('C4Container', '  Person(c, "Customer")', '  System_Ext(m, "Mail")', '  SystemDb(db0, "Ledger")', '  System_Boundary(sb, "Shop") {', '    Container(w, "Web")', '    ComponentDb(db, "Accounts")', '  }', '  Rel(c, w, "uses")', ...c4Tones('c', 'c', 'm', 'db0', 'sb', 'w', 'db'));
+
+for (const [name, ground, text] of [['dark', '#1b1b1f', '#e8e8e8'], ['light', '#ffffff', '#111111']] as const) {
+  test(`when a C4 diagram is on a ${name} page, what the add-on draws can be read: the text of a note on the page and on the line around it${name === 'dark' ? ', and the outline of a lit part on the page' : ''}`, async ({ page, site }) => {
+    // The example (Container elements, drawn in a lighter blue than the others) and a diagram of the other kinds of element.
+    const example = `${kindExample('c4')}\n${lines(...c4Tones('user', 'user', 'web', 'api', 'db', 'shop', 'mail'))}`;
+    await site.open(scriptPage({ diagrams: [example, C4_SMALL], harness: true, before: `<style>body{background:${ground};color:${text}}</style>`, init: { startOnLoad: false, deterministicIds: true }, script: RUN }));
+    await waitForDone(page);
+    expect(await errors(page, 'd1')).toEqual([]);
+    expect(await errors(page, 'd2')).toEqual([]);
+    for (const [k, id] of ['d1', 'd2'].entries()) {
+      const total = await page.evaluate((p) => window.mermaidStepper.players[p]!.state.total, k);
+      // The outline of every part lit, each step, on the page; and the text of the note on the page and on its line.
+      const seen = await page.evaluate(([n, p, i]) => {
+        const lum = (c: string) => {
+          const v = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map((x) => Number(x) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+          return 0.2126 * v[0]! + 0.7152 * v[1]! + 0.0722 * v[2]!;
+        };
+        const contrast = (a: string, b: string) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x) as [number, number]; return (hi + 0.05) / (lo + 0.05); };
+        const pageColour = getComputedStyle(document.body).backgroundColor;
+        const svg = document.querySelector(`#${i} svg`) as SVGSVGElement;
+        const out: { what: string; ratio: number; need: number; outline: boolean }[] = [];
+        for (let step = 1; step <= (n as number); step++) {
+          window.mermaidStepper.players[p as number]!.goto(step);
+          for (const g of Array.from(svg.querySelectorAll('[data-ms-outline]:not([display="none"])'))) {
+            out.push({ what: `step ${step}: the outline of ${g.getAttribute('data-ms-outline')}`, ratio: contrast(getComputedStyle(g.querySelector('.ms-trace')!).stroke, pageColour), need: 3, outline: true });
+          }
+          for (const note of Array.from(svg.querySelectorAll('.ms-overlay .ms-note')).filter((e) => (e.textContent ?? '') !== '')) {
+            const c = getComputedStyle(note);
+            out.push({ what: `step ${step}: the text of a note on the page`, ratio: contrast(c.fill, pageColour), need: 4.5, outline: false });
+            out.push({ what: `step ${step}: the text of a note on its line`, ratio: contrast(c.fill, c.stroke), need: 4.5, outline: false });
+          }
+        }
+        return out;
+      }, [total, k, id] as const);
+      expect(seen.filter((s) => !s.outline).length, id).toBeGreaterThanOrEqual(12);
+      for (const s of seen) {
+        // A part with a fill of its own is outlined in the shade made for that fill, which on a light page may be a light one.
+        if (s.outline && name !== 'dark') continue;
+        expect(s.ratio, `${id}, ${s.what}`).toBeGreaterThanOrEqual(s.need);
+      }
+    }
+  });
+}
+
 for (const [way, head, numbers] of [['horizontal', ['xychart-beta horizontal'], 'g.top-axis'], ['horizontal (by its configuration)', ['---', 'config:', '  xyChart:', '    chartOrientation: horizontal', '---', 'xychart-beta'], 'g.top-axis'], ['vertical', ['xychart-beta'], 'g.left-axis']] as const) {
   test(`when a ${way} XY chart has only a line, whose values are the numbers Mermaid writes along the other axis, a column is hidden with its category, not with a number of that axis`, async ({ page, site }) => {
     const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k'];
