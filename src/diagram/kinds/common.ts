@@ -103,6 +103,11 @@ export interface DiagramMap {
   doubt: string | null;
   /** The shape Mermaid paints behind the whole diagram, when it paints one: what the overlay draws on, rather than the page. */
   background?: SVGGraphicsElement;
+  /**
+   * True when the parts are tiles in colours of their own on the page, and nothing is painted
+   * behind them (C4): the page is what the overlay draws on, not the fill most tiles have.
+   */
+  onPage?: boolean;
 }
 
 /** The elements matching `selector` that Mermaid drew itself, not ones inside a label. */
@@ -308,7 +313,7 @@ export const quoted = (text: string): string => `"${text.length > 40 ? `${text.s
  * the places and the parts that are not in another (`containers` are left out: their boxes hold
  * other parts, and items beside a part would always cover them).
  */
-export function partsMap(parts: Part[], options: { edges?: DiagramEdge[]; links?: Link[]; titles?: Box[]; labels?: Box[]; containers?: Set<string>; doubt?: string | null; paint?: DiagramMap['paint']; background?: SVGGraphicsElement } = {}): DiagramMap {
+export function partsMap(parts: Part[], options: { edges?: DiagramEdge[]; links?: Link[]; titles?: Box[]; labels?: Box[]; containers?: Set<string>; doubt?: string | null; paint?: DiagramMap['paint']; background?: SVGGraphicsElement; onPage?: boolean } = {}): DiagramMap {
   const nodes = new Map<string, DiagramNode>();
   for (const p of parts) {
     if (options.containers?.has(p.role) && !p.place) continue;
@@ -326,5 +331,6 @@ export function partsMap(parts: Part[], options: { edges?: DiagramEdge[]; links?
     links: options.links ?? [],
     doubt: options.doubt ?? null,
     ...(options.background ? { background: options.background } : {}),
+    ...(options.onPage ? { onPage: true } : {}),
   };
 }
