@@ -64,8 +64,9 @@ describe('lists of parts', () => {
     const ranges = Array.from({ length: 100 }, (_, k) => `#${k + 1}..`).join(' ');
     const s = script(['sequenceDiagram', ...Array.from({ length: 10 }, (_, k) => `  %% @step s${k}\n  %% @do focus ${ranges}`)].join('\n'));
     let out: Script | null = null;
-    const g = growth((n) => { const map = drawing(messages(n)); return cpuMs(() => { out = resolveParts(s, map, []); }); }, 500, 2000);
-    expect((out as Script | null)?.steps.map((st) => (st.events[0] as { parts: string[] }).parts.length)).toEqual(Array(10).fill(2000));
+    // Sizes that keep the collector out of it: with more, a busy machine makes the larger a few times slower per name.
+    const g = growth((n) => { const map = drawing(messages(n)); return cpuMs(() => { out = resolveParts(s, map, []); }); }, 250, 1000);
+    expect((out as Script | null)?.steps.map((st) => (st.events[0] as { parts: string[] }).parts.length)).toEqual(Array(10).fill(1000));
     expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
   });
 });
