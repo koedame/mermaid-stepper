@@ -73,6 +73,36 @@ for (const [name, source] of NOT_ANIMATED) {
   });
 }
 
+// With `suppressErrors: true` Mermaid leaves a diagram it cannot draw as its source text and tells no
+// one; the library still lists why it could not be drawn, the same mistake as without `suppressErrors`.
+for (const [name, source] of NOT_ANIMATED) {
+  test(`when a ${name} diagram has a script and mermaid.run({ querySelector: '.mermaid', suppressErrors: true }) draws it, the same one unsupported-diagram error is listed as without suppressErrors`, async ({ page, site }) => {
+    const listed = async (run: string) => {
+      await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false, deterministicIds: true }, script: `${run}.then(() => { window.done = true; }, () => { window.done = true; });` }));
+      await waitForDone(page);
+      return page.evaluate(() => window.__T.shownErrors('d1'));
+    };
+    const plain = await listed('mermaid.run()');
+    expect(plain.map((e) => e.kind)).toEqual(['unsupported-diagram']);
+    expect(await listed("mermaid.run({ querySelector: '.mermaid', suppressErrors: true })")).toEqual(plain);
+  });
+}
+
+// `mermaid.run({ suppressErrors: true })` with neither `nodes` nor `querySelector` draws nothing in
+// Mermaid itself: it throws "Nodes and querySelector are both undefined" and swallows it. So the diagram
+// stays as its source text, and the library has no drawing to list mistakes under, with or without it.
+test('when mermaid.run({ suppressErrors: true }) names no elements, a ZenUML diagram with a script is left as its source text, the same with or without the library, and no mistake is listed', async ({ page, site }) => {
+  const source = NOT_ANIMATED[0]![1];
+  const left = async (addOn: AddOn) => {
+    await site.open(scriptPage({ diagrams: [source], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true }, script: 'mermaid.run({ suppressErrors: true }).then(() => { window.done = true; }, () => { window.done = true; });' }));
+    await waitForDone(page);
+    return page.evaluate(() => document.getElementById('d1')!.outerHTML);
+  };
+  const without = await left('none');
+  expect(await left('sync')).toBe(without);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+});
+
 const HAND_DRAWN: [string, string][] = [
   ['flowchart', '---\nconfig:\n  look: handDrawn\n---\nflowchart LR\n  a[One] --> b[Two]\n  %% @step Go\n  %% @do A a -> b'],
   ['state diagram', '---\nconfig:\n  look: handDrawn\n---\nstateDiagram-v2\n  A --> B\n  %% @step Go\n  %% @do X A -> B'],
