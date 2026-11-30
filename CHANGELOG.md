@@ -14,7 +14,7 @@
 - On a dark page, what the add-on draws over a C4 diagram can be read: C4 draws its elements in blues of its own and nothing behind them, but the colours of the add-on were taken from the blue most elements have, so the text of a note was white on a mid blue (3.5:1) and the outline of a lit relation or boundary was a dark shade of its tone on the dark page (2.7:1 to 3.2:1). They are now taken from the page, as for any part that sits on the page: the text of a note reads 4.5:1 or more on the page and on the line around it, and an outline 3:1 or more on a dark page, in all six tones.
 - A radar chart with no legend (`showLegend false`) whose curves have values that are all 0 and that sets no `max` stays static as before, but says why: Mermaid then draws every curve with NaN for coordinates, so there is nothing to light, hide or tell apart, and the mistake asks for a `max` above 0 or a legend. With a `max` above 0 the curves are drawn at the middle and are read in the order of the source.
 
-Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-/iG4mN9H4191XVNtUR+qTw2xDn3XTgfaSSypGJl1RwIXfTJb+tp6uNsdztM3ZEt0`
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-4gPuInh96O8e7zpviBdgf2FxeBybhoqZdf5HIN6aPnYcZGWM5db4gt4EiUxOtJaJ`
 
 ## 0.3.0 (2026-11-30)
 
