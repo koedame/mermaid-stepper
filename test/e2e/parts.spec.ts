@@ -850,3 +850,23 @@ for (const { name, source, config, role, texts } of SETTINGS) {
     expect(numbered).toEqual(texts);
   });
 }
+
+test('when a script has instructions but no step, the controls show an empty list of steps, and pressing Next, Previous and Play changes nothing (total is 0)', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: ['flowchart LR\n  a --> b\n  %% @note a "waiting"'], harness: true }));
+  await waitForDiagrams(page);
+  await expect(page.locator('#d1 [data-ms-part="next"]')).toHaveCount(1);
+  expect(await page.locator('#d1 [data-ms-part="steps"] li').count()).toBe(0);
+  const before = await page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }));
+  expect(before).toMatchObject({ step: 0, total: 0, playing: false });
+  for (const part of ['next', 'prev', 'play']) await page.locator(`#d1 [data-ms-part="${part}"]`).click();
+  expect(await page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }))).toEqual(before);
+});
+
+test('when a script writes @title and @claim, they are shown; when it writes neither, there is no element for them', async ({ page, site }) => {
+  const base = 'flowchart LR\n  a --> b\n  %% @step Go\n  %% @do focus a';
+  await site.open(scriptPage({ diagrams: [`${base}\n  %% @title The title\n  %% @claim What this shows`, base] }));
+  await waitForDiagrams(page);
+  await expect(page.locator('#d1 [data-ms-part="title"]')).toHaveText('The title');
+  await expect(page.locator('#d1 [data-ms-part="claim"]')).toHaveText('What this shows');
+  expect(await page.locator('#d2 [data-ms-part="title"], #d2 [data-ms-part="claim"]').count()).toBe(0);
+});
