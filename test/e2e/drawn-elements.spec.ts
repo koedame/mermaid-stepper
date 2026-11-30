@@ -356,6 +356,43 @@ test('when a source is written in another way Mermaid draws alike (a statement o
   expect(hidden.join(' ').replace(/\s+/g, ' ')).toBe('Line one line two uses');
 });
 
+/*
+ * C4 elements written in the ways Mermaid reads alike: with named arguments, with a label written
+ * by the names and codes of its characters. Each step hides the one element it names, by its alias
+ * or by its label, and the texts of what is hidden are told by Mermaid's own drawing: the element
+ * and the relations that end at it, and nothing else.
+ */
+const NAMED_C4 = lines('C4Container', '  Person(user, "Placeholder", $label = "User, a customer", $sprite="person")', '  Container_Boundary(b, "Shop", $tags="v1", $link="https://example.com") {', '    Container(web, "Web", $techn="React", $descr="The UI")', '    ContainerDb(db, "Database", "Postgres", $descr="Rows")', '  }', '  Rel(user, web, "Uses", $techn="HTTPS")', '  Rel(web, db, "Reads")');
+const NAMELESS_C4 = lines('C4Context', '  Person(a, $label="Alice")', '  System(s, $descr="Shop")', '  System(t, "Third")', '  Rel(a, s, "Buys")', '  Rel(s, t, "Sends")');
+const CODED_C4 = lines('C4Context', '  Person(a, "Caf#eacute; #amp; #35;1 #copy;")', '  System(s, "R&amp;D #lt;3 #bogus; #quot;x#quot;")', '  System(t, "Third")', '  Rel(a, s, "Buys")', '  Rel(s, t, "Sends")');
+const TAGS_C4 = lines('C4Context', '  Person(a, "Placeholder", "A person", "sprite", "tag", $label="Alice")', '  System(s, "Shop")', '  Rel(a, s, "Buys")');
+const C4_FORMS: { name: string; source: string; hide: string; hidden: string[]; notIn?: string[] }[] = [
+  { name: 'an element whose label replaced its placeholder, by its alias', source: NAMED_C4, hide: 'user', hidden: ['Uses', 'User, a customer'] },
+  { name: 'an element whose label replaced its placeholder, by its new label', source: NAMED_C4, hide: '"User, a customer"', hidden: ['Uses', 'User, a customer'] },
+  { name: 'a container with a technology and a description named', source: NAMED_C4, hide: 'web', hidden: ['Reads', 'The UI', 'Uses', 'Web'] },
+  { name: 'a boundary with named tags and link, with all it holds', source: NAMED_C4, hide: 'b', hidden: ['Database', 'Reads', 'Rows', 'Shop', 'The UI', 'Uses', 'Web'] },
+  { name: 'an element drawn with no name (Mermaid 11.17 on) because a named argument is in the place of its label', source: NAMELESS_C4, hide: 'a', hidden: ['Buys'], notIn: ['mermaid-11-min'] },
+  { name: 'an element after one drawn with no name', source: NAMELESS_C4, hide: 's', hidden: ['Buys', 'Sends'], notIn: ['mermaid-11-min'] },
+  // Mermaid 12 draws the label of a named argument after the sprite, 11.17 draws no name, and 11.16 cannot draw it: the element is read either way.
+  { name: 'an element whose label is a named argument in a place that is no text of its own', source: TAGS_C4, hide: 'a', hidden: ['A person', 'Buys', 'Alice'], notIn: ['mermaid-11-min'] },
+  { name: 'an element whose label has characters written by their names and codes, by its alias', source: CODED_C4, hide: 's', hidden: ['Buys', 'R&D', 'Sends'] },
+  { name: 'the element before it, which has other such characters', source: CODED_C4, hide: 'a', hidden: ['Buys', 'Cafe'] },
+];
+
+test('when a C4 diagram has named arguments ($label, $techn, $descr, $tags …), an argument in the place of a label, or labels with characters written by their names and codes, a step hides the element it names and the relations that end at it, and nothing else, in every Mermaid version', async ({ page, site, mermaid }) => {
+  const cases = C4_FORMS.filter((c) => !c.notIn?.includes(mermaid));
+  await open(page, site, cases.map((c) => `${c.source}\n  %% @step s\n  %% @do hide ${c.hide}`));
+  for (const [k, c] of cases.entries()) {
+    const id = `d${k + 1}`;
+    expect(await errors(page, id), c.name).toEqual([]);
+    await at(page, 1, 1, k);
+    // What shows of a part that is not a text of its own ("[Person]", "<<person>>") is left out; what Mermaid writes for the characters of a label differs by version, so each of the two labels is told by its first letters.
+    const hidden = (await hiddenTexts(page, id)).filter((t) => !/^(\[|<<)/.test(t)).map((t) => (t.startsWith('Caf') ? 'Cafe' : t.startsWith('R&') ? 'R&D' : t)).sort();
+    // Where Mermaid draws no name, the label written is not among the texts hidden.
+    expect(c.source === TAGS_C4 ? hidden.filter((t) => t !== 'Alice') : hidden, c.name).toEqual((c.source === TAGS_C4 ? c.hidden.filter((t) => t !== 'Alice') : c.hidden).sort());
+  }
+});
+
 test('when a component of a Wardley map that holds a pipeline is hidden, the dashed line between the components of the pipeline is hidden with its box', async ({ page, site }) => {
   await open(page, site, lines('wardley-beta', 'title Tea', 'anchor Public [0.95, 0.6]', 'component Tea [0.8, 0.5]', 'component Kettle [0.45, 0.4]', 'pipeline Kettle {', '  component Campfire Kettle [0.35]', '  component Electric Kettle [0.7]', '}', 'Public -> Tea', 'Tea -> Kettle', '%% @step s', '%% @do hide "Kettle"'));
   expect(await errors(page)).toEqual([]);

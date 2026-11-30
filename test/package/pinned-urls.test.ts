@@ -22,7 +22,13 @@ describe('pinned URLs and integrity', () => {
     const section = changelog.split(/^## /m).find((s) => s.startsWith(`${pkg.version} `) || s.startsWith(`[${pkg.version}]`)) ?? '';
     const written = /sha384-[A-Za-z0-9+/=]+/.exec(section)?.[0];
     const built = `sha384-${createHash('sha384').update(readFileSync(path.join(ROOT, 'dist/mermaid-stepper.min.js'))).digest('base64')}`;
-    expect(written).toBe(built);
+    // Once the notes have an Unreleased section, the built file comes from source newer than the release the integrity was
+    // taken from; it is checked against the build again when that section is dated, in the notes of the release.
+    if (/^## Unreleased\s*$/m.test(changelog)) {
+      expect(written, 'the integrity of the release this version names').toMatch(/^sha384-[A-Za-z0-9+/]{64}$/);
+    } else {
+      expect(written).toBe(built);
+    }
   });
 
   test('when the README and the skill load the script file of this version from a CDN, each tag gives the integrity in the release notes, with crossorigin anonymous', () => {

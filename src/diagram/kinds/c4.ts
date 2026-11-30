@@ -22,13 +22,18 @@
  * ends of each relation; when it does not give what is drawn (the same labels, and in 11.17 on
  * the same aliases, in the same order, and as many relations), the drawing is not read.
  *
+ * An argument may be named (`$label="Bank"`, `$descr="…"`, `$sprite="…"`), as Mermaid reads it: in
+ * the place of the alias or the label it is no text (the element is drawn with no name, in 11.17
+ * on), and after them it sets what its name says, `$label` the label of the element, in whatever
+ * place it is written.
+ *
  * `#n` counts the relations, in the order written. Elements and boundaries are named by their
  * aliases or texts. An element is drawn only while its boundary is; a relation, while both its
  * ends are. Items follow the relations.
  */
 
 import { afterSvgId, boxer, distanceToBox, drawnText, endsOf, keyOf, partsMap, pointsAlong, quoted, unasked, union, type DiagramEdge, type DiagramMap, type Part, type Point, type Why } from './common.js';
-import { entities, outlineOf, sourceLines } from './drawn.js';
+import { outlineOf, sourceLines } from './drawn.js';
 
 const ELEMENT = /^(Person|System|SystemDb|SystemQueue|Container|ContainerDb|ContainerQueue|Component|ComponentDb|ComponentQueue)(_Ext)?$/;
 const BOUNDARY = /^(Boundary|Enterprise_Boundary|System_Boundary|Container_Boundary|Deployment_Node|Node|Node_L|Node_R)$/;
@@ -54,11 +59,15 @@ function statement(line: string): { name: string; args: string; opens: boolean }
 export interface C4Written {
   things: Written[];
   relations: [string, string][];
+  /** Why the source cannot be matched with a drawing (an alias that is a named argument), or `null`. */
+  doubt: string | null;
 }
 
 interface Written {
   alias: string;
   label: string;
+  /** The label another Mermaid version draws for it, where they differ, or `null`. */
+  alternative: string | null;
   boundary: boolean;
   /** The alias of the boundary it is written in, or "" at the top. */
   parent: string;
@@ -66,8 +75,14 @@ interface Written {
   index: number;
 }
 
-/** The arguments of a call, split at the commas outside quotes, and unquoted. */
-function args(text: string): string[] {
+/** An argument of a call: its text, and its name when it is written as `$name="text"`. */
+interface Arg {
+  value: string;
+  name: string | null;
+}
+
+/** The arguments of a call, split at the commas outside quotes, unquoted, and named where written as `$name="text"`. */
+function args(text: string): Arg[] {
   const out: string[] = [];
   let cur = '';
   let quoted = false;
@@ -81,7 +96,40 @@ function args(text: string): string[] {
     cur += ch;
   }
   out.push(cur.trim());
-  return out.map((a) => (a.length >= 2 && a.startsWith('"') && a.endsWith('"') ? a.slice(1, -1) : a));
+  return out.map((a): Arg => {
+    const named = /^\$([^=]*)=\s*"([^"]+)"$/.exec(a);
+    if (named) return { name: (named[1] as string).trim(), value: (named[2] as string).trim() };
+    return { name: null, value: a.length >= 2 && a.startsWith('"') && a.endsWith('"') ? a.slice(1, -1) : a };
+  });
+}
+
+/** The places of the arguments of an element or a boundary that hold a text of its own (a description, a technology, a type), as Mermaid reads them. */
+function textPlaces(name: string): number[] {
+  if (name === 'Container_Boundary') return [];
+  if (BOUNDARY.test(name)) return /^(Node|Deployment_Node)/.test(name) ? [2, 3] : [2];
+  return /^(Container|Component)/.test(name) ? [2, 3] : [2];
+}
+
+/**
+ * The alias and the label an element or a boundary takes from its arguments, as Mermaid does: the
+ * label is the second argument; written as a named one, it is no text (nothing is drawn for it, in
+ * Mermaid 11.17 on); a named `$label` after it sets the label, as text where the place is one of a
+ * description, a technology or a type, and elsewhere in Mermaid 12 as text and in 11.17 as no
+ * text (`alternative`). `null` when the alias is a named argument or is set by one (no alias then).
+ */
+function bound(name: string, a: Arg[]): { alias: string; label: string; alternative: string | null } | null {
+  if (a[0] !== undefined && a[0].name !== null) return null;
+  const places = textPlaces(name);
+  let label = a[1] === undefined || a[1].name !== null ? '' : a[1].value;
+  let alternative: string | null = null;
+  for (const [i, arg] of a.entries()) {
+    if (i < 2 || arg.name === null) continue;
+    if (arg.name === 'alias') return null;
+    if (arg.name !== 'label') continue;
+    label = arg.value;
+    alternative = places.includes(i) ? null : '';
+  }
+  return { alias: a[0]?.value ?? '', label, alternative };
 }
 
 /**
@@ -94,6 +142,7 @@ export function c4Written(source: string): C4Written | null {
   const things = new Map<string, Written>();
   const relations: [string, string][] = [];
   const related = new Set<string>();
+  let doubt: string | null = null;
   const stack = [''];
   /** The boundary written last, while the "{" that opens it may still come on the next line. */
   let pending: string | null = null;
@@ -134,23 +183,32 @@ export function c4Written(source: string): C4Written | null {
     const { name } = m;
     const a = args(m.args);
     if (ELEMENT.test(name) || BOUNDARY.test(name)) {
-      const alias = a[0] ?? '';
+      const got = bound(name, a);
+      if (!got) {
+        doubt ??= `${name} has its alias written as a named argument ($alias=…), which is not read as an alias`;
+        continue;
+      }
+      const { alias, label, alternative } = got;
       const parent = stack[stack.length - 1] as string;
       const old = things.get(alias);
       // Written again, it keeps its place and takes the label and the boundary of this line, as in Mermaid.
       if (old) {
-        old.label = a[1] ?? '';
+        old.label = label;
+        old.alternative = alternative;
         old.parent = parent;
-      } else things.set(alias, { alias, label: a[1] ?? '', boundary: BOUNDARY.test(name), parent, index: things.size });
+      } else things.set(alias, { alias, label, alternative, boundary: BOUNDARY.test(name), parent, index: things.size });
       if (!BOUNDARY.test(name)) continue;
       if (m.opens) stack.push(alias);
       else pending = alias;
     } else if (RELATION.test(name)) {
-      const [from, to] = name === 'RelIndex' ? [a[1], a[2]] : [a[0], a[1]];
-      if (from !== undefined && to !== undefined && !related.has(`${from}\n${to}`)) {
-        related.add(`${from}\n${to}`);
-        relations.push([from, to]);
-      }
+      const [fromArg, toArg] = name === 'RelIndex' ? [a[1], a[2]] : [a[0], a[1]];
+      if (fromArg !== undefined && toArg !== undefined && fromArg.name === null && toArg.name === null) {
+        const [from, to] = [fromArg.value, toArg.value];
+        if (!related.has(`${from}\n${to}`)) {
+          related.add(`${from}\n${to}`);
+          relations.push([from, to]);
+        }
+      } else if (fromArg !== undefined && toArg !== undefined) doubt ??= `${name} has an end written as a named argument, which is not read as an alias`;
     }
   }
   // The order Mermaid draws them in: at each level, its elements, then each boundary's contents and
@@ -174,7 +232,7 @@ export function c4Written(source: string): C4Written | null {
     }
   };
   visit('');
-  return { things: order, relations };
+  return { things: order, relations, doubt };
 }
 
 /**
@@ -183,14 +241,74 @@ export function c4Written(source: string): C4Written | null {
  */
 const squash = (s: string): string => s.replace(/<br\s*\/?>/gi, '').replace(/\s+/g, '');
 
+/** What a name written as `#name;` is drawn as in Mermaid 11.16, which draws the character it names; the names it knows by heart. */
+const KNOWN = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"], ['nbsp', '']]);
+
 /**
- * True when a label of the source is the text drawn: as written, or with the characters it writes
- * by their codes (`&amp;`, `#35;`), which Mermaid 11.17 on draws as the characters; or, in Mermaid
- * 11.16, which draws each line of a label as a text of its own, its first line.
+ * Where a drawn text can go on after `at`, when `piece` is written in a label: each place a text
+ * that is the label so far ends. A character written by its code or its name (`#35;`, `#copy;`) is
+ * drawn as the character in Mermaid 11.16, and from 11.17 on as the text of a reference
+ * (`&#35;`, `&copy;`), except `#amp;`, `#lt;` and `#gt;`, which are the characters; so are the
+ * `&amp;`, `&lt;` and `&gt;` written as they are, from 11.17 on. A name Mermaid 11.16 draws as a
+ * character is any (one or two characters): HTML's table of names is too long to keep here.
  */
-function drawnAs(label: string, text: string): boolean {
+function after(drawn: string, at: number, token: string): number[] {
+  const forms: string[] = [];
+  let anyOf = 0;
+  const written = /^#(\w+);$/.exec(token);
+  if (written === null) {
+    // `&amp;` and its like, written as they are: the text, or from 11.17 on the character.
+    forms.push(token, KNOWN.get(token.slice(1, -1)) as string);
+  } else {
+    const name = written[1] as string;
+    if (/^\d+$/.test(name)) {
+      const n = Number(name);
+      forms.push(`&#${name};`, n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : '\ufffd');
+      // The codes 128 to 159 are the characters of another table in HTML.
+      if (n >= 0x80 && n <= 0x9f) anyOf = 1;
+    } else {
+      // Drawn as the characters in every version; the other names, as the text of a reference from 11.17 on.
+      if (name !== 'amp' && name !== 'lt' && name !== 'gt') forms.push(`&${name};`);
+      const known = KNOWN.get(name);
+      if (known === undefined) anyOf = 2;
+      else forms.push(known);
+    }
+  }
+  const out: number[] = [];
+  for (const f of forms) if (drawn.startsWith(f, at)) out.push(at + f.length);
+  // Any characters (up to `anyOf` of them): that of a name HTML knows.
+  for (let k = 0, to = at; k < anyOf && to < drawn.length; k++) {
+    to += (drawn.codePointAt(to) as number) > 0xffff ? 2 : 1;
+    out.push(to);
+  }
+  return out;
+}
+
+/** True when `label` can be drawn as `text` (without white space and line breaks, as `squash` leaves it), in any of the Mermaid versions. */
+function drawnWith(label: string, text: string): boolean {
+  let places = new Set([0]);
+  for (const [i, piece] of label.split(/(#\w+;|&(?:amp|lt|gt);)/).entries()) {
+    const next = new Set<number>();
+    if (i % 2 === 0) {
+      const plain = squash(piece);
+      for (const at of places) if (text.startsWith(plain, at)) next.add(at + plain.length);
+    } else {
+      for (const at of places) for (const to of after(text, at, piece)) next.add(to);
+    }
+    if (next.size === 0) return false;
+    places = next;
+  }
+  return places.has(text.length);
+}
+
+/**
+ * True when a label of the source is the text drawn, as it is written or with the characters it
+ * writes by their codes or names (`&amp;`, `#35;`, `#copy;`) as the Mermaid versions draw them; or,
+ * in Mermaid 11.16, which draws each line of a label as a text of its own, its first line.
+ */
+export function drawnAs(label: string, text: string): boolean {
   const drawn = squash(text);
-  return squash(label) === drawn || squash(entities(label, true)) === drawn || squash(label.split(/<br\s*\/?>/i)[0] as string) === drawn;
+  return drawnWith(label, drawn) || drawnWith(label.split(/<br\s*\/?>/i)[0] as string, drawn);
 }
 
 /**
@@ -230,11 +348,12 @@ export function readC4(svg: SVGSVGElement, read: C4Written | null, why: Why = un
 
   // The source must give what is drawn, in the order drawn.
   if (!read) return null;
+  if (read.doubt !== null) return why(read.doubt);
   if (read.things.length !== drawn.length) return why(`the source is read as ${read.things.length} ${read.things.length === 1 ? 'element or boundary' : 'elements and boundaries'} (an alias written again is one), and Mermaid drew ${drawn.length}`);
   const kind = (boundary: boolean) => (boundary ? 'boundary' : 'element');
   for (const [i, t] of read.things.entries()) {
     const d = drawn[i] as Drawn;
-    if (t.boundary === d.boundary && drawnAs(t.label, d.text) && (d.alias === null || d.alias === t.alias)) continue;
+    if (t.boundary === d.boundary && (drawnAs(t.label, d.text) || (t.alternative !== null && drawnAs(t.alternative, d.text))) && (d.alias === null || d.alias === t.alias)) continue;
     return why(`Mermaid drew the ${kind(d.boundary)} ${d.alias === null ? quoted(d.text) : `${quoted(d.alias)} (${quoted(d.text)})`} where the source, read in the order Mermaid draws, has the ${kind(t.boundary)} ${quoted(t.alias)} (${quoted(t.label)})`);
   }
 
