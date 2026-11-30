@@ -116,20 +116,26 @@ describe('what the readers take from sources Mermaid reads alike', () => {
     const flat = (n: number) => `mindmap\n  root\n${'    child\n'.repeat(n)}`;
     const deep = (n: number) => `mindmap\n  root\n${Array.from({ length: n }, (_, k) => `${' '.repeat(3 + (k % 50))}child`).join('\n')}`;
     for (const [name, make] of [['under one node', flat], ['in runs of 50, each under the one before', deep]] as const) {
-      const ms = [10_000, 20_000, 40_000].map((n) => {
+      const sizes = [10_000, 20_000, 40_000];
+      // The best of `tries` runs, after a first run that the engine compiles the code in.
+      const time = (n: number, tries: number) => {
         const source = make(n);
         let best = Infinity;
-        // The best of five, after a first run that the engine compiles the code in.
-        for (let k = 0; k < 6; k++) {
+        for (let k = 0; k <= tries; k++) {
           const t0 = process.cpuUsage();
           expect(writtenNodes(source)!.length).toBe(n + 1);
           const t = process.cpuUsage(t0);
           if (k > 0) best = Math.min(best, (t.user + t.system) / 1000);
         }
         return best;
-      });
+      };
+      const ms = sizes.map((n) => time(n, 5));
       // Four times the nodes: about four times the time when it grows with them, sixteen when it looks back over all the nodes before each.
-      expect((ms[2]! + 2) / (ms[0]! + 2), `${name}: ${ms.map((m) => m.toFixed(1)).join(', ')} ms`).toBeLessThan(8);
+      const grows = () => (ms[2]! + 2) / (ms[0]! + 2);
+      // A pause of the machine (another job, the collector, which counts in the CPU time of the
+      // process) can make every run at one size long: the sizes are measured again, and the best kept.
+      for (let again = 0; again < 3 && grows() >= 8; again++) sizes.forEach((n, i) => { ms[i] = Math.min(ms[i]!, time(n, 5)); });
+      expect(grows(), `${name}: ${ms.map((m) => m.toFixed(1)).join(', ')} ms`).toBeLessThan(8);
     }
     // The node each branches from is the last one before it that is indented less.
     expect(writtenNodes(lines('mindmap', 'r', '  a', '    b', '      c', '   d', '  e', ' f', '      g'))!.map((n) => n.parent)).toEqual([-1, 0, 1, 2, 1, 0, 0, 6]);

@@ -300,7 +300,7 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Parts named in one `focus`, `show`, `hide` or `@hide` line (a range counts as one) | 100 |
 | Parts named in all the `focus`, `show`, `hide` and `@hide` lines and pushed steps, a range counting the parts it reaches (told once the diagram is drawn) | 1,000,000 |
 
-However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick.
+However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick. The flows of a Sankey diagram are the one exception: their points are worked out from the curve, 8 to 48 for a flow, when they are first needed.
 
 ## Controls
 
