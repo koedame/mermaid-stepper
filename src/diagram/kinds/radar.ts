@@ -167,6 +167,8 @@ export function readRadar(svg: SVGSVGElement, written: RadarWritten | null, why:
   for (const [k, curve] of curveOf) {
     if (rowOf.has(k)) continue;
     const c = read.curves[k] as Named;
+    // With no `max` and values that are all 0, Mermaid divides by a range of 0 and draws NaN: no place to light, hide or tell apart.
+    if (/NaN/.test(curve.getAttribute('d') ?? curve.getAttribute('points') ?? '')) return why(`Mermaid drew the curve ${quoted(c.id)} at no place (its coordinates are NaN, as it does for values that are all 0 with no \`max\`): write a \`max\` above 0 in the source, or keep the legend`);
     const radii = radiiOf(curve);
     if (radii === null || radii.length !== read.axes.length) return why(`the curve ${quoted(c.id)} is not drawn with one corner on each axis, so it cannot be told from the others without a legend`);
     for (const [i, radius] of radii.entries()) {
