@@ -41,13 +41,13 @@ const LARGE: { name: string; source: (n: number) => string; step: (n: number) =>
 ];
 
 /**
- * What one frame costs: the time (the best of three tries), the changes to Mermaid's own elements,
+ * What one frame costs: the time (the best of `tries`, three unless said), the changes to Mermaid's own elements,
  * all the changes (the overlay's too), the changes to the style of the diagram's svg, and the length
  * of the rules the overlay holds then.
  */
 interface Frame { ms: number; writes: number; all: number; svgStyle: number; rules: number }
 
-const frame = (page: Page, host: string, from: [number, number], to: [number, number]): Promise<Frame> => page.evaluate(({ host, from, to }) => {
+const frame = (page: Page, host: string, from: [number, number], to: [number, number], tries = 3): Promise<Frame> => page.evaluate(({ host, from, to, tries }) => {
   const el = document.getElementById(host) as HTMLElement;
   const player = window.mermaidStepper.get(el)!;
   const svg = el.querySelector('svg') as SVGSVGElement;
@@ -55,7 +55,7 @@ const frame = (page: Page, host: string, from: [number, number], to: [number, nu
   let writes = 0;
   let all = 0;
   let svgStyle = 0;
-  for (let k = 0; k < 3; k++) {
+  for (let k = 0; k < tries; k++) {
     player.goto(from[0], from[1]);
     void document.documentElement.offsetHeight;
     const watch = new MutationObserver(() => {});
@@ -76,7 +76,7 @@ const frame = (page: Page, host: string, from: [number, number], to: [number, nu
   }
   const rules = Array.from(el.querySelectorAll('.ms-overlay style')).reduce((sum, s) => sum + (s.textContent ?? '').length, 0);
   return { ms, writes, all, svgStyle, rules };
-}, { host, from, to });
+}, { host, from, to, tries });
 
 /** How much more a time is with more parts: a few milliseconds are added to each, so that times too short to measure make no ratio. */
 const grows = (many: number, few: number, floor: number) => (many + floor) / (few + floor);
@@ -150,7 +150,8 @@ test('when thousands of parts fade in, and then are all lit, a frame between two
     expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
     await page.evaluate(() => window.mermaidStepper.get(document.getElementById('d1')!)!.goto(2, 1));
     const costs: Frame[] = [];
-    for (const [, from, to] of frames) costs.push(await frame(page, 'd1', from, to));
+    // The best of seven tries: a frame of a few milliseconds is easily lengthened by other work on the machine.
+    for (const [, from, to] of frames) costs.push(await frame(page, 'd1', from, to, 7));
     return costs;
   };
   const few = await measure(small);
