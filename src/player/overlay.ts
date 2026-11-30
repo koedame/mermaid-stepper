@@ -215,8 +215,8 @@ export class Overlay {
   /** Whether any element is fading now. */
   private fading = false;
   /** The outlines shown now, with the style each has, and the parts and tone they were shown for. */
-  private shownOutlines = new Map<string, { style: string; opacity: string }>();
-  private litFor: { keys: readonly string[]; tone: number; before: World; after: World; phase: string; fading: boolean } | null = null;
+  private shownOutlines = new Map<string, { style: string; fade: string | null }>();
+  private litFor: { keys: readonly string[]; tone: number; before: World; after: World; phase: string } | null = null;
   /** The value of the attributes that hide and fade the elements of this overlay's drawing. */
   private readonly hideMark = randomMark();
   /** How many outlines have areas left undrawn, which their masks are numbered by. */
@@ -884,11 +884,7 @@ export class Overlay {
     if (this.hides) this.mark(shownAt, fadeIn, fadeOut, shownAt ? { before, after, phase } : null);
     this.setHighlight(rules.join('\n'));
     // A part hidden at this point is not outlined; one that fades in or out is, as much as it is drawn.
-    const drawnAs = (key: string): number => {
-      const how = shownAt === null ? 'shown' : shownAt(key);
-      return how === 'hidden' ? 0 : how === 'in' ? fadeIn : how === 'out' ? fadeOut : 1;
-    };
-    this.lightParts(plan ? plan.active : NONE_LIT, tone, drawnAs, { before, after, phase: shownAt === null ? 'all' : phase });
+    this.lightParts(plan ? plan.active : NONE_LIT, tone, (key) => (shownAt === null ? 'shown' : shownAt(key)), { before, after, phase: shownAt === null ? 'all' : phase });
 
     this.drawCells(before, after, e);
     if (this.hides) for (const [id, cells] of this.cells) for (const r of cells.rects) show(r, shows(id));
@@ -1016,16 +1012,20 @@ export class Overlay {
       put(el, HIDDEN, how === 'hidden' ? this.hideMark : null);
       put(el, FADE, how === 'hidden' ? null : `${this.hideMark}-${how}`);
     }
-    if (wanted.size > 0 && !this.hideStyle) {
-      this.hideStyle = svgEl('style', {});
-      this.hideStyle.textContent = hideCss(this.scope, this.hideMark);
-      this.group.insertBefore(this.hideStyle, this.style);
-      this.fadeStyle = svgEl('style', {});
-      this.fadeStyle.textContent = fadeCss(this.scope, this.hideMark, this.fades);
-      this.group.insertBefore(this.fadeStyle, this.style);
-    }
+    if (wanted.size > 0) this.makeHideStyles();
     this.fading = fading;
     if (fading) this.setFades(fadeIn, fadeOut);
+  }
+
+  /** Adds the rules that hide and fade, the first time something is hidden or fades. */
+  private makeHideStyles(): void {
+    if (this.hideStyle) return;
+    this.hideStyle = svgEl('style', {});
+    this.hideStyle.textContent = hideCss(this.scope, this.hideMark);
+    this.group.insertBefore(this.hideStyle, this.style);
+    this.fadeStyle = svgEl('style', {});
+    this.fadeStyle.textContent = fadeCss(this.scope, this.hideMark, this.fades);
+    this.group.insertBefore(this.fadeStyle, this.style);
   }
 
   /** Writes how far the elements fading in and out have gone, when it changes. */
@@ -1040,17 +1040,17 @@ export class Overlay {
    * Outlines the lit parts that are not nodes of the kinds of nodes and edges (those are lit by
    * restyling their own shapes): a copy of each of their shapes, in the tone over a line in the
    * colour of the surface, drawn in the overlay, so that a fill that shows a value keeps its colour.
-   * Each is drawn as much as its part is (`drawnAs`, from 0 to 1), so it fades with a part that does.
+   * Each is drawn as its part is (`drawnAs`): not at all while it is hidden, and fading with it by the
+   * same rules, so a frame of a fade writes nothing to the outlines.
    */
-  private lightParts(keys: readonly string[], tone: number, drawnAs: (key: string) => number, at: { before: World; after: World; phase: string }): void {
-    // The same parts in the same tone at the same point of the same step as on the last frame, none
-    // of them fading: nothing to change.
+  private lightParts(keys: readonly string[], tone: number, drawnAs: (key: string) => Shown, at: { before: World; after: World; phase: string }): void {
+    // The same parts in the same tone at the same point of the same step as on the last frame: nothing to change.
     const last = this.litFor;
-    if (!this.waitsForLayout && last && !last.fading && last.keys === keys && last.tone === tone && last.before === at.before && last.after === at.after && last.phase === at.phase) return;
-    const drawn = new Map<string, number>();
+    if (!this.waitsForLayout && last && last.keys === keys && last.tone === tone && last.before === at.before && last.after === at.after && last.phase === at.phase) return;
+    const drawn = new Map<string, Shown>();
     for (const key of keys) {
-      const d = drawnAs(key);
-      if (d > 0) drawn.set(key, d);
+      const how = drawnAs(key);
+      if (how !== 'hidden') drawn.set(key, how);
     }
     const lit = [...drawn.keys()].map((key) => this.parts.get(key)).filter((p): p is Part => p !== undefined && p.outline.length > 0);
     const missing = lit.filter((p) => !this.outlines.has(p.key));
@@ -1068,14 +1068,12 @@ export class Overlay {
       this.makeOutlines(missing);
     }
     this.waitsForLayout = false;
-    // Only the outlines that come, go, or change their tone or how much they are drawn are written.
+    // Only the outlines that come, go, or change their tone or whether they fade are written.
     const style = `--ms-tone: ${toneVar(tone)}`;
-    const shown = new Map<string, { style: string; opacity: string }>();
-    let fading = false;
+    const shown = new Map<string, { style: string; fade: string | null }>();
     for (const part of lit) {
-      const opacity = (drawn.get(part.key) as number).toFixed(3);
-      fading ||= opacity !== '1.000';
-      shown.set(part.key, { style, opacity });
+      const how = drawn.get(part.key);
+      shown.set(part.key, { style, fade: how === 'in' || how === 'out' ? `${this.hideMark}-${how}` : null });
     }
     for (const key of this.shownOutlines.keys()) if (!shown.has(key)) show(this.outlines.get(key) as SVGGElement, false);
     for (const [key, now] of shown) {
@@ -1083,11 +1081,15 @@ export class Overlay {
       const was = this.shownOutlines.get(key);
       if (was === undefined) show(g, true);
       if (was?.style !== now.style) g.setAttribute('style', now.style);
-      if (was?.opacity !== now.opacity) g.setAttribute('opacity', now.opacity);
+      if ((was?.fade ?? null) !== now.fade) {
+        if (now.fade !== null) this.makeHideStyles();
+        put(g, FADE, now.fade);
+      }
     }
     this.shownOutlines = shown;
-    this.litFor = { keys, tone, ...at, fading };
+    this.litFor = { keys, tone, ...at };
   }
+
 
 
   /**

@@ -34,7 +34,8 @@ test('when a step lights a part and hides it, or hides the part it is in, no out
     lines('C4Context', '  Person(a, "Alice")', '  System(s, "Core")', '  Rel(a, s, "uses")', '  %% @step s', '  %% @do focus #1 s', '  %% @do hide s'),
   ]);
   for (const id of ['d1', 'd2', 'd3']) expect(await errors(page, id), id).toEqual([]);
-  const outlines = (id: string) => page.evaluate((i) => Array.from(document.querySelectorAll(`#${i} [data-ms-outline]`)).filter((g) => window.__T.isSeen(g.lastElementChild ?? g)).map((g) => [g.getAttribute('data-ms-outline'), Number(g.getAttribute('opacity') ?? '1')] as const), id);
+  // How much each outline that can be seen is drawn, as the browser draws it (its computed opacity).
+  const outlines = (id: string) => page.evaluate((i) => Array.from(document.querySelectorAll(`#${i} [data-ms-outline]`)).filter((g) => window.__T.isSeen(g.lastElementChild ?? g)).map((g) => [g.getAttribute('data-ms-outline'), Number(getComputedStyle(g).opacity)] as const), id);
   // The overlap is shown and its set hidden in one step, so it is never drawn: it is not outlined at any point of the step.
   for (const t of [0.1, 0.4, 0.6, 1]) {
     await at(page, 1, t, 0);
