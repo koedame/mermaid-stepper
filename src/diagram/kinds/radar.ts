@@ -13,8 +13,8 @@
  * writes must be those drawn, with the same texts; otherwise the chart is not read. Nor is it when
  * an axis or a curve of the source cannot be read: leaving one out would give its place, and its
  * number, to the next. A curve with no legend row shows no text to check it by: such curves must
- * reach as far along each axis as the values written for them say (a larger value farther out, the
- * same value as far), or the chart is not read.
+ * reach as far along each axis as the values written for them say (a larger value no nearer the
+ * middle, the same value as far), or the chart is not read.
  *
  * Parts: an "axis" per axis and a "curve" per curve, named by ID or text; `#n` counts the curves
  * in the order written. A curve drawn as a legend row only (its values do not match the axes) is
@@ -175,11 +175,17 @@ export function readRadar(svg: SVGSVGElement, written: RadarWritten | null, why:
       reach.push({ value, radius });
     }
   }
+  // One value is drawn at one distance, and a larger value no nearer the middle than a smaller one.
+  // Different values may be drawn at one distance: Mermaid draws no value past `max` or under `min`.
   reach.sort((a, b) => a.value - b.value || a.radius - b.radius);
-  for (let k = 1; k < reach.length; k++) {
-    const a = reach[k - 1] as { value: number; radius: number };
+  let farthest = -Infinity;
+  for (let k = 0; k < reach.length; k++) {
     const b = reach[k] as { value: number; radius: number };
-    if (b.radius < a.radius - 0.5 || (b.value === a.value) !== (Math.abs(b.radius - a.radius) <= 0.5)) return why('the curves are not drawn as far along each axis as the values the source gives them, in the order it writes them (with no legend, nothing else tells the curves apart)');
+    const a = reach[k - 1];
+    const apart = a !== undefined && a.value === b.value && b.radius - a.radius > 0.5;
+    const nearer = b.radius < farthest - 0.5;
+    farthest = Math.max(farthest, b.radius);
+    if (apart || nearer) return why('the curves are not drawn as far along each axis as the values the source gives them, in the order it writes them (with no legend, nothing else tells the curves apart)');
   }
 
   const box = boxer(svg);

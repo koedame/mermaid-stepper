@@ -490,10 +490,25 @@ test('when the text of a mindmap node holds a quote mark that does not open a te
   expect(await lit(page, (s) => `${s.tag} ${s.text}`, 'd3')).toEqual([]);
 });
 
+test('when the curves of a radar chart without a legend have values Mermaid draws at one distance (past `max`, under `min`, or too near to tell apart), the chart is animated, and an ID lights its own curve', async ({ page, site }) => {
+  const chart = (p: string, q: string, ...more: string[]) => lines('radar-beta', '  axis a, b, c', `  curve p{${p}}`, `  curve q{${q}}`, ...more, '  showLegend false', '  %% @step s', '  %% @do focus q', '  %% @step t', '  %% @do hide p');
+  await open(page, site, [chart('1, 7, 9', '2, 4, 12', '  max 5'), chart('1, 2, 5', '2, 1, 6', '  min 3'), chart('71, 500, 900', '72, 400, 800', '  max 1000')]);
+  for (const [k, id] of ['d1', 'd2', 'd3'].entries()) {
+    expect(await errors(page, id), id).toEqual([]);
+    await at(page, 1, 1, k);
+    expect(await lit(page, (s) => s.classes.filter((c) => c.startsWith('radarCurve-')).join(), id), id).toEqual(['radarCurve-1']);
+    await at(page, 2, 1, k);
+    expect((await shapes(page, '[class*="radarCurve-"]', id)).map((s) => s.hidden), id).toEqual([true, false]);
+  }
+});
+
 test('when a drawing is given a source with as many parts of the same names in the same order, but other texts, other values or another section for a part, it is not read, and says what did not match (the nodes of a mindmap, the curves and legend rows of a radar chart, the leaves of a treemap, the text items of a Venn diagram)', async ({ page, site }) => {
   const cases = [
     { drawn: lines('mindmap', '  root((Root))', '    a[Alpha]', '    b[Beta]'), read: lines('mindmap', '  root((Root))', '    b[Beta]', '    a[Alpha]'), why: 'node #2 shows "Alpha" in the drawing, and the source writes "Beta" for it' },
-    { drawn: lines('radar-beta', '  axis a, b, c', '  curve x{1, 2, 3}', '  curve y{3, 3, 1}', '  showLegend false'), read: lines('radar-beta', '  axis a, b, c', '  curve y{3, 3, 1}', '  curve x{1, 2, 3}', '  showLegend false'), why: 'the curves are not drawn as far along each axis as the values the source gives them, in the order it writes them (with no legend, nothing else tells the curves apart)' },
+    // Two curves in the other order: a larger value would be drawn nearer the middle than a smaller one (no two values are the same).
+    { drawn: lines('radar-beta', '  axis a, b, c', '  curve x{1, 2, 3}', '  curve y{4, 5, 6}', '  showLegend false'), read: lines('radar-beta', '  axis a, b, c', '  curve y{4, 5, 6}', '  curve x{1, 2, 3}', '  showLegend false'), why: 'the curves are not drawn as far along each axis as the values the source gives them, in the order it writes them (with no legend, nothing else tells the curves apart)' },
+    // One value for two curves drawn apart: the same value would be drawn at two distances (no value is larger than another).
+    { drawn: lines('radar-beta', '  axis a, b, c', '  curve x{1, 1, 1}', '  curve y{2, 2, 2}', '  showLegend false'), read: lines('radar-beta', '  axis a, b, c', '  curve x{1, 1, 1}', '  curve y{1, 1, 1}', '  showLegend false'), why: 'the curves are not drawn as far along each axis as the values the source gives them, in the order it writes them (with no legend, nothing else tells the curves apart)' },
     // A legend row more than the source gives curves (one whose values do not match the axes is drawn as its row only).
     { drawn: lines('radar-beta', '  axis a, b, c', '  curve x{1, 2, 3}', '  curve y{3, 3, 1}', '  curve z{1, 2}'), read: lines('radar-beta', '  axis a, b, c', '  curve x{1, 2, 3}', '  curve y{3, 3, 1}'), why: 'the source writes 2 curves, and Mermaid drew more' },
     // The same names in Mermaid's order, with the third leaf written in the first section: it is drawn in the second.

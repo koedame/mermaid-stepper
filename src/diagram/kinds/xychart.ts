@@ -15,8 +15,7 @@
  * Which way the chart goes is read from the axes Mermaid drew (the source's first line says so,
  * and so can the configuration, which the reader does not see): a vertical chart has a bottom axis
  * (the categories) and a left one (the numbers), a horizontal chart a left axis (the categories)
- * and a top one (the numbers). The numbers are never taken for categories, however they lie. A
- * chart with both a bottom and a top axis is not read.
+ * and a top one (the numbers). The numbers are never taken for categories, however they lie.
  *
  * `#n` counts the columns: the n-th value of every series, the category it is drawn at. A column
  * is named by the category's text as drawn (Mermaid drops the spaces of a category written
@@ -24,7 +23,7 @@
  * line stays. Items cannot be used.
  */
 
-import { boxer, centre, drawnText, keyOf, ownElements, partsMap, rootTransform, unasked, union, type Box, type DiagramMap, type Part, type Point, type Why } from './common.js';
+import { boxer, centre, drawnText, keyOf, ownElements, partsMap, rootTransform, union, type Box, type DiagramMap, type Part, type Point } from './common.js';
 
 /**
  * The vertices of a path of straight lines ("M x,y L x,y …"; a line of one value is "M x,y Z"), in
@@ -50,7 +49,7 @@ interface Series {
   pointTexts: (SVGTextElement | null)[];
 }
 
-export function readXychart(svg: SVGSVGElement, _written: null = null, why: Why = unasked): DiagramMap | null {
+export function readXychart(svg: SVGSVGElement): DiagramMap | null {
   const plot = ownElements<SVGGElement>(svg, 'g.main > g.plot')[0];
   if (!plot) return null;
   const box = boxer(svg);
@@ -107,9 +106,9 @@ export function readXychart(svg: SVGSVGElement, _written: null = null, why: Why 
   const axis = (side: string) => ownElements<SVGGElement>(svg, `g.main > g.${side}-axis`)[0] ?? null;
   const bottom = axis('bottom');
   const top = axis('top');
-  if (bottom && top) return why('Mermaid drew both a bottom and a top axis, so which way the chart goes is not known');
-  // With neither, there are no categories to take, whichever way it goes.
-  const horizontal = top !== null;
+  // Mermaid draws two axes: the bottom and the left one, or the left and the top one. With neither
+  // a bottom nor a top one, there are no categories to take, whichever way the chart goes.
+  const horizontal = top !== null && bottom === null;
   const along = (p: Point) => (horizontal ? p[1] : p[0]);
   const valueAt = (i: number): number | null => {
     for (const s of series) {
