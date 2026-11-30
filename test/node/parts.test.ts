@@ -198,11 +198,11 @@ describe('the kinds of 0.3.0', () => {
     expect(parse(journey('%% @step s', '%% @do focus "Browse" #2')).errors).toEqual([]);
   });
 
-  test('when a sequence diagram has items, @cap or busy, they are unsupported-event; focus, show, hide, @hide, note and flag are read', () => {
+  test('when a sequence diagram has @cap or busy, they are unsupported-event; items, focus, show, hide, @hide, note and flag are read', () => {
     expect(kinds(sequence('%% @item P', '%% @cap A', '%% @step s', '%% @do P -> #1', '%% @do busy A', '%% @do X A -> B'))).toEqual([
-      ['unsupported-event', 4], ['unsupported-event', 5], ['unsupported-event', 7], ['unsupported-event', 8], ['unsupported-event', 9],
+      ['unsupported-event', 5], ['unsupported-event', 8],
     ]);
-    expect(parse(sequence('%% @step s', '%% @do P -> #1')).errors[0]?.message).toBe('@do P -> #1: items cannot be used in a sequence diagram yet; light its messages with focus, or bring them in with show');
+    expect(parse(sequence('%% @cap A', '%% @step s')).errors[0]?.message).toBe('@cap cannot be used in a sequence diagram: items wait at the end of a message, and a participant\'s box is at the top and bottom of the diagram, away from where things happen');
     expect(parse(sequence('%% @hide #2', '%% @step s', '%% @do focus #1 A', '%% @do show #2', '%% @do note #1 sent', '%% @do flag #2 ok')).errors).toEqual([]);
   });
 

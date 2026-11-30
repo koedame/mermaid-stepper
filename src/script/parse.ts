@@ -454,6 +454,7 @@ class Reader {
 
   private readCap(body: string, line: number): void {
     if (!this.syntax.items) return void this.errors.push(noItems(this.syntax, line, '@cap'));
+    if (this.syntax.without?.cap) return this.error('unsupported-event', line, `@cap cannot be used in ${this.syntax.name}: ${this.syntax.without.cap}`);
     const words = new Words(body, this.syntax);
     const node = words.part(false);
     if (node === undefined) return this.error('bad-value', line, 'Write "@cap <node> <count>"');

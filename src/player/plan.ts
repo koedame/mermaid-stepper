@@ -78,6 +78,9 @@ export class Planner {
   /** The bars that are cut at the last step, with the steps each was written to last. */
   private cut: { bar: Busy; steps: number }[] = [];
 
+  /** `rideOf` tells, for a part that is a message of a sequence diagram, the participant that sends it. */
+  constructor(private readonly rideOf: (part: string) => { from: string | null } | null = () => null) {}
+
   /** Plans a step. `before` and `after` are the worlds around it. */
   add(step: Step, before: World, after: World): StepPlan {
     const number = this.plans.length + 1;
@@ -95,7 +98,10 @@ export class Planner {
         case 'move':
         case 'bounce': {
           const t = touchOf(touches, e.item);
+          // An item that is not on the diagram yet appears where it is written, or else at the sender of the message it rides.
+          const sender = this.rideOf(e.type === 'bounce' ? e.via : e.to)?.from ?? null;
           if (e.from !== null) t.spawnAt = e.from;
+          else if (sender !== null && !before.items.has(e.item)) t.spawnAt ??= sender;
           if (e.type === 'bounce') t.via = e.via;
           else t.via = null;
           t.not = e.type === 'move' ? e.not : [];
@@ -171,8 +177,8 @@ export class Planner {
 }
 
 /** Plans every step of a script. `worlds[k]` is the state after step `k` (`worlds[0]` before the start). */
-export function planSteps(script: Script, worlds: World[]): { plans: StepPlan[]; busy: Busy[] } {
-  const planner = new Planner();
+export function planSteps(script: Script, worlds: World[], rideOf?: (part: string) => { from: string | null } | null): { plans: StepPlan[]; busy: Busy[] } {
+  const planner = new Planner(rideOf);
   script.steps.forEach((step, index) => planner.add(step, worlds[index] as World, worlds[index + 1] as World));
   return { plans: planner.plans, busy: planner.busy };
 }

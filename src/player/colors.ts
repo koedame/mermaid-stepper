@@ -60,6 +60,15 @@ function fillOf(node: DiagramNode): Rgba | null {
   return fill && fill[3] > 0.5 ? fill : null;
 }
 
+/**
+ * The colour an SVG text is drawn in. Mermaid sets the fill of the letters of some texts on
+ * their <tspan> and leaves the <text> with another one (a sequence diagram's participants have
+ * a white <text> and black letters), so the first tspan is asked when there is one.
+ */
+function glyphFill(text: Element): string {
+  return getComputedStyle(text.querySelector('tspan') ?? text).fill;
+}
+
 /** The colour the text of a node's label is drawn in, or `null` when it has no label. */
 function inkOf(node: DiagramNode): Rgba | null {
   const label = node.element.querySelector('.nodeLabel') ?? node.element.querySelector('text');
@@ -67,7 +76,7 @@ function inkOf(node: DiagramNode): Rgba | null {
   // An HTML label keeps its text in a paragraph, and an SVG label in the text element itself.
   const holder = label.querySelector('p') ?? label;
   const style = getComputedStyle(holder);
-  const ink = parse(holder.closest('foreignObject') ? style.color : style.fill);
+  const ink = parse(holder.closest('foreignObject') ? style.color : glyphFill(holder));
   return ink && ink[3] > 0.5 ? ink : null;
 }
 
@@ -159,7 +168,7 @@ export function diagramColors(svg: SVGSVGElement, map: DiagramMap): DiagramColor
   surface ??= pageBackground(svg);
   const edge = map.edges[0]?.element;
   const labelStyle = label ? getComputedStyle(label) : null;
-  const drawn = labelStyle ? (label instanceof SVGElement && label.tagName.toLowerCase() === 'text' ? labelStyle.fill : labelStyle.color) : '';
+  const drawn = labelStyle ? (label instanceof SVGElement && label.tagName.toLowerCase() === 'text' ? glyphFill(label) : labelStyle.color) : '';
   const line = edge ? getComputedStyle(edge).stroke : '';
   const surfaceRgba = parse(surface) as Rgba;
   const page = getComputedStyle(svg).color;

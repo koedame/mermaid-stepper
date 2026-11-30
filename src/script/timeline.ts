@@ -34,6 +34,12 @@ export interface Parts {
   name(part: string): string;
   /** True when parts are known by their names only: then a part written one way may be one hidden under another. */
   byName: boolean;
+  /**
+   * What an item rides when it goes to this part, or `null` when the part is not one that is ridden
+   * (a message of a sequence diagram is): the participants it goes from and to. `null` for an end
+   * means it is not known (a script read without its drawing): nothing is checked there.
+   */
+  ride?(part: string): { from: string | null; to: string | null } | null;
 }
 
 /** How the parts are known when a script is read without its drawing: by how they are written. */
@@ -42,6 +48,9 @@ export const WRITTEN: Parts = {
   name: (part) => (part.startsWith('"') ? part : `"${part}"`),
   byName: true,
 };
+
+/** How the parts of a sequence diagram are known when its script is read without its drawing: a part written by number is a message to ride, whose participants are not known. */
+const WRITTEN_SEQUENCE: Parts = { ...WRITTEN, ride: (part) => (part.startsWith('#') ? { from: null, to: null } : null) };
 
 /** Which parts are hidden: a set, or what one would be with a change. */
 interface Hidden {
@@ -189,7 +198,7 @@ export class TimelinePlayer {
   private readonly steps: Step[] = [];
   private readonly base: Script;
 
-  constructor(script: Script, private readonly parts: Parts = WRITTEN) {
+  constructor(script: Script, private readonly parts: Parts = script.kind === 'sequenceDiagram' ? WRITTEN_SEQUENCE : WRITTEN) {
     this.base = script;
     for (const d of script.items) this.decls.set(d.id, d);
     const first: World = { items: new Map(), queues: new Map(), hidden: new Set(script.hidden.flatMap((h) => h.parts)) };
@@ -216,7 +225,9 @@ export class TimelinePlayer {
     const number = this.worlds.length;
     const kept: ScriptEvent[] = [];
     for (const e of step.events) {
-      const mistake = touchesHidden(world, e, this.parts) ?? apply(world, e, this.decls, this.parts);
+      const shown = reveal(world, e, this.parts);
+      const mistake = (typeof shown === 'object' && shown !== null ? shown : null) ?? touchesHidden(world, e, this.parts) ?? apply(world, e, this.decls, this.parts);
+      if (mistake && typeof shown === 'string') showOrHide(world, { type: 'hide', parts: [shown], line: e.line }, this.parts);
       if (mistake) this.errors.push(mistake);
       else {
         if (e.type === 'note') this.notes.set(e.node, number, e.text);
@@ -231,7 +242,7 @@ export class TimelinePlayer {
 }
 
 /** Plays a whole script from the start. */
-export function buildTimeline(script: Script, parts: Parts = WRITTEN): Timeline {
+export function buildTimeline(script: Script, parts: Parts = script.kind === 'sequenceDiagram' ? WRITTEN_SEQUENCE : WRITTEN): Timeline {
   const player = new TimelinePlayer(script, parts);
   for (const step of script.steps) player.play(step);
   return { worlds: player.worlds, notes: player.notes, script: player.script, errors: player.errors };
@@ -242,10 +253,11 @@ function hiddenPart(line: number | null, name: string, prefix = ''): ScriptError
 }
 
 /** The parts an event touches that must be drawn for it to happen. */
-function touched(w: World, e: ScriptEvent): string[] {
+function touched(w: World, e: ScriptEvent, parts: Parts): string[] {
   switch (e.type) {
     case 'move':
-      return [...(w.items.has(e.item) || e.from === null ? [] : [e.from]), e.to, ...e.not];
+      // The paths a ride does not take are drawn for the step whether or not they are hidden.
+      return [...(w.items.has(e.item) || e.from === null ? [] : [e.from]), e.to, ...(parts.ride?.(e.to) ? [] : e.not)];
     case 'bounce':
       return [...(w.items.has(e.item) || e.from === null ? [] : [e.from]), e.via, ...(e.to === null ? [] : [e.to])];
     case 'at':
@@ -265,7 +277,48 @@ function touched(w: World, e: ScriptEvent): string[] {
 
 /** The mistake for an event that touches a part that is not drawn at this point of its step. */
 function touchesHidden(w: World, e: ScriptEvent, parts: Parts): ScriptError | null {
-  for (const p of touched(w, e)) if (!isDrawn(w, parts, p)) return hiddenPart(e.line, parts.name(p));
+  for (const p of touched(w, e, parts)) if (!isDrawn(w, parts, p)) return hiddenPart(e.line, parts.name(p));
+  return null;
+}
+
+/**
+ * A message an item rides appears at the step it is ridden, when it was hidden: it is shown
+ * before the event is checked. Returns the part it showed, the mistake when it cannot be shown (a
+ * participant of it is hidden), or `null` when there was nothing to show.
+ */
+function reveal(w: World, e: ScriptEvent, parts: Parts): ScriptError | string | null {
+  const target = e.type === 'move' ? e.to : e.type === 'bounce' ? e.via : e.type === 'copy' ? e.to : null;
+  if (target === null || !w.hidden.has(target) || !parts.ride?.(target)) return null;
+  return showOrHide(w, { type: 'show', parts: [target], line: e.line }, parts) ?? target;
+}
+
+/** The participant an item is at, where it is at a participant or at the end of a message. */
+function whereIs(node: string, parts: Parts): string {
+  return parts.ride?.(node)?.to ?? node;
+}
+
+function wrongSender(e: ScriptEvent, item: string, target: string, sender: string | null, at: string, parts: Parts): ScriptError {
+  return {
+    kind: 'wrong-sender',
+    line: e.line,
+    message: `${parts.name(target)} is sent by ${sender === null ? 'another participant' : parts.name(sender)}, but "${item}" is at ${parts.name(at)}: an item rides a message only from the participant it is at`,
+  };
+}
+
+/**
+ * Brings an item to the start of a message it rides: puts it at the sender when it is not on the
+ * diagram yet, and checks that it is at the sender. Returns the mistake, or `null`.
+ */
+function startRide(w: World, e: ScriptEvent, item: string, from: string | null, target: string, decls: Map<string, ItemDecl>, parts: Parts): ScriptError | null {
+  const r = parts.ride?.(target) as { from: string | null; to: string | null };
+  const present = w.items.get(item);
+  if (!present) {
+    const base = from ?? r.from ?? '';
+    if (r.from !== null && whereIs(base, parts) !== r.from) return wrongSender(e, item, target, r.from, base, parts);
+    place(w, item, freshState(decls.get(item), item, base));
+    return null;
+  }
+  if (r.from !== null && whereIs(present.node, parts) !== r.from) return wrongSender(e, item, target, r.from, whereIs(present.node, parts), parts);
   return null;
 }
 
@@ -324,7 +377,22 @@ function apply(w: World, e: ScriptEvent, decls: Map<string, ItemDecl>, parts: Pa
       return null;
     case 'move':
     case 'bounce': {
-      if (!w.items.has(e.item)) {
+      const target = e.type === 'move' ? e.to : e.via;
+      const ride = parts.ride?.(target) ?? null;
+      if (ride) {
+        if (e.type === 'move') {
+          // The paths it does not take are other messages that the same participant sends.
+          for (const x of e.not) {
+            const other = parts.ride?.(x);
+            if (x === target) return { kind: 'bad-do', line: e.line, message: `${parts.name(x)} is the message "${e.item}" rides: it cannot also be the one it does not take` };
+            if (ride.from === null) continue;
+            if (!other) return { kind: 'bad-do', line: e.line, message: `${parts.name(x)} is not a message: where "${e.item}" rides a message, \`not\` names other messages` };
+            if (other.from !== ride.from) return wrongSender(e, e.item, x, other.from, ride.from, parts);
+          }
+        }
+        const bad = startRide(w, e, e.item, e.from, target, decls, parts);
+        if (bad) return bad;
+      } else if (!w.items.has(e.item)) {
         if (e.from === null) return missing(e);
         place(w, e.item, freshState(decls.get(e.item), e.item, e.from));
       }
@@ -339,6 +407,8 @@ function apply(w: World, e: ScriptEvent, decls: Map<string, ItemDecl>, parts: Pa
     case 'copy': {
       const source = w.items.get(e.item);
       if (!source) return missing(e);
+      const ride = parts.ride?.(e.to);
+      if (ride && ride.from !== null && whereIs(source.node, parts) !== ride.from) return wrongSender(e, e.item, e.to, ride.from, whereIs(source.node, parts), parts);
       if (w.items.has(e.as)) return alreadyThere(e, e.as, 'a copy needs an item ID that is not on the diagram');
       const decl = decls.get(e.as);
       const state = decl

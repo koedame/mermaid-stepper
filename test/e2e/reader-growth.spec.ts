@@ -88,6 +88,21 @@ const CASES: Case[] = [
     drawn: (n) => wardley(n, ['c0->c2']),
     sizes: [100, 800],
   },
+  {
+    what: 'a sequence diagram has an alt with many else branches, and an item rides its last message',
+    make: (n) => ['sequenceDiagram', '  A->>B: go', '  alt first', '  B->>A: x', ...Array.from({ length: n }, (_, i) => `  else b${i}\n  B->>A: y${i}`), '  end', '  %% @step s', `  %% @do P -> #${n + 2}`].join('\n'),
+    sizes: [100, 800],
+  },
+  {
+    what: 'a sequence diagram has many activations of one participant, and an item rides a message to it',
+    make: (n) => ['sequenceDiagram', ...Array.from({ length: n }, () => '  A->>+B: go\n  B-->>-A: back'), '  %% @step s', '  %% @do P -> #1'].join('\n'),
+    sizes: [100, 800],
+  },
+  {
+    what: 'a sequence diagram has many frames one after another, and an item rides a message in the last',
+    make: (n) => ['sequenceDiagram', ...Array.from({ length: n }, (_, i) => `  loop l${i}\n  A->>B: m${i}\n  end`), '  %% @step s', `  %% @do P -> #${n}`].join('\n'),
+    sizes: [100, 800],
+  },
 ];
 
 for (const { what, make, drawn = make, sizes, limit, reading } of CASES) {

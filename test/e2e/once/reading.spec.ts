@@ -34,6 +34,8 @@ const CASES: { name: string; source: string; nodes: string[]; edges: string[]; s
   ...KIND_EXAMPLES.map((k) => ({ name: k.name, source: kindExample(k.file), nodes: k.nodes, edges: k.edges, since: k.since, unordered: true })),
   // The kinds read part by part: the parts the overlay draws at (by role and number), and the arrows of a git graph.
   { name: 'sequence diagram', source: kindExample('sequence'), nodes: [...keys('participant', 3), ...keys('message', 7)], edges: [] },
+  { name: 'sequence diagram with items riding the messages', source: kindExample('sequence-login'), nodes: [...keys('participant', 3), ...keys('message', 7)], edges: [] },
+  { name: 'sequence diagram with a branch (alt) and items riding the messages', source: kindExample('sequence-alt'), nodes: [...keys('participant', 3), ...keys('message', 6)], edges: [] },
   { name: 'Gantt chart', source: kindExample('gantt'), nodes: keys('task', 6), edges: [] },
   { name: 'user journey', source: kindExample('journey'), nodes: keys('task', 6), edges: [] },
   { name: 'timeline', source: kindExample('timeline'), nodes: [...keys('point', 4), ...keys('event', 5)], edges: [] },

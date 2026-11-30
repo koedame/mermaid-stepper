@@ -50,6 +50,8 @@ export const ORDER: [id: string, shape: string][] = [
   ['usecase', 'Other diagram types'],
   ['agentflow', 'Other diagram types'],
   ['sequence', 'Other diagram types'],
+  ['sequence-login', 'Other diagram types'],
+  ['sequence-alt', 'Other diagram types'],
   ['gantt', 'Other diagram types'],
   ['journey', 'Other diagram types'],
   ['timeline', 'Other diagram types'],
