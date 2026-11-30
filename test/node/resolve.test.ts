@@ -85,18 +85,21 @@ describe('lists of parts', () => {
 });
 
 describe('what a step lights', () => {
-  test('when one step lights all of 3,000 messages on each of 30 lines, the plan of the step lists each once, in time in proportion to the parts', () => {
+  test('when one step lights all of the messages on each of 30 lines, the plan of the step lists each once, in time in proportion to the parts', () => {
     const source = ['sequenceDiagram', '  %% @step s', ...Array.from({ length: 30 }, () => '  %% @do focus #1..')].join('\n');
-    const map = drawing(messages(3000));
-    const resolved = resolveParts(script(source), map, []);
     let focused: string[] = [];
-    const took = cpu(() => {
-      const timeline = buildTimeline(resolved, structureOf(map));
-      focused = planSteps(timeline.script, timeline.worlds).plans[0]!.focused;
-    });
+    const plan = (n: number) => {
+      const map = drawing(messages(n));
+      const resolved = resolveParts(script(source), map, []);
+      return cpuMs(() => {
+        const timeline = buildTimeline(resolved, structureOf(map));
+        focused = planSteps(timeline.script, timeline.worlds).plans[0]!.focused;
+      });
+    };
+    const g = growth(plan, 750, 3000);
     expect(focused.length).toBe(3000);
     expect(new Set(focused).size).toBe(3000);
-    expect(took, 'CPU milliseconds to plan the step').toBeLessThan(100);
+    expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
   });
 });
 
