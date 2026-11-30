@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.3.0 (unreleased)
+## 0.3.0 (2026-11-30)
 
 - Animate 22 more types of Mermaid diagram, so that 31 can be animated: every type Mermaid draws but info, ZenUML and railroad diagrams. The syntax page lists, for each type, its parts, what `#n` counts and whether items can be used, and there is an example of each in `examples/`.
   - Sequence diagrams, Gantt charts, user journeys, timelines, git graphs and kanban boards. Their parts (participants, messages and notes; tasks and sections; time points, events and sections; commits and branches; columns and cards) are lit by an outline in the item's colour, so a fill that shows a value or a state keeps its colour. Items can be used in all of them but sequence diagrams: they follow the arrows of a git graph, and go in straight lines in the others. In a Gantt chart, `#n` and the section of each task are found by the IDs Mermaid gives the tasks and checked against the drawing; where they do not match, only `#n` cannot be used.
