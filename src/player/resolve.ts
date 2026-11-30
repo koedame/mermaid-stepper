@@ -156,13 +156,19 @@ class Resolver {
   /**
    * True when the parts can be shown and hidden. A part Mermaid draws nothing for alone (a
    * quadrant of a quadrant chart, a domain of a Cynefin diagram: the background the other parts
-   * are drawn on) cannot.
+   * are drawn on; a column of an XY chart with only points on lines and numbers on its axis) cannot.
    */
   hideable(keys: string[], line: number | null, what: string): boolean {
     for (const key of keys) {
       const p = this.byKey.get(key);
       if (!p || p.with.length > 0) continue;
-      this.fail('unsupported-event', line, `${what} ${partName(p)} cannot be shown or hidden: the ${p.role}s of ${this.syntax.name} are its background`);
+      // A quadrant of a quadrant chart and a domain of a Cynefin diagram are the background the other
+      // parts are drawn on; a column of an XY chart can have nothing of its own (points on lines drawn
+      // through every column, and no category on its axis).
+      const why = p.role === 'quadrant' || p.role === 'domain' ? `the ${p.role}s of ${this.syntax.name} are its background`
+        : p.role === 'column' ? 'Mermaid draws nothing for it alone: it has no bar, its point is on a line drawn through every column, and its axis names no category there'
+          : 'Mermaid draws nothing for it alone';
+      this.fail('unsupported-event', line, `${what} ${partName(p)} cannot be shown or hidden: ${why}`);
       return false;
     }
     return true;

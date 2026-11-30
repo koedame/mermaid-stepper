@@ -217,6 +217,18 @@ test('when a quadrant or a Cynefin domain is shown or hidden, it is unsupported-
   expect(await page.evaluate(() => window.__T.itemNodes('#d1'))).toEqual({ X: '@quadrant:2' });
 });
 
+test('when a column of an XY chart has nothing drawn of its own (a line over numbers on both axes), showing or hiding it is unsupported-event, which says so; a column with a bar is hidden', async ({ page, site }) => {
+  const sources = [
+    ['xychart-beta', '  x-axis 0 --> 10', '  y-axis 0 --> 10', '  line [1, 2, 3]', '  %% @hide #2', '  %% @step s', '  %% @do focus #1'],
+    ['xychart-beta', '  x-axis 0 --> 10', '  y-axis 0 --> 10', '  bar [1, 2, 3]', '  line [1, 2, 3]', '  %% @hide #2', '  %% @step s', '  %% @do show #2'],
+  ].map((l) => l.join('\n'));
+  await open(page, site, sources);
+  expect(await errors(page, 'd1')).toEqual([
+    ['unsupported-event', 5, 'Line 5: @hide: #2 cannot be shown or hidden: Mermaid draws nothing for it alone: it has no bar, its point is on a line drawn through every column, and its axis names no category there'],
+  ]);
+  expect(await errors(page, 'd2')).toEqual([]);
+});
+
 test('when an item goes along a flow of a Sankey diagram, it follows the flow, and the path it takes is drawn on it', async ({ page, site }) => {
   await open(page, site, kindExample('sankey'));
   await at(page, 1, 0.5);
