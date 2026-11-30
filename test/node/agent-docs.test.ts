@@ -173,6 +173,23 @@ describe('documents for AI agents', () => {
     }
   });
 
+  test('when the skill is read, it has the sections an agent needs: when to use it, how to design the diagram, the cheat sheet, what not to write, how to put it on a page, how to check, and an example', () => {
+    const text = read(SKILL);
+    const front = /^---\n([^]*?)\n---\n/.exec(text)?.[1] ?? '';
+    expect(front, 'the front matter names the skill').toMatch(/^name: mermaid-stepper$/m);
+    expect(front, 'the front matter says when to use it').toMatch(/^description: .*\bUse this skill when\b/m);
+    expect(text, 'the body says when to use it and when not to').toMatch(/^\*\*Use it\*\* when/m);
+    expect(text).toMatch(/^\*\*Do not use it\*\* when:$/m);
+    const headings = text.split('\n').filter((l) => /^#{1,3} /.test(l)).map((l) => l.replace(/^#+ /, ''));
+    // The sections, in the order an agent works through them.
+    const wanted = ['Design the diagram', 'Cheat sheet', 'Writing tips', 'Put it on a page', 'Check the script', 'Example', 'Before you hand it over'];
+    expect(headings.filter((h) => wanted.includes(h))).toEqual(wanted);
+    // The design goes from the claim to the kind of subject, the items and places, and the steps.
+    const design = text.slice(text.indexOf('## Design the diagram'), text.indexOf('## Cheat sheet'));
+    const steps = design.split('\n').filter((l) => /^\d\. \*\*/.test(l)).map((l) => l.replace(/^\d\. \*\*/, ''));
+    expect(steps.slice(0, 4).map((l) => l.split(/[.:*]/)[0])).toEqual(['Write the claim in one sentence', 'Pick the shape from the kind of subject', 'Choose the items and the places', 'Write the steps']);
+  });
+
   test('when llms.txt is read, it points to the README, the syntax page, the skill and the examples, and every file it points to exists', () => {
     const links = relativeLinks(read('llms.txt'));
     for (const target of LLMS_TARGETS) expect(links.some((l) => l.startsWith(target)), `llms.txt points to ${target}`).toBe(true);

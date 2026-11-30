@@ -251,6 +251,30 @@ test('when an item goes along a flow of a Sankey diagram, it follows the flow, a
   expect(await page.evaluate(() => window.__T.itemNodes('#d1'))).toEqual({ M: '@node:2' });
 });
 
+// The points of a flow are worked out from its curve: one for every 8 of its length, at least 8 and at most 48.
+const sankeyOf = (width: number, flows: number) => [
+  `---\nconfig:\n  sankey:\n    width: ${width}\n---`,
+  'sankey-beta',
+  '',
+  ...Array.from({ length: flows }, (_, j) => `A${j},B${j},${1 + (j % 5)}`),
+  ...Array.from({ length: flows }, (_, j) => `B${j},C${j % 3},${1 + (j % 5)}`),
+].join('\n');
+
+for (const [width, name, expected] of [[40, 'narrow', 8], [3000, 'wide', 48]] as const) {
+  test(`when a ${name} Sankey diagram is read, each flow has ${expected} points, and the points of all the flows grow in proportion to the number of flows`, async ({ page, site }) => {
+    const counts: number[][] = [];
+    for (const flows of [4, 16]) {
+      await open(page, site, sankeyOf(width, flows));
+      counts.push(await page.evaluate(() => window.__T.readDiagram(document.querySelector('#d1 svg') as SVGSVGElement)!.edges.map((e) => e.points.length)));
+    }
+    expect(counts.map((c) => c.length)).toEqual([8, 32]);
+    for (const c of counts) expect(c.every((n) => n >= 8 && n <= 48)).toBe(true);
+    // Every flow of the diagram is as short as the fewest points, or as long as the most.
+    for (const c of counts) expect(new Set(c)).toEqual(new Set([expected]));
+    expect(counts[1]!.reduce((a, b) => a + b, 0)).toBe(4 * counts[0]!.reduce((a, b) => a + b, 0));
+  });
+}
+
 /** Draws `drawn` without its script, and attaches the library to the drawing with the source `said`. */
 const attachOther = async (page: Page, site: { open(html: string): Promise<void> }, drawn: string, said: string) => {
   await site.open(scriptPage({ diagrams: [], harness: true, init: { startOnLoad: false }, script: `mermaid.render('q', ${JSON.stringify(withoutScript(drawn))}).then((r) => { document.body.insertAdjacentHTML('beforeend', '<div id="host">' + r.svg + '</div>'); window.done = true; });` }));

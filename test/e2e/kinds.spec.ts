@@ -47,6 +47,32 @@ test('when an info diagram has a script, it is drawn exactly as Mermaid draws it
   expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
 });
 
+// ZenUML is not bundled with Mermaid, and railroad diagrams nest as a grammar, so neither is animated.
+// A script on one is left to Mermaid: it draws the diagram if it can (railroad with Mermaid 12.4) and
+// otherwise draws its own error picture, the same with or without the library.
+const NOT_ANIMATED: [string, string][] = [
+  ['ZenUML', 'zenuml\n  %% @step Ask\n  %% @do focus "Alice"\n  Alice->Bob: Hello'],
+  ['railroad', 'railroad-beta\n  %% @step Ask\n  %% @do focus "Dogs"\n  rule = "a" , "b" ;'],
+];
+
+for (const [name, source] of NOT_ANIMATED) {
+  test(`when a ${name} diagram has a script, it is drawn exactly as Mermaid draws it without the library and one unsupported-diagram error is listed that names the kinds that can be animated`, async ({ page, site }) => {
+    const left = async (addOn: AddOn) => {
+      await site.open(scriptPage({ diagrams: [source], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true }, script: 'mermaid.run().then(() => { window.done = true; }, () => { window.done = true; });' }));
+      await waitForDone(page);
+      return page.evaluate(() => document.querySelector('#d1 > div > svg')?.outerHTML ?? null);
+    };
+    const without = await left('none');
+    expect(without).not.toBeNull();
+    expect(await left('sync')).toBe(without);
+    const shown = await page.evaluate(() => window.__T.shownErrors('d1'));
+    expect(shown.map((e) => e.kind)).toEqual(['unsupported-diagram']);
+    expect(shown[0]!.text).toMatch(/diagrams cannot be animated; only flowchart/);
+    expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
+    expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
+  });
+}
+
 const HAND_DRAWN: [string, string][] = [
   ['flowchart', '---\nconfig:\n  look: handDrawn\n---\nflowchart LR\n  a[One] --> b[Two]\n  %% @step Go\n  %% @do A a -> b'],
   ['state diagram', '---\nconfig:\n  look: handDrawn\n---\nstateDiagram-v2\n  A --> B\n  %% @step Go\n  %% @do X A -> B'],
