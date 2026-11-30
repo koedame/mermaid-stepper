@@ -68,15 +68,21 @@ function touchOf(touches: Map<string, Touch>, id: string): Touch {
 
 /**
  * Works out, for each step, which items move from where to where, which nodes take part and
- * which marks appear. `worlds[k]` is the state after step `k` (`worlds[0]` before the start).
+ * which marks appear. A step added costs what that step does, however many came before it.
+ * The bars of `busy` that run to the end of the steps are cut at the last step, so each time a
+ * step is added they grow by one step, until they are whole.
  */
-export function planSteps(script: Script, worlds: World[]): { plans: StepPlan[]; busy: Busy[] } {
-  const total = script.steps.length;
-  const busy: Busy[] = [];
-  const plans = script.steps.map((step, index): StepPlan => {
-    const number = index + 1;
-    const before = worlds[index] as World;
-    const after = worlds[number] as World;
+export class Planner {
+  readonly plans: StepPlan[] = [];
+  readonly busy: Busy[] = [];
+  /** The bars that are cut at the last step, with the steps each was written to last. */
+  private cut: { bar: Busy; steps: number }[] = [];
+
+  /** Plans a step. `before` and `after` are the worlds around it. */
+  add(step: Step, before: World, after: World): StepPlan {
+    const number = this.plans.length + 1;
+    for (const c of this.cut) c.bar.count = Math.min(c.steps, number - c.bar.start + 1);
+    this.cut = this.cut.filter((c) => c.bar.count < c.steps);
     const touches = new Map<string, Touch>();
     const flags = new Map<string, Mark>();
     const active = new Set<string>();
@@ -117,10 +123,13 @@ export function planSteps(script: Script, worlds: World[]): { plans: StepPlan[];
         case 'mark':
           touchOf(touches, e.item);
           break;
-        case 'busy':
+        case 'busy': {
           active.add(e.node);
-          busy.push({ node: e.node, label: e.label, start: number, count: Math.min(e.steps, total - number + 1) });
+          const bar = { node: e.node, label: e.label, start: number, count: Math.min(e.steps, 1) };
+          this.busy.push(bar);
+          if (bar.count < e.steps) this.cut.push({ bar, steps: e.steps });
           break;
+        }
         case 'flag':
           active.add(e.node);
           flags.set(e.node, e.mark);
@@ -155,9 +164,17 @@ export function planSteps(script: Script, worlds: World[]): { plans: StepPlan[];
         if (source) moves.push({ item: id, from: source, to, via: null, not: [], copy: true });
       }
     }
-    return { step, touches, moves, active: [...active], focused: [...focused], shown: [...shown], hidden: [...hidden], flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
-  });
-  return { plans, busy };
+    const plan: StepPlan = { step, touches, moves, active: [...active], focused: [...focused], shown: [...shown], hidden: [...hidden], flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
+    this.plans.push(plan);
+    return plan;
+  }
+}
+
+/** Plans every step of a script. `worlds[k]` is the state after step `k` (`worlds[0]` before the start). */
+export function planSteps(script: Script, worlds: World[]): { plans: StepPlan[]; busy: Busy[] } {
+  const planner = new Planner();
+  script.steps.forEach((step, index) => planner.add(step, worlds[index] as World, worlds[index + 1] as World));
+  return { plans: planner.plans, busy: planner.busy };
 }
 
 /** How an item looks before it has appeared: as declared, or its ID in the first tone. */
@@ -171,25 +188,29 @@ export function declaredLook(script: Script, id: string): ItemState {
  * in the kinds of nodes and edges; in the other kinds, `item` is there when the script has items.
  */
 export function usedEffects(script: Script, alwaysItems = true): Set<Effect> {
-  const used = new Set<Effect>(['item', 'active']);
-  if (!alwaysItems && script.items.length === 0 && !script.steps.some((s) => s.events.some((e) => 'item' in e))) used.delete('item');
+  const used = new Set<Effect>(['active']);
+  if (alwaysItems || script.items.length > 0) used.add('item');
   if (script.caps.length > 0) used.add('slot');
   if (script.hidden.length > 0) used.add('show');
   if (script.notes.length > 0) used.add('note');
-  for (const step of script.steps) {
-    for (const e of step.events) {
-      if (e.type === 'move' || e.type === 'bounce') used.add('move');
-      if (e.type === 'move' && e.not.length > 0) used.add('alt');
-      if (e.type === 'bounce') used.add('bounce');
-      if (e.type === 'busy') used.add('work');
-      if (e.type === 'flag' || (e.type === 'mark' && e.mark !== null)) used.add('flag');
-      if (e.type === 'note') used.add('note');
-      if (e.type === 'copy') used.add('copy');
-      if (e.type === 'end') used.add('gone');
-      if (e.type === 'lost') used.add('drop');
-      if (e.type === 'show') used.add('show');
-      if (e.type === 'hide') used.add('hide');
-    }
-  }
+  for (const step of script.steps) addEffects(used, step);
   return used;
+}
+
+/** Adds the effects a step uses to those a script uses (an event about an item brings `item`). */
+export function addEffects(used: Set<Effect>, step: Step): void {
+  for (const e of step.events) {
+    if ('item' in e) used.add('item');
+    if (e.type === 'move' || e.type === 'bounce') used.add('move');
+    if (e.type === 'move' && e.not.length > 0) used.add('alt');
+    if (e.type === 'bounce') used.add('bounce');
+    if (e.type === 'busy') used.add('work');
+    if (e.type === 'flag' || (e.type === 'mark' && e.mark !== null)) used.add('flag');
+    if (e.type === 'note') used.add('note');
+    if (e.type === 'copy') used.add('copy');
+    if (e.type === 'end') used.add('gone');
+    if (e.type === 'lost') used.add('drop');
+    if (e.type === 'show') used.add('show');
+    if (e.type === 'hide') used.add('hide');
+  }
 }

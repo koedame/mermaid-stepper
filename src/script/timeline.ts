@@ -166,52 +166,75 @@ function alreadyThere(event: ScriptEvent, id: string, why: string): ScriptError 
 }
 
 /**
- * Plays the script from the start and records where every item is after each step, and which
- * parts are hidden. Events that move, change or remove an item that has not appeared yet (or has
- * already left) are dropped and reported as `unknown-item`; events that would put an item on the
- * diagram where it already is (`A at x`, a copy whose ID is taken) are dropped and reported as
- * `bad-do`, and so are a `show` of a part that is shown and a `hide` of one that is hidden. Events
- * that touch a part that is not drawn, and a `hide` that would take away a part items are on, are
- * dropped and reported as `hidden-part`.
+ * Plays a script one step at a time and records where every item is after each step, and which
+ * parts are hidden. A step played costs what that step does (and the items it copies), however
+ * many steps were played before it: `push` adds one to a script that has hundreds.
+ *
+ * Events that move, change or remove an item that has not appeared yet (or has already left) are
+ * dropped and reported as `unknown-item`; events that would put an item on the diagram where it
+ * already is (`A at x`, a copy whose ID is taken) are dropped and reported as `bad-do`, and so are
+ * a `show` of a part that is shown and a `hide` of one that is hidden. Events that touch a part
+ * that is not drawn, and a `hide` that would take away a part items are on, are dropped and
+ * reported as `hidden-part`.
  */
-export function buildTimeline(script: Script, parts: Parts = WRITTEN): Timeline {
-  const decls = new Map<string, ItemDecl>();
-  for (const d of script.items) decls.set(d.id, d);
+export class TimelinePlayer {
+  /** `worlds[0]` is before the first step, `worlds[k]` is after step `k`. */
+  readonly worlds: World[];
+  readonly notes = new Notes();
+  /** The mistakes found so far, in the order they were found. */
+  readonly errors: ScriptError[] = [];
+  private readonly decls = new Map<string, ItemDecl>();
+  private readonly items: ItemDecl[];
+  /** The steps played so far, each with the events that applied. */
+  private readonly steps: Step[] = [];
+  private readonly base: Script;
 
-  const first: World = { items: new Map(), queues: new Map(), hidden: new Set(script.hidden.flatMap((h) => h.parts)) };
-  const notes = new Notes();
-  for (const n of script.notes) notes.set(n.node, 0, n.value);
-  const errors: ScriptError[] = [];
-  const items = script.items.map((d) => {
-    if (d.at === null || isDrawn(first, parts, d.at)) return d;
-    errors.push(hiddenPart(d.line, parts.name(d.at), `"at" of @item ${d.id}: `));
-    return { ...d, at: null };
-  });
-  for (const d of items) {
-    if (d.at !== null && !first.items.has(d.id)) place(first, d.id, freshState(d, d.id, d.at));
+  constructor(script: Script, private readonly parts: Parts = WRITTEN) {
+    this.base = script;
+    for (const d of script.items) this.decls.set(d.id, d);
+    const first: World = { items: new Map(), queues: new Map(), hidden: new Set(script.hidden.flatMap((h) => h.parts)) };
+    for (const n of script.notes) this.notes.set(n.node, 0, n.value);
+    this.items = script.items.map((d) => {
+      if (d.at === null || isDrawn(first, parts, d.at)) return d;
+      this.errors.push(hiddenPart(d.line, parts.name(d.at), `"at" of @item ${d.id}: `));
+      return { ...d, at: null };
+    });
+    for (const d of this.items) {
+      if (d.at !== null && !first.items.has(d.id)) place(first, d.id, freshState(d, d.id, d.at));
+    }
+    this.worlds = [first];
   }
 
-  const worlds: World[] = [first];
-  const steps: Step[] = [];
-  let world = first;
+  /** The script as played so far: its steps hold only the events that applied. The same steps array grows as steps are played. */
+  get script(): Script {
+    return { ...this.base, items: this.items, steps: this.steps };
+  }
 
-  for (const step of script.steps) {
-    world = cloneWorld(world);
-    const number = worlds.length;
+  /** Plays one more step after the ones played. Returns it with only the events that applied. */
+  play(step: Step): Step {
+    const world = cloneWorld(this.worlds[this.worlds.length - 1] as World);
+    const number = this.worlds.length;
     const kept: ScriptEvent[] = [];
     for (const e of step.events) {
-      const mistake = touchesHidden(world, e, parts) ?? apply(world, e, decls, parts);
-      if (mistake) errors.push(mistake);
+      const mistake = touchesHidden(world, e, this.parts) ?? apply(world, e, this.decls, this.parts);
+      if (mistake) this.errors.push(mistake);
       else {
-        if (e.type === 'note') notes.set(e.node, number, e.text);
+        if (e.type === 'note') this.notes.set(e.node, number, e.text);
         kept.push(e);
       }
     }
-    steps.push({ ...step, events: kept });
-    worlds.push(world);
+    const played = { ...step, events: kept };
+    this.steps.push(played);
+    this.worlds.push(world);
+    return played;
   }
+}
 
-  return { worlds, notes, script: { ...script, items, steps }, errors };
+/** Plays a whole script from the start. */
+export function buildTimeline(script: Script, parts: Parts = WRITTEN): Timeline {
+  const player = new TimelinePlayer(script, parts);
+  for (const step of script.steps) player.play(step);
+  return { worlds: player.worlds, notes: player.notes, script: player.script, errors: player.errors };
 }
 
 function hiddenPart(line: number | null, name: string, prefix = ''): ScriptError {
