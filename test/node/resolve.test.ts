@@ -135,3 +135,40 @@ describe('numbers that cannot be trusted, read without the drawing', () => {
     expect(errors).toEqual([{ kind: 'number-unavailable', line: 4, message: '@do focus: "#1" cannot be used: tasks share rows; name the task by its text in quotes or its ID' }]);
   });
 });
+
+describe('a script read alone and with its drawing', () => {
+  const source = ['kanban', '  todo[Todo]', '    t1[Task]', '  %% @hide todo', '  %% @step s', '  %% @do focus t1', '  %% @do focus "Task"'].join('\n');
+  const parts = [
+    part('column:todo', 'column', { id: 'todo', text: 'Todo', with: [element] }),
+    part('card:t1', 'card', { id: 't1', text: 'Task', number: 1, within: ['column:todo'], with: [element] }),
+  ];
+
+  test('when a script is read alone (parse), nothing is in anything, so a card in a hidden column is not hidden and no mistake is found', () => {
+    expect(buildTimeline(script(source)).errors).toEqual([]);
+  });
+
+  test('when the same script is read with its drawing, the card in the hidden column is hidden and the events that touch it are mistakes', () => {
+    const { script: matched, errors } = resolved(source, parts);
+    expect(errors).toEqual([]);
+    const timeline = buildTimeline(matched, structureOf(drawing(parts)));
+    expect(timeline.errors.map((e) => [e.kind, e.line])).toEqual([['hidden-part', 6], ['hidden-part', 7]]);
+  });
+
+  test('when a part is written two ways (by its ID and by its text), reading alone takes them for two parts, and the drawing makes them one', () => {
+    const twoWays = ['kanban', '  todo[Todo]', '  %% @hide "Todo"', '  %% @step s', '  %% @do focus todo'].join('\n');
+    expect(buildTimeline(script(twoWays)).errors).toEqual([]);
+    const { script: matched, errors } = resolved(twoWays, [parts[0]!]);
+    expect(errors).toEqual([]);
+    const timeline = buildTimeline(matched, structureOf(drawing([parts[0]!])));
+    expect(timeline.errors.map((e) => [e.kind, e.line])).toEqual([['hidden-part', 5]]);
+  });
+
+  test('when a script shows a part that is in a hidden part, reading alone cannot tell it from a part hidden under another name and says nothing, and the drawing says the part it is in is hidden', () => {
+    const shown = ['kanban', '  todo[Todo]', '    t1[Task]', '  %% @hide todo', '  %% @step s', '  %% @do show t1'].join('\n');
+    // Alone, t1 could be the part written "Task" and hidden.
+    expect(buildTimeline(script(shown)).errors).toEqual([]);
+    const { script: matched } = resolved(shown, parts);
+    const timeline = buildTimeline(matched, structureOf(drawing(parts)));
+    expect(timeline.errors.map((e) => [e.kind, e.line])).toEqual([['hidden-part', 6]]);
+  });
+});

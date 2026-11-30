@@ -1,6 +1,6 @@
 import { test, expect } from './support/fixtures';
 import { scriptPage } from './support/pages';
-import { DIAGRAM_POINTS } from '../../src/diagram/read.js';
+import { DIAGRAM_POINTS, EDGE_POINTS } from '../../src/diagram/read.js';
 
 /*
  * How the time the library takes to read a drawing grows with what the source writes: many
@@ -141,5 +141,34 @@ test(`when a drawing has so many lines that reading as many points along each as
     expect(r.edges, what).toBe(lines);
     expect(r.attach, `${what}: points read while attaching`).toBeLessThanOrEqual(2 * lines);
     expect(r.points, `${what}: points along all the lines`).toBeLessThanOrEqual(DIAGRAM_POINTS);
+  }
+});
+
+/** A flowchart whose edges Mermaid draws millions of units long (across a long label in a huge font): `across` edges go from A to C past B. */
+const longEdges = (across: number) =>
+  `flowchart LR\n  A --> B["${'x'.repeat(1000)}"] --> C\n${'  A --> C\n'.repeat(across)}  style B font-size:10000px`;
+
+const LONG_EDGES: { what: string; source: string; edges: number; most: number; least: number }[] = [
+  { what: 'a flowchart of three edges that are millions of units long', source: longEdges(1), edges: 3, most: 3 * EDGE_POINTS, least: 2 * EDGE_POINTS },
+  { what: 'a flowchart of 602 edges, 601 of them millions of units long', source: longEdges(600), edges: 602, most: DIAGRAM_POINTS, least: DIAGRAM_POINTS / 2 },
+];
+
+test(`when the edges of a flowchart are millions of units long, at most ${EDGE_POINTS} points are read along each, and when they are many, at most ${DIAGRAM_POINTS.toLocaleString('en-US')} along all of them`, async ({ page, site }) => {
+  test.setTimeout(240_000);
+  await site.open(scriptPage({
+    diagrams: [],
+    harness: true,
+    init: { startOnLoad: false, maxTextSize: 1_000_000, maxEdges: 10_000 },
+    script: `(async () => { for (const [k, src] of ${JSON.stringify(LONG_EDGES.map((m) => m.source))}.entries()) { const r = await mermaid.render('m' + k + '-svg', src); document.body.insertAdjacentHTML('beforeend', '<div id="m' + k + '">' + r.svg + '</div>'); } window.done = true; })();`,
+  }));
+  await page.waitForFunction(() => window.done === true, null, { timeout: 200_000 });
+  const read = await page.evaluate((cases) => cases.map(({ source }, k) => window.__T.edgePoints(`#m${k}`, `${source}\n  %% @step s\n  %% @do focus A`)), LONG_EDGES);
+  for (const [k, { what, edges, most, least }] of LONG_EDGES.entries()) {
+    const r = read[k] as { edges: number; points: number };
+    test.info().annotations.push({ type: 'points', description: `${what}: ${r.points} along ${r.edges} edges` });
+    expect(r.edges, what).toBe(edges);
+    expect(r.points, `${what}: points along all the edges`).toBeLessThanOrEqual(most);
+    // The points are read to the limit, so the limit is what holds them back.
+    expect(r.points, `${what}: points along all the edges`).toBeGreaterThanOrEqual(least);
   }
 });
