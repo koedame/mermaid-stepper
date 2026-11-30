@@ -1,6 +1,7 @@
 import { test, expect, waitForDone } from './support/fixtures';
 import { scriptPage } from './support/pages';
 import { kindExample, withoutScript } from './support/examples';
+import { growthOf } from '../support/growth';
 import { LARGE, TREE_CASES, type TreeCase, type TreeKind } from './support/tree-samples';
 
 /*
@@ -220,8 +221,9 @@ for (const { kind, sizes, step, source } of LARGE) {
     expect(big.parts).toBeGreaterThanOrEqual(large);
     // The work for each part is about the same however many parts there are.
     expect(big.work, `asks of the browser, against the small drawing (${measured})`).toBeLessThanOrEqual((big.parts / few.parts) * few.work * 1.5 + 50);
-    // A loose limit on the time, far above what attaching takes, even on a machine that is overloaded.
-    expect(big.ms, `milliseconds to attach (${measured})`).toBeLessThan(5000);
+    // The time grows with the parts no more than twice as fast as they do (a few milliseconds are added to each time, so that times too short to measure make no ratio).
+    const g = growthOf(few.ms, big.ms, small, large, 20);
+    expect(g.ratio, `how the time to attach grows (${measured})`).toBeLessThanOrEqual(g.limit);
   });
 }
 
@@ -276,30 +278,44 @@ const LINE_HEADS: Record<TreeKind, string[]> = {
 };
 
 for (const kind of KINDS) {
-  test(`when the source of a ${kind} diagram has a line of 40,000 characters, or a label of its drawing shows 40,000 characters, it is read in under half a second`, async ({ page, site, mermaid }) => {
+  test(`when the source of a ${kind} diagram has a line of 40,000 characters, or a label of its drawing shows 40,000 characters, it is read in time in proportion to its length`, async ({ page, site, mermaid }) => {
     const c = TREE_CASES.find((x) => x.kind === kind && !x.notIn?.includes(mermaid))!;
     await open(page, site, [c.source]);
     const slow = await page.evaluate(({ source, heads }) => {
-      const N = 40_000;
-      const shapes = [' '.repeat(N) + 'x', 'a'.repeat(N) + '!', '('.repeat(N), ')'.repeat(N) + 'x', '"'.repeat(N), '-'.repeat(N), ':'.repeat(N), '1'.repeat(N) + 'x', 'a '.repeat(N / 2) + '!', '-> '.repeat(N / 3) + '"', "+'".repeat(N / 2), '<<' + '>'.repeat(N)];
+      const [LITTLE, N] = [10_000, 40_000];
+      const shapes = (n: number) => [' '.repeat(n) + 'x', 'a'.repeat(n) + '!', '('.repeat(n), ')'.repeat(n) + 'x', '"'.repeat(n), '-'.repeat(n), ':'.repeat(n), '1'.repeat(n) + 'x', 'a '.repeat(n / 2) + '!', '-> '.repeat(n / 3) + '"', "+'".repeat(n / 2), '<<' + '>'.repeat(n)];
       const svg = document.querySelector('#d1 svg') as SVGSVGElement;
       const out: string[] = [];
-      const time = (what: string, read: () => unknown) => {
-        const t0 = performance.now();
-        read();
-        const ms = performance.now() - t0;
-        if (ms >= 500) out.push(`${Math.round(ms)} ms: ${what}`);
+      /** The best of `tries` times of `read`. */
+      const best = (read: () => unknown, tries: number) => {
+        let ms = Infinity;
+        for (let k = 0; k < tries; k++) {
+          const t0 = performance.now();
+          read();
+          ms = Math.min(ms, performance.now() - t0);
+        }
+        return ms;
       };
-      for (const s of shapes) {
-        for (const h of heads) time(`line ${JSON.stringify((h + s).slice(0, 20))}`, () => window.__T.reading(svg, `${source}\n${h}${s}`));
+      // Reading a text four times as long may take at most eight times as long, once the time is
+      // long enough for a cost that grows with the square of the length to be over that (a few
+      // milliseconds are added to each time, so that times too short to measure make no ratio).
+      // A time that looks slow is measured again, the best of five.
+      const check = (what: string, little: () => unknown, big: () => unknown) => {
+        let [a, b] = [best(little, 3), best(big, 3)];
+        const slow = () => b >= 40 && (b + 10) / (a + 10) > 8;
+        if (slow()) [a, b] = [Math.min(a, best(little, 5)), Math.min(b, best(big, 5))];
+        if (slow()) out.push(`${Math.round(a)} ms at ${LITTLE} characters, ${Math.round(b)} ms at ${N}: ${what}`);
+      };
+      const little = shapes(LITTLE);
+      const text = Array.from(svg.querySelectorAll('text, foreignObject')).map((e) => Array.from(e.childNodes).find((n) => n.nodeType === 3) ?? e.querySelector('*')?.firstChild).find((n): n is Text => !!n && n.nodeType === 3);
+      const label = (s: string) => () => { if (text) text.data = s; window.__T.reading(svg); };
+      const was = text?.data ?? '';
+      shapes(N).forEach((s, j) => {
+        for (const h of heads) check(`line ${JSON.stringify((h + s).slice(0, 20))}`, () => window.__T.reading(svg, `${source}\n${h}${little[j]!}`), () => window.__T.reading(svg, `${source}\n${h}${s}`));
         // A label showing the long text.
-        const text = Array.from(svg.querySelectorAll('text, foreignObject')).map((e) => Array.from(e.childNodes).find((n) => n.nodeType === 3) ?? e.querySelector('*')?.firstChild).find((n): n is Text => !!n && n.nodeType === 3);
-        if (!text) continue;
-        const was = text.data;
-        text.data = s;
-        time(`label ${JSON.stringify(s.slice(0, 20))}`, () => window.__T.reading(svg));
-        text.data = was;
-      }
+        if (text) check(`label ${JSON.stringify(s.slice(0, 20))}`, label(little[j]!), label(s));
+      });
+      if (text) text.data = was;
       return out;
     }, { source: c.source, heads: LINE_HEADS[kind] });
     expect(slow).toEqual([]);

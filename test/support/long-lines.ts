@@ -79,10 +79,11 @@ function squareFloor(r: number): number {
  * `heads`, read at 1,000, 4,000, 16,000 and 40,000 characters. A shape is slow when its time grows
  * by more than twice the ratio of the lengths from one length to the next, at a time a cost that
  * grows as the square of the length can be over that at (28 ms at 4,000 and 16,000 characters,
- * 40 ms at 40,000), when 1,000 characters
- * take 25 ms or more, or when 40,000 take half a second or more (CPU time; a time that looks slow
- * is measured again with the time before it, three times each and then, if it still looks slow,
- * five times each, and the best is kept). Each is listed with its times and how it starts.
+ * 40 ms at 40,000; CPU time; a time that looks slow is measured again with the time before it,
+ * three times each and then, if it still looks slow, five times each, and the best is kept). No
+ * number of milliseconds decides it alone: a slow machine is slower at every length alike, and a
+ * cost that grows faster than the length shows in the ratio. Each is listed with its times and how
+ * it starts.
  * A slow shape is not read at the longer lengths, so that one that grows as a cube does not run
  * for minutes.
  *
@@ -101,7 +102,7 @@ export function slowGrowth(read: (line: string) => unknown, heads: readonly stri
         const line = `${head}${(shapes[i] as string[])[j] as string}`;
         const r = (LENGTHS[i] as number) / (LENGTHS[i - 1] as number);
         const grows = (ms: number) => ms >= Math.max(noise, squareFloor(r)) && (ms + FLOOR) / ((times[i - 1] as number) + FLOOR) > 2 * r;
-        const tooSlow = (ms: number) => (i === 0 ? ms >= 25 : grows(ms)) || ms >= 500;
+        const tooSlow = (ms: number) => i > 0 && grows(ms);
         let ms = cpuMs(read, line, 1);
         // A pause of the machine (another job, the collector, which counts in the CPU time of the
         // process) can make a few times long: both times of the ratio are measured again, and the

@@ -28,11 +28,14 @@ export interface Growth {
   said: string;
 }
 
-/** Measures `cost` at `small` and `large`, and how it grows; `floor` is added to both costs before they are compared. */
-export function growth(cost: (n: number) => number, small: number, large: number, floor = 2): Growth {
-  const a = cost(small);
-  const b = cost(large);
+/** How a cost measured at `small` and at `large` grew: `a` and `b` are the two costs; `floor` is added to both before they are compared. */
+export function growthOf(a: number, b: number, small: number, large: number, floor = 2): Growth {
   const ratio = (b + floor) / (a + floor);
   const limit = 2 * (large / small);
   return { small: a, large: b, ratio, limit, said: `${a.toFixed(1)} at ${small}, ${b.toFixed(1)} at ${large}: ${ratio.toFixed(1)} times, at most ${limit}` };
+}
+
+/** Measures `cost` at `small` and `large`, and how it grows; `floor` is added to both costs before they are compared. */
+export function growth(cost: (n: number) => number, small: number, large: number, floor = 2): Growth {
+  return growthOf(cost(small), cost(large), small, large, floor);
 }

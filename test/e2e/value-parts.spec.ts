@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test';
 import { test, expect, waitForDone } from './support/fixtures';
 import { scriptPage, type AddOn } from './support/pages';
 import { kindExample, withoutScript } from './support/examples';
+import { growthOf } from '../support/growth';
 import type { PartSeen, TextShown } from './support/harness';
 
 /*
@@ -394,7 +395,8 @@ for (const [kind, big] of Object.entries(LARGE)) {
     expect(many.parts).toBeGreaterThanOrEqual(big.parts(large));
     // The work for each part is about the same however many parts there are.
     expect(many.work, `asks of the browser, against the small drawing (${measured})`).toBeLessThanOrEqual((many.parts / Math.max(1, few.parts)) * few.work * 1.5 + 50);
-    // A loose limit on the time, far above what attaching takes, even on a machine that is overloaded.
-    expect(many.ms, `milliseconds to attach (${measured})`).toBeLessThan(5000);
+    // The time grows with the parts no more than twice as fast as they do (a few milliseconds are added to each time, so that times too short to measure make no ratio).
+    const g = growthOf(few.ms, many.ms, small, large, 20);
+    expect(g.ratio, `how the time to attach grows (${measured})`).toBeLessThanOrEqual(g.limit);
   });
 }
