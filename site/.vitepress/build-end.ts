@@ -1,7 +1,7 @@
 // After VitePress has written the pages: checks that every page has what a page needs (the basics here, the
 // social cards, structured data and indexing in seo-check.ts), writes the
 // Markdown version of each page (page-markdown.ts), writes the
-// response headers with the hashes of the inline scripts the pages run, and writes llms.txt from
+// response headers with the hashes of the inline scripts the pages run, and writes llms.txt (llms-text.ts) from
 // the pages that were built.
 import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -11,7 +11,8 @@ import { loadExamples } from './examples.ts';
 import { pageMarkdown, renderedSources } from './page-markdown.ts';
 import { OG_IMAGE_PATH } from './seo.js';
 import { seoProblems } from './seo-check.js';
-import { REPO_URL, SITE_URL, TAGLINE } from './site.ts';
+import { llmsText, type Page } from './llms-text.js';
+import { SITE_URL } from './site.ts';
 import { NOTICES_FILE } from './third-party.ts';
 
 const HEADERS_TEMPLATE = new URL('../_headers', import.meta.url);
@@ -57,50 +58,6 @@ function decode(text: string): string {
 /** The address of the page a built file is served at (cleanUrls: /guide/getting-started, /syntax/). */
 function pageUrl(file: string): string {
   return `${SITE_URL}/${file.replace(/(^|\/)index\.html$/, '$1').replace(/\.html$/, '')}`;
-}
-
-interface Page {
-  url: string;
-  title: string;
-  description: string;
-}
-
-const SECTIONS: [prefix: string, heading: string][] = [
-  ['guide/', 'Guide'],
-  ['syntax/', 'Syntax'],
-  ['diagrams/', 'Diagrams'],
-  ['examples/', 'Examples'],
-  ['playground', 'Playground'],
-  ['reference/', 'Reference'],
-];
-
-/** /llms.txt (llmstxt.org): what the library is, and every page of the site, by section. */
-export function llmsText(pages: Page[]): string {
-  const out = [
-    '# mermaid-stepper',
-    '',
-    `> ${TAGLINE}`,
-    '',
-    'mermaid-stepper is a JavaScript library. You write an ordinary Mermaid diagram (31 types can be animated, every type Mermaid draws but info, ZenUML and railroad diagrams; the Diagram types page lists them), then a script for the animation in comment lines that start with `%% @`; Mermaid still draws the same source as a static diagram anywhere else. The whole script syntax on one Markdown page, a skill for AI agents and the example sources are in the repository and the npm package.',
-    'Every page below is also a Markdown file: add `.md` to its address (a page whose address ends in `/` is its `index.md`).',
-    '',
-  ];
-  for (const [prefix, heading] of SECTIONS) {
-    const inSection = pages.filter((p) => p.url.slice(SITE_URL.length + 1).startsWith(prefix));
-    if (inSection.length === 0) continue;
-    out.push(`## ${heading}`, '');
-    for (const p of inSection) out.push(`- [${p.title}](${p.url}): ${p.description}`);
-    out.push('');
-  }
-  out.push(
-    '## Source files',
-    '',
-    `- [Script syntax](${REPO_URL}/blob/main/docs/syntax.md): every directive, event, option, value range, reserved word and mistake, on one Markdown page`,
-    `- [Skill for AI agents](${REPO_URL}/blob/main/skills/mermaid-stepper/SKILL.md): how to design a diagram, write its script, put it on a page and check it`,
-    `- [README](${REPO_URL}/blob/main/README.md): what it does, how to load it, the script in tables, the controls and the JavaScript API`,
-    '',
-  );
-  return out.join('\n');
 }
 
 export async function finishBuild(config: SiteConfig): Promise<void> {

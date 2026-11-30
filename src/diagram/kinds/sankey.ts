@@ -81,11 +81,11 @@ function cubic(path: SVGPathElement): [Point, Point, Point, Point] | null {
   return [[v[0], v[1]], [v[2], v[3]], [v[4], v[5]], [v[6], v[7]]] as [Point, Point, Point, Point];
 }
 
-/** Points along a cubic curve, computed from its four points (asking the browser for each is slow with many flows). */
+/** `count` points (at least 2) along a cubic curve, from its first point to its last, computed from its four points (asking the browser for each is slow with many flows). */
 function along(q: [Point, Point, Point, Point], count: number): Point[] {
   const out: Point[] = [];
-  for (let k = 0; k <= count; k++) {
-    const t = k / count;
+  for (let k = 0; k < count; k++) {
+    const t = k / (count - 1);
     const u = 1 - t;
     const w = [u * u * u, 3 * u * u * t, 3 * u * t * t, t * t * t] as const;
     out.push([w[0] * q[0][0] + w[1] * q[1][0] + w[2] * q[2][0] + w[3] * q[3][0], w[0] * q[0][1] + w[1] * q[1][1] + w[2] * q[2][1] + w[3] * q[3][1]]);
