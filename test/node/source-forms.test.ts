@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { entities, showsText, sourceLines, withoutComment } from '../../src/diagram/kinds/drawn.js';
 import { writtenGroups } from '../../src/diagram/kinds/architecture.js';
-import { c4Written } from '../../src/diagram/kinds/c4.js';
+import { c4Written, drawnAs } from '../../src/diagram/kinds/c4.js';
 import { cynefinWritten } from '../../src/diagram/kinds/cynefin.js';
 import { writtenNodes } from '../../src/diagram/kinds/mindmap.js';
 import { packetWritten } from '../../src/diagram/kinds/packet.js';
@@ -43,10 +43,9 @@ describe('the lines of a source, for the kinds whose grammar takes more', () => 
     expect(sourceLines(lines('radar-beta', '  curve x{1, 2}'), /^radar-beta\b/, { inline: true })).toEqual([{ text: '  curve x{1, 2}', line: 2 }]);
   });
 
-  test('when a text writes characters by their codes, Mermaid\'s form is read ("#35;", "#quot;"), HTML\'s only where asked, and what is no character stays as written', () => {
+  test('when a text writes characters by their codes, Mermaid\'s form is read ("#35;", "#quot;"), HTML\'s is not, and what is no character stays as written', () => {
     expect(entities('a #35; b #quot;c#quot; #amp; #nosuch; #0; #99999999;')).toBe('a # b "c" & #nosuch; #0; #99999999;');
-    expect(entities('a &amp; b &lt;')).toBe('a &amp; b &lt;');
-    expect(entities('a &amp; b &#35; #35;', true)).toBe('a & b # #');
+    expect(entities('a &amp; b &lt; &#35;')).toBe('a &amp; b &lt; &#');
   });
 
   test('when a text drawn is compared with the text written for it, it can be that text when its letters and digits are in it in that order, whatever marks and spaces are around them', () => {
@@ -62,7 +61,7 @@ describe('the lines of a source, for the kinds whose grammar takes more', () => 
 
   test('when a line of 40,000 characters holds quotes, brackets, "%" and "#…;" over and over, removing its comment and reading its character codes grow no faster than the line', () => {
     expect(slowGrowth((line) => withoutComment(line), ['"', '[', '%', '%%"', '\\'])).toEqual([]);
-    expect(slowGrowth((line) => entities(line, true), ['#', '&#', '#1', '&a', '#9;'])).toEqual([]);
+    expect(slowGrowth((line) => entities(line), ['#', '&#', '#1', '&a', '#9;'])).toEqual([]);
   });
 });
 
@@ -79,6 +78,39 @@ describe('what the readers take from sources Mermaid reads alike', () => {
     const roots = treemapWritten(lines('treemap-beta', 'accDescr {', '  "Fake": 3', '}', '"S"', '    "A", 10', '    "B": 1,000', '    "C:\\Users": 1_500', "    'x #35; y': .5")) as Row[];
     expect(roots[0]!.children.map((r) => [r.name, r.own])).toEqual([['B', 1000], ['A', 10], ['C:\\Users', 1], ['x # y', 0.5]]);
     expect(said(treemapWritten, lines('treemap-beta', '"S"', '    "a": 1e3'))).toEqual({ read: null, why: ['line 3 of the source is not read as a section or a leaf (a name in quotes, then ": " and a number for a leaf)'] });
+  });
+
+  test('when a C4 element has named arguments, a "$label" after its label (or in its place) sets its label as Mermaid does, and the others are not its label', () => {
+    const labels = (source: string) => c4Written(source)!.things.map((t) => `${t.alias}: ${JSON.stringify(t.label)}${t.alternative === null ? '' : ` or ${JSON.stringify(t.alternative)}`}`);
+    // After the label of a person, a description is a text of its own: the label is the one Mermaid draws in every version.
+    expect(labels(lines('C4Context', 'Person(a, "Alice", $descr="A customer", $sprite="person")', 'Person(b, "Placeholder", $label="Bob")'))).toEqual(['a: "Alice"', 'b: "Bob"']);
+    // In the place of the label, it is no text: Mermaid 11.17 on draws the element with no name.
+    expect(labels(lines('C4Context', 'Person(a, $label="Alice")', 'System(s, $descr="Shop", $label="Store")'))).toEqual(['a: ""', 's: "Store"']);
+    expect(labels(lines('C4Container', 'Container(c, "API", $techn="Go", $label="Gateway")', 'Container(d, "DB", "Postgres", "Stores", $label = "  Data  ")'))).toEqual(['c: "Gateway"', 'd: "Data" or ""']);
+    expect(labels(lines('C4Context', 'Boundary(b, "B", $label="Zed") {', '  System(s, "S")', '}', 'Container_Boundary(k, "K", $label="Kay")'))).toEqual(['s: "S"', 'b: "Zed"', 'k: "Kay" or ""']);
+    // Written twice, the last one is the label drawn.
+    expect(labels(lines('C4Context', 'Person(a, "Alice", $label="Bob", $label="Carl")'))).toEqual(['a: "Carl" or ""']);
+    // Commas and parentheses in a named text do not end the argument.
+    expect(labels(lines('C4Context', 'Person(a, "x", $label="Alice, (the first)")'))).toEqual(['a: "Alice, (the first)"']);
+  });
+
+  test('when the alias of a C4 element or the end of a relation is a named argument, the source is not read, and says so', () => {
+    for (const line of ['Person($alias="a", "Alice")', 'Person(a, "Alice", $alias="b")', 'Rel($from="a", b, "Uses")', 'Rel(a, $to="b", "Uses")']) {
+      expect(c4Written(lines('C4Context', 'Person(a, "A")', 'Person(b, "B")', line))!.doubt, line).toMatch(/named argument/);
+    }
+    expect(c4Written(lines('C4Context', 'Person(a, "A")', 'Person(b, "B")', 'Rel(a, b, $label="Uses")'))!.doubt).toBeNull();
+  });
+
+  test('when a label writes characters by their codes or names, it is the text drawn by each Mermaid version: the characters in 11.16, the references from 11.17 on, but "&" "<" ">" always', () => {
+    for (const [label, drawn] of [
+      ['Core &amp; more', 'Core & more'], ['Core &amp; more', 'Core&amp;more'], ['a #amp; b #lt;#gt;', 'a & b <>'], ['a #35; b', 'a # b'], ['a #35; b', 'a &#35; b'], ['#65;', 'A'], ['#128512;', '😀'],
+      ['#0;', '\ufffd'], ['#55296;', '\ufffd'], ['#1114112;', '&#1114112;'], ['n #copy; m', 'n © m'], ['n #copy; m', 'n &copy; m'], ['n #hellip;#eacute;', 'n …é'], ['#quot;x#apos;', '"x\''],
+      ['#quot;x', '&quot;x'], ['p #nbsp; q', 'p q'], ['p #nbsp; q', 'p &nbsp; q'], ['#bogus; #x41;', '&bogus; &x41;'], ['&#35;', '&&#35;'], ['&#35;', '&#'],
+      ['Line one<br/>line two', 'Line one line two'],
+    ] as const) expect(drawnAs(label, drawn), `${label} as ${drawn}`).toBe(true);
+    for (const [label, drawn] of [
+      ['a #amp; b', 'a &amp; b'], ['a #35; b', 'a 5 b'], ['a #35; b', 'a  b'], ['n #copy; m', 'n m'], ['n #copy; m', 'n abc m'], ['#Amp;', '&amp;'], ['#35;', '&#36;'], ['Core &amp; more', 'Core more'], ['a #hellip; b', 'a & b c'],
+    ] as const) expect(drawnAs(label, drawn), `${label} as ${drawn}`).toBe(false);
   });
 
   test('when a C4 boundary opens with "{" on the next line, or an alias is written again in another boundary, each element is in the boundary of the last line that writes it, at the place it was first written', () => {

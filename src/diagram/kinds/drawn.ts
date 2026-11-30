@@ -106,12 +106,12 @@ const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', a
 
 /**
  * A text of the source as Mermaid draws it where it writes characters by their codes, in Mermaid's
- * own form: `#35;` and `#quot;`. With `html`, HTML's form too (`&#35;`, `&amp;`), which some kinds
- * draw as the characters. A name that is not known, or a code that is no character, stays as written.
+ * own form: `#35;` and `#quot;`. A name that is not known, or a code that is no character, stays
+ * as written.
  */
-export function entities(text: string, html = false): string {
+export function entities(text: string): string {
   if (!text.includes(';')) return text;
-  return text.replace(html ? /(?:#|&#?)(?:(\d{1,7})|([a-z]{2,8}));/gi : /#(?:(\d{1,7})|([a-z]{2,8}));/gi, (whole, code: string | undefined, name: string | undefined) => {
+  return text.replace(/#(?:(\d{1,7})|([a-z]{2,8}));/gi, (whole, code: string | undefined, name: string | undefined) => {
     if (name !== undefined) return NAMED[name.toLowerCase()] ?? whole;
     const n = Number(code);
     return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : whole;

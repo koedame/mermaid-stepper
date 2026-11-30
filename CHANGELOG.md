@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- C4 diagrams written with named arguments (`$label="…"`, `$descr="…"`, `$techn="…"`, `$tags="…"`, `$link="…"`) are animated, as Mermaid reads them: `$label` after the label of an element or a boundary is its label, and a named argument in the place of the label leaves the element with no name (Mermaid 11.17 and 12; Mermaid 11.16 cannot draw it). Such a diagram used to stay static as an `unreadable-diagram`. An alias or the end of a relation written as a named argument is not read, and the mistake says so.
+- C4 labels that write characters by name (`#copy;`, `#eacute;`) or by code (`#35;`) are read as each Mermaid version draws them: the character in 11.16, the text of a reference (`&copy;`, `&#35;`) from 11.17 on, but `&`, `<` and `>` always. Only `#amp;`, `#lt;`, `#gt;`, `#quot;`, `#apos;`, `#nbsp;` and codes were read before.
+
 ## 0.3.0 (2026-11-30)
 
 - Animate 22 more types of Mermaid diagram, so that 31 can be animated: every type Mermaid draws but info, ZenUML and railroad diagrams. The syntax page lists, for each type, its parts, what `#n` counts and whether items can be used, and there is an example of each in `examples/`.
