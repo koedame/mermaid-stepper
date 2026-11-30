@@ -94,3 +94,29 @@ for (const [what, part] of [['the bar of busy', '.ms-track'], ['the result on it
     await expect.poll(() => page.evaluate(() => window.clicks)).toEqual(['a']);
   });
 }
+
+test('when Mermaid throws or rejects in run, init or render, the very error Mermaid gave reaches the page, whether it was thrown at once or came back in a promise', async ({ page, site }) => {
+  await site.open(scriptPage({ diagrams: [], init: { startOnLoad: false } }));
+  const outcome = await page.evaluate(async () => {
+    const outcome: Record<string, boolean> = {};
+    const mermaidLike = (how: 'rejects' | 'throws', error: Error) => {
+      const fail = () => (how === 'throws' ? (() => { throw error; })() : Promise.reject(error));
+      return { run: fail, init: fail, render: fail } as unknown as { run: () => Promise<void>; init: () => Promise<void>; render: (id: string, text: string) => Promise<unknown> };
+    };
+    for (const how of ['rejects', 'throws'] as const) {
+      const error = new Error(`Mermaid says no (${how})`);
+      const fake = window.mermaidStepper.install(mermaidLike(how, error));
+      for (const entry of ['run', 'init', 'render'] as const) {
+        let caught: unknown = null;
+        try {
+          await (fake[entry] as (...a: unknown[]) => Promise<unknown>)(...(entry === 'render' ? ['x', 'flowchart LR\n  a --> b'] : []));
+        } catch (e) {
+          caught = e;
+        }
+        outcome[`${entry} ${how}`] = caught === error;
+      }
+    }
+    return outcome;
+  });
+  expect(outcome).toEqual({ 'run rejects': true, 'init rejects': true, 'render rejects': true, 'run throws': true, 'init throws': true, 'render throws': true });
+});

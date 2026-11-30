@@ -62,6 +62,24 @@ describe('focus, show, hide and @hide', () => {
     expect(kinds(flow(`%% @hide ${names(LIMITS.partsPerLine + 1)}`, '%% @step s'))).toEqual([['over-limit', 3]]);
   });
 
+  test('when a line writes a part twice or names a range, the repeat is not counted and a range counts as one, so 100 counted parts are read and a 101st is over-limit', () => {
+    const names = (n: number) => Array.from({ length: n }, (_, k) => `p${k}`);
+    // 99 parts, the first written again, and a range that reaches 999,999 parts: 100 counted.
+    const hundred = [...names(99), 'p0', '#1..#999999'].join(' ');
+    expect(parse(flow('%% @step s', `%% @do focus ${hundred}`)).errors).toEqual([]);
+    expect(parse(flow(`%% @hide ${hundred}`, '%% @step s')).errors).toEqual([]);
+    // 100 parts and a range is the 101st counted.
+    const more = [...names(LIMITS.partsPerLine), '#1..#999999'].join(' ');
+    expect(kinds(flow('%% @step s', `%% @do show ${more}`))).toEqual([['over-limit', 4]]);
+    expect(kinds(flow(`%% @hide ${more}`, '%% @step s'))).toEqual([['over-limit', 3]]);
+  });
+
+  test('when a line goes over the limit, reading stops there: the mistakes of the lines after it are not given', () => {
+    const names = Array.from({ length: LIMITS.partsPerLine + 1 }, (_, k) => `p${k}`).join(' ');
+    const { errors } = parse(flow('%% @step s', `%% @do focus ${names}`, '%% @do focus nowhere', '%% @do focus', '%% @step t'));
+    expect(errors.map((e) => [e.kind, e.line])).toEqual([['over-limit', 4]]);
+  });
+
   test('when a source has no directive but @hide, it is a scripted diagram', () => {
     expect(read(flow('%% @hide b')).hidden).toEqual([{ parts: ['b'], line: 3 }]);
   });
