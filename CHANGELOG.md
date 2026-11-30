@@ -19,7 +19,7 @@
 - Large diagrams stay quick to read and to play. Reading a drawing takes time in proportion to it, not to its square, also for a packet row of many bits (with or without its bit numbers), a Wardley map with many labelled links, an XY chart with labels on many points, an Ishikawa cause with many sub-causes, a quadrant chart with many points of one text, a Venn diagram of many sets, a tree view of many rows and a C4 diagram of many relations. Items follow at most 20,000 points along all the lines of a diagram of any type, as in flowcharts, and the points along a Cynefin transition are read only when an item follows it. A frame changes the drawing only where it must: in a fade or a step that lights thousands of parts, a frame writes the same few values as with a few parts, and takes time in proportion to the parts. The list of mistakes shows the first 200 and how many more there are.
 - Fixed: a C4 diagram's description in a block (`accDescr { … }`) was read as elements, and a boundary written at the top without an alias made the library fail to read the diagram.
 
-Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-G3SfUn+f+uHosbAAnX0UTo34nC+18PzQ0jYUaEnHdPI5MuUl21KmtwUY4klxuze0`
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-cHh1ueSbvVNQ2iEWmWADLCndxcCbjz5/Ijq9pkNrrXjzvVsVVy/ivtQzE584KOsM`
 
 ## 0.2.0 (2026-11-29)
 
