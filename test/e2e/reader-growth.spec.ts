@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { test, expect } from './support/fixtures';
 import { scriptPage } from './support/pages';
 import { DIAGRAM_POINTS, EDGE_POINTS } from '../../src/diagram/read.js';
@@ -11,6 +12,16 @@ import { DIAGRAM_POINTS, EDGE_POINTS } from '../../src/diagram/read.js';
  * the size fails on any machine. Where the size should not matter at all (a setting), the limit is
  * twice the time at the small size.
  */
+
+/** Has Mermaid draw each `[id, source]` into a `div` of that id. The sources are handed to the page as arguments, not written into its script. */
+const drawAll = async (page: Page, drawings: [string, string][]) => {
+  await page.evaluate(async (all) => {
+    for (const [id, src] of all) {
+      const r = await window.mermaid.render(`${id}-svg`, src);
+      document.body.insertAdjacentHTML('beforeend', `<div id="${id}">${r.svg}</div>`);
+    }
+  }, drawings);
+};
 
 interface Case {
   what: string;
@@ -89,9 +100,8 @@ for (const { what, make, drawn = make, sizes, limit, reading } of CASES) {
       diagrams: [],
       harness: true,
       init: { startOnLoad: false, maxTextSize: 1_000_000, maxEdges: 10_000 },
-      script: `(async () => { for (const [id, src] of [['few', ${JSON.stringify(plain(small))}], ['many', ${JSON.stringify(plain(large))}]]) { const r = await mermaid.render(id + '-svg', src); document.body.insertAdjacentHTML('beforeend', '<div id="' + id + '">' + r.svg + '</div>'); } window.done = true; })();`,
     }));
-    await page.waitForFunction(() => window.done === true, null, { timeout: 200_000 });
+    await drawAll(page, [['few', plain(small)], ['many', plain(large)]]);
     const cost = (target: string, src: string) => page.evaluate(({ target, src, reading }) => {
       if (!reading) return window.__T.attachCost(target, src);
       return { ...window.__T.readCost(target, src), errors: [] };
@@ -128,9 +138,8 @@ test(`when a drawing has so many lines that reading as many points along each as
     diagrams: [],
     harness: true,
     init: { startOnLoad: false, maxTextSize: 1_000_000, maxEdges: 10_000 },
-    script: `(async () => { for (const [k, src] of ${JSON.stringify(MANY_LINES.map((m) => m.source))}.entries()) { const r = await mermaid.render('m' + k + '-svg', src); document.body.insertAdjacentHTML('beforeend', '<div id="m' + k + '">' + r.svg + '</div>'); } window.done = true; })();`,
   }));
-  await page.waitForFunction(() => window.done === true, null, { timeout: 200_000 });
+  await drawAll(page, MANY_LINES.map((m, k) => [`m${k}`, m.source]));
   const read = await page.evaluate((cases) => cases.map(({ source }, k) => {
     const scripted = `${source}\n%% @step s\n%% @do focus #1`;
     return { attach: window.__T.attachCost(`#m${k}`, scripted).points, ...window.__T.edgePoints(`#m${k}`, scripted) };
@@ -159,9 +168,8 @@ test(`when the edges of a flowchart are millions of units long, at most ${EDGE_P
     diagrams: [],
     harness: true,
     init: { startOnLoad: false, maxTextSize: 1_000_000, maxEdges: 10_000 },
-    script: `(async () => { for (const [k, src] of ${JSON.stringify(LONG_EDGES.map((m) => m.source))}.entries()) { const r = await mermaid.render('m' + k + '-svg', src); document.body.insertAdjacentHTML('beforeend', '<div id="m' + k + '">' + r.svg + '</div>'); } window.done = true; })();`,
   }));
-  await page.waitForFunction(() => window.done === true, null, { timeout: 200_000 });
+  await drawAll(page, LONG_EDGES.map((m, k) => [`m${k}`, m.source]));
   const read = await page.evaluate((cases) => cases.map(({ source }, k) => window.__T.edgePoints(`#m${k}`, `${source}\n  %% @step s\n  %% @do focus A`)), LONG_EDGES);
   for (const [k, { what, edges, most, least }] of LONG_EDGES.entries()) {
     const r = read[k] as { edges: number; points: number };
