@@ -93,7 +93,7 @@ test('when the page copies a drawn diagram that has a player (a zoom or full-scr
 test('when more than 100 scripted diagrams are rendered from strings and never put into the page, only the latest 100 sources are kept', async ({ page, site }) => {
   await site.open(scriptPage({
     diagrams: [],
-    before: '<div id="first"></div><div id="last"></div>',
+    before: '<div id="first"></div><div id="oldest"></div><div id="last"></div>',
     init: { startOnLoad: false },
     script: `
       (async () => {
@@ -107,10 +107,13 @@ test('when more than 100 scripted diagrams are rendered from strings and never p
   await page.evaluate(async () => {
     const svgs = (window as unknown as { svgs: string[] }).svgs;
     document.getElementById('first')!.innerHTML = svgs[0]!;
+    document.getElementById('oldest')!.innerHTML = svgs[1]!;
     document.getElementById('last')!.innerHTML = svgs[100]!;
     await new Promise((r) => setTimeout(r, 50));
   });
   await expect.poll(() => page.evaluate(() => document.querySelectorAll('#last [data-ms-part="next"]').length)).toBe(1);
+  // The 2nd diagram is the oldest of the latest 100: it is still kept, so it gets a player (a limit of 1 or 50 would drop it).
+  await expect.poll(() => page.evaluate(() => document.querySelectorAll('#oldest [data-ms-part="next"]').length)).toBe(1);
   expect(await page.evaluate(() => document.querySelectorAll('#first [data-ms-part]').length)).toBe(0);
 });
 
