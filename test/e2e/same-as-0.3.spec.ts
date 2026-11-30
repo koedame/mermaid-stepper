@@ -16,6 +16,9 @@ import { parse } from '../../src/script/parse';
  * text from the first word's `fill` of a `<tspan>`, which Mermaid draws white there, so `--ms-ink`
  * and `--ms-muted` came out as near-white on a pale surface. They are the one pair of colours this
  * test does not hold equal for a sequence diagram; the test below it shows the old ones were unreadable.
+ * The other is a C4 diagram, whose ground is now taken from the page and not from the blue most
+ * of its elements have, so that a note and an outline can be read on a dark page: `--ms-surface`,
+ * `--ms-ink` and `--ms-muted` are not held equal for it. Its SVG is.
  */
 
 const BASELINE = 'test/e2e/support/baseline/mermaid-stepper-0.3.0.min.js';
@@ -91,7 +94,8 @@ for (const { where, source, init } of CASES) {
   test(`when ${where} is shown at every step and at several points of each step, the SVG and the colours of the player are the same as with 0.3.0`, async ({ page, site, mermaid }) => {
     const kind = parse(source).script?.kind;
     test.skip(MERMAID_12.has(kind ?? '') && mermaid.startsWith('mermaid-11'), 'Mermaid 11 does not have this kind of diagram');
-    const sequence = kind === 'sequenceDiagram';
+    // The colours that are taken on purpose from somewhere else than in 0.3.0 (see the top of this file).
+    const except = kind === 'sequenceDiagram' ? ['--ms-ink', '--ms-muted'] : kind === 'c4' ? ['--ms-surface', '--ms-ink', '--ms-muted'] : [];
     const pictures = async (addOn: AddOn) => {
       await site.open(scriptPage({ diagrams: [source], addOn, init: { startOnLoad: true, deterministicIds: true, handDrawnSeed: 1, ...init } }));
       try {
@@ -100,14 +104,14 @@ for (const { where, source, init } of CASES) {
         test.skip(mermaid.startsWith('mermaid-11'), 'Mermaid 11 does not have this kind of diagram');
         throw e;
       }
-      return page.evaluate((sequenceOnly: boolean) => {
+      return page.evaluate((except: string[]) => {
         const player = window.mermaidStepper.players[0]!;
         const root = document.querySelector('#d1 .ms-player') as HTMLElement;
         const css = getComputedStyle(root);
         const colours = [
           `dark: ${root.classList.contains('ms-dark')}`,
           ...[1, 2, 3, 4, 5, 6].map((k) => css.getPropertyValue(`--ms-t${k}`).trim()),
-          ...['--ms-surface', '--ms-line', ...(sequenceOnly ? [] : ['--ms-ink', '--ms-muted'])].map((v) => root.style.getPropertyValue(v)),
+          ...['--ms-surface', '--ms-line', '--ms-ink', '--ms-muted'].filter((v) => !except.includes(v)).map((v) => root.style.getPropertyValue(v)),
         ].join(' ');
         const out: string[] = [colours];
         for (let step = 0; step <= player.state.total; step++) {
@@ -118,7 +122,7 @@ for (const { where, source, init } of CASES) {
           }
         }
         return { pictures: out, errors: player.errors };
-      }, sequence);
+      }, except);
     };
     const before = await pictures('baseline030');
     const after = await pictures('sync');
