@@ -355,6 +355,8 @@ export class Overlay {
     this.regions.clear();
     for (const id of this.boxes.keys()) {
       const queue = waiting.get(id);
+      // A node that no item ever waits at, no item passes through and no `@cap` gives places shows none, at any step.
+      if (!queue && !passing.has(id) && !this.caps.has(id)) continue;
       // The number of places the node shows after each step, and every number it shows at some point.
       const showing = worlds.map((_, k) => this.shows(id, queue?.[k] ?? 0));
       const counts = new Set(showing.filter((c) => c > 0));

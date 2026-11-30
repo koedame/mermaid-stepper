@@ -1,9 +1,9 @@
 import type { DiagramMap, Part } from '../diagram/read.js';
 import { hasSize, readDiagram } from '../diagram/read.js';
-import type { Options, Script, ScriptError, ScriptEvent, Step } from '../script/types.js';
+import type { Effect, Options, Script, ScriptError, ScriptEvent, Step } from '../script/types.js';
 import { LIMITS } from '../script/types.js';
 import type { World } from '../script/timeline.js';
-import { buildTimeline, Notes } from '../script/timeline.js';
+import { Notes, TimelinePlayer } from '../script/timeline.js';
 import { isError, parseEvent } from '../script/event.js';
 import { syntaxOf } from '../script/kinds.js';
 import { isGraphKind } from '../diagram/kinds/graph.js';
@@ -15,7 +15,7 @@ import { diagramColors, type NodeColors } from './colors.js';
 import { ACTIVE_PARTS, fillLegend } from './legend.js';
 import { Overlay, type Scene } from './overlay.js';
 import type { Busy, StepPlan } from './plan.js';
-import { planSteps, usedEffects } from './plan.js';
+import { addEffects, Planner, usedEffects } from './plan.js';
 import { edgeBetween } from './geometry.js';
 import { htmlEl, toneVar } from './svg.js';
 import { ensureStyles } from './styles.js';
@@ -94,6 +94,13 @@ export class Player {
   private notes = new Notes();
   private plans: StepPlan[] = [];
   private busy: Busy[] = [];
+  /** The script played out so far; a step pushed is played onto it, and the steps before it are not played again. */
+  private timeline!: TimelinePlayer;
+  private planner = new Planner();
+  /** What the legend is made from: the effects the script uses. */
+  private effects = new Set<Effect>();
+  /** True when a step pushed has brought an effect the legend does not show yet. */
+  private legendStale = false;
   private map: DiagramMap;
   /** The source Mermaid drew the diagram from, which some kinds are read with. */
   private readonly source: string;
@@ -380,9 +387,9 @@ export class Player {
       const checked = resolveParts(read, this.map, this.errorList);
       const added = checked.steps[0] as Step;
       const atEnd = this.stepNo === this.total && this.progress >= 1;
-      this.script = this.replay({ ...this.script, steps: [...this.script.steps, added] });
+      const plan = this.extend(added);
       this.errorList = this.errorList.slice(0, lines).concat(sortErrors(this.errorList.slice(lines)));
-      this.refreshParts();
+      this.refreshParts(plan);
       // While playing, the running playback goes on to the new step by itself.
       if (!this.playing && atEnd && this.currentView === 'anim' && this.options.mode !== 'static') this.animate(this.total);
       else this.render();
@@ -463,14 +470,35 @@ export class Player {
 
   /** Plays the script through and keeps the result; adds any `unknown-item` it finds. */
   private replay(script: Script): Script {
-    const timeline = buildTimeline(script, structureOf(this.map));
-    this.errorList.push(...timeline.errors);
+    const timeline = new TimelinePlayer(script, structureOf(this.map));
+    this.timeline = timeline;
+    this.planner = new Planner();
     this.worlds = timeline.worlds;
     this.notes = timeline.notes;
-    const { plans, busy } = planSteps(timeline.script, timeline.worlds);
-    this.plans = plans;
-    this.busy = busy;
+    this.plans = this.planner.plans;
+    this.busy = this.planner.busy;
+    for (const step of script.steps) this.planNext(step);
+    this.errorList.push(...timeline.errors);
     return timeline.script;
+  }
+
+  /** Plays one step onto the script played so far, and plans it. Returns the step as played, with the events that applied. */
+  private planNext(step: Step): StepPlan {
+    const worlds = this.timeline.worlds;
+    const played = this.timeline.play(step);
+    return this.planner.add(played, worlds[worlds.length - 2] as World, worlds[worlds.length - 1] as World);
+  }
+
+  /** Adds a step to the script played out, adding any `unknown-item` it finds; only that step is played. */
+  private extend(step: Step): StepPlan {
+    const found = this.timeline.errors.length;
+    const plan = this.planNext(step);
+    this.errorList.push(...this.timeline.errors.slice(found));
+    this.script = this.timeline.script;
+    const effects = this.effects.size;
+    addEffects(this.effects, plan.step);
+    this.legendStale = this.effects.size !== effects;
+    return plan;
   }
 
   private scene(): Scene {
@@ -500,12 +528,12 @@ export class Player {
    * goes between two nodes in a straight line, one of those may be the edge the author meant: the
    * console says so, once for this diagram.
    */
-  private warnStraightLines(): void {
+  private warnStraightLines(plans: readonly StepPlan[] = this.plans): void {
     if (this.warnedStraight || this.map.unmatched === 0) return;
     const straight = new Set<string>();
     const byKey = new Map(this.map.parts.map((p) => [p.key, p]));
     const name = (key: string) => (isGraphKind(this.script.kind) ? key : partName(byKey.get(key) as Part));
-    for (const plan of this.plans) {
+    for (const plan of plans) {
       for (const m of plan.moves) {
         const to = m.via ?? m.to;
         if (!m.copy && !edgeBetween(this.map.edges, m.from, to)) straight.add(`${name(m.from)} -> ${name(to)}`);
@@ -635,30 +663,41 @@ export class Player {
 
   /** The legend's rows: in the kinds that are not nodes and edges, parts are outlined, and items are there only when the script has some. */
   private fillLegendList(): void {
-    if (!this.parts.legendList) return;
     const graph = isGraphKind(this.script.kind);
-    fillLegend(this.parts.legendList, usedEffects(this.script, graph), this.script.legend, graph ? {} : { active: ACTIVE_PARTS });
+    this.effects = usedEffects(this.script, graph);
+    this.drawLegendList();
   }
 
-  private fillSteps(): void {
+  private drawLegendList(): void {
+    if (!this.parts.legendList) return;
+    const graph = isGraphKind(this.script.kind);
+    this.legendStale = false;
+    fillLegend(this.parts.legendList, this.effects, this.script.legend, graph ? {} : { active: ACTIVE_PARTS });
+  }
+
+  /** Lists the steps from the `from`th (0-based) on, after those before it, which are left as they are. */
+  private fillSteps(from = 0): void {
     const list = this.parts.steps;
     if (!list) return;
-    list.replaceChildren();
-    this.script.steps.forEach((s, i) => {
+    if (from === 0) list.replaceChildren();
+    for (let i = from; i < this.script.steps.length; i++) {
+      const s = this.script.steps[i] as Step;
       if (s.beat !== null) htmlEl('li', { class: 'ms-group' }, s.beat, list);
       const li = htmlEl('li', {}, undefined, list);
       const button = htmlEl('button', { type: 'button', 'data-ms-step': i + 1 }, undefined, li);
       htmlEl('span', { class: 'ms-n' }, String(i + 1), button);
       button.append(s.name);
-    });
+    }
   }
 
-  private refreshParts(): void {
-    this.fillSteps();
-    this.fillLegendList();
+  /** Brings the parts of the player in line with a step that was pushed: only what that step adds is made again. */
+  private refreshParts(plan: StepPlan): void {
+    this.fillSteps(this.script.steps.length - 1);
+    // The legend has a row for each effect the script uses, so it changes only when a step brings a new one.
+    if (this.legendStale) this.drawLegendList();
     this.overlay?.setScene(this.scene());
     this.fitViewBox();
-    this.warnStraightLines();
+    this.warnStraightLines([plan]);
   }
 
   private showErrors(): void {
