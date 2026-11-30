@@ -1,19 +1,36 @@
 // The coloured copy of the source that the playground's editor shows. The textarea on top keeps the
 // text, the caret, the selection, the input methods, pasting and undoing, but draws its letters
 // transparent; this layer under it draws the same text, in the same font and places, with the script
-// colours (script-highlight.ts). Only the lines that changed are drawn again, so typing stays quick in
-// a long source. The text is set as text, never parsed as HTML.
+// colours (script-highlight.ts). Only the lines in view (and a few on each side, window.ts) are made,
+// and of those only the ones that changed are made again, so typing stays quick in a long source. The
+// lines out of view are a space of the height they have, so that the copy is as tall as the textarea's
+// text. The text is set as text, never parsed as HTML.
 import { frontMatterLines, highlightLine, type Span } from './script-highlight.js';
+import type { Lines, Metrics } from './window.js';
 
 export class SourcePaint {
   private text = '';
   private lines: string[] = [];
-  private elements: HTMLElement[] = [];
+  /** The made lines, by their number in the source. */
+  private made = new Map<number, HTMLElement>();
   private front = 0;
+  private drawn: Lines = { first: 0, last: 0 };
+  private wanted: Lines = { first: 0, last: 0 };
+  private metrics: Metrics = { line: 20, top: 12 };
 
   constructor(private readonly root: HTMLElement) {}
 
-  /** Shows `text`, drawing again only the lines that differ from what is shown. */
+  /** The lines now made. */
+  get shown(): Lines {
+    return this.drawn;
+  }
+
+  /** The number of lines of the source shown. */
+  get total(): number {
+    return this.lines.length;
+  }
+
+  /** Shows `text`, making again only the lines in view that differ from what is shown. */
   paint(text: string): void {
     if (text === this.text) return;
     this.text = text;
@@ -22,7 +39,7 @@ export class SourcePaint {
     let start = 0;
     let oldEnd = this.lines.length;
     let newEnd = lines.length;
-    // Lines inside the front matter are not coloured, so when it grows or shrinks every line is drawn again.
+    // Lines inside the front matter are not coloured, so when it grows or shrinks every line is made again.
     if (front === this.front) {
       while (start < oldEnd && start < newEnd && this.lines[start] === lines[start]) start++;
       while (oldEnd > start && newEnd > start && this.lines[oldEnd - 1] === lines[newEnd - 1]) {
@@ -30,16 +47,52 @@ export class SourcePaint {
         newEnd--;
       }
     }
-    const fresh: HTMLElement[] = [];
-    for (let i = start; i < newEnd; i++) fresh.push(lineElement(lines[i] as string, i < front ? [] : highlightLine(lines[i] as string)));
-    const next = this.elements[oldEnd] ?? null;
-    for (let i = start; i < oldEnd; i++) this.elements[i]?.remove();
-    const added = document.createDocumentFragment();
-    for (const el of fresh) added.append(el);
-    this.root.insertBefore(added, next);
-    this.elements = [...this.elements.slice(0, start), ...fresh, ...this.elements.slice(oldEnd)];
+    // The made lines that are the same lines, as they are now numbered: those after the change moved by the lines added or removed.
+    const delta = newEnd - oldEnd;
+    const kept = new Map<number, HTMLElement>();
+    for (const [n, el] of this.made) {
+      if (n < start) kept.set(n, el);
+      else if (n >= oldEnd && front === this.front) kept.set(n + delta, el);
+      else el.remove();
+    }
+    this.made = kept;
     this.lines = lines;
     this.front = front;
+    this.show(this.wanted);
+  }
+
+  /** Makes the lines `want` (the lines in view and some on each side), and takes away the ones out of it. */
+  show(want: Lines): void {
+    const first = Math.min(want.first, this.lines.length);
+    const last = Math.min(want.last, this.lines.length);
+    this.wanted = { first, last };
+    for (const [n, el] of this.made) {
+      if (n < first || n >= last) {
+        el.remove();
+        this.made.delete(n);
+      }
+    }
+    // Lines in order: one already in place stays, the others are put before the next line that is.
+    let next: ChildNode | null = this.root.firstChild;
+    for (let n = first; n < last; n++) {
+      let el = this.made.get(n);
+      if (el === undefined) {
+        const line = this.lines[n] as string;
+        el = lineElement(line, n < this.front ? [] : highlightLine(line));
+        this.made.set(n, el);
+      }
+      if (el === next) next = next.nextSibling;
+      else this.root.insertBefore(el, next);
+    }
+    this.drawn = { first, last };
+    this.root.style.paddingTop = `${first * this.metrics.line}px`;
+    this.root.style.paddingBottom = `${(this.lines.length - last) * this.metrics.line}px`;
+  }
+
+  /** Takes the height of a line from the textarea, which sets the height of the space for the lines out of view. */
+  measure(metrics: Metrics): void {
+    this.metrics = metrics;
+    this.show(this.wanted);
   }
 
   /** Moves the text as the textarea scrolls. */
