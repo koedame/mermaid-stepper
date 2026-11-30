@@ -4,12 +4,15 @@
 // The source is shown with the colours of the code blocks: the textarea draws its text transparent,
 // over a coloured copy (paint.ts), and the lines with a mistake are marked by their numbers. While an
 // input method composes text, the textarea shows its own text, so the composition looks as the system
-// draws it (some draw it on a background, which would hide the copy under it).
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+// draws it (some draw it on a background, which would hide the copy under it). The numbers and the copy
+// are made for the lines in view and some on each side, not for all of them (window.ts), so a source of
+// many lines costs a key no more than a short one.
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useData } from 'vitepress';
 import { data as examples } from '../../../examples/examples.data';
 import { draw, load, withoutScript } from '../mermaid';
 import { SourcePaint } from '../paint';
+import { around, countLines, covers, inView, type Lines, type Metrics } from '../window';
 import { decodeSource, encodeSource, MAX_SOURCE } from '../share';
 
 interface Mistake {
@@ -37,7 +40,20 @@ const copied = ref('');
 const composing = ref(false);
 const ready = ref(false);
 
-const lineCount = computed(() => Math.max(1, source.value.split('\n').length));
+const metrics = reactive<Metrics>({ line: 20, top: 12 });
+const lineCount = computed(() => countLines(source.value));
+/** The lines that have their numbers made, and the numbers of them. */
+const numbered = ref<Lines>({ first: 0, last: 0 });
+const numbers = computed(() => {
+  const last = Math.min(numbered.value.last, lineCount.value);
+  return Array.from({ length: Math.max(0, last - numbered.value.first) }, (_, i) => numbered.value.first + i + 1);
+});
+/** The room the numbers need, from the number of digits of the last: the gutter does not change its width as the numbers scroll. */
+const gutterStyle = computed(() => ({ minWidth: `max(3.2em, calc(${String(lineCount.value).length}ch + 17px))` }));
+const spaceStyle = computed(() => ({
+  paddingTop: `${numbered.value.first * metrics.line}px`,
+  paddingBottom: `${Math.max(0, lineCount.value - Math.min(numbered.value.last, lineCount.value)) * metrics.line}px`,
+}));
 const tooLong = computed(() => source.value.length > MAX_SOURCE);
 /** The lines that have a mistake listed. */
 const mistakeLines = computed(() => new Set(mistakes.value.flatMap((m) => (m.line === null ? [] : [m.line]))));
@@ -50,6 +66,10 @@ let lastHash = '';
 let opened = '';
 let stepperModule: Awaited<ReturnType<typeof load>>['stepper'] | undefined;
 let paint: SourcePaint | undefined;
+let resizing: ResizeObserver | undefined;
+/** How the editor is scrolled and measures, kept from the events that tell it (so that typing reads nothing from the page's layout). */
+let scrolled = 0;
+let height = 720;
 
 /** The mistakes of the drawn diagram: those of its player, or those listed under a diagram that stayed static. */
 function drawnMistakes(el: HTMLElement, stepper: Awaited<ReturnType<typeof load>>['stepper']): Mistake[] | null {
@@ -152,17 +172,48 @@ function goToLine(line: number | null): void {
   area.scrollTop = Math.max(0, (line - 3) * lineHeight);
 }
 
+/** Makes the numbers and the coloured text again when the lines in view are no longer inside what is made. */
+function showLines(): void {
+  if (!paint) return;
+  const total = paint.total;
+  const view = inView(scrolled, height, total, metrics);
+  if (covers(paint.shown, view, total) && covers(numbered.value, view, total)) return;
+  const want = around(view, total);
+  numbered.value = want;
+  paint.show(want);
+}
+
 /** The line numbers and the coloured text follow the textarea as it scrolls. */
 function syncScroll(): void {
   const area = editor.value;
   if (!area) return;
-  if (gutter.value) gutter.value.scrollTop = area.scrollTop;
+  scrolled = area.scrollTop;
+  showLines();
+  syncGutter();
   paint?.scrollTo(area.scrollLeft, area.scrollTop);
+}
+
+function syncGutter(): void {
+  if (gutter.value && editor.value) gutter.value.scrollTop = editor.value.scrollTop;
+}
+
+/** Takes what a line measures from the textarea's style, and how tall it is. */
+function measure(): void {
+  const area = editor.value;
+  if (!area) return;
+  const style = getComputedStyle(area);
+  metrics.line = parseFloat(style.lineHeight) || 20;
+  metrics.top = parseFloat(style.paddingTop) || 0;
+  height = area.clientHeight || height;
+  paint?.measure({ line: metrics.line, top: metrics.top });
+  showLines();
 }
 
 /** Colours what the textarea holds at each input, also while an input method is composing (when the source is not updated yet). */
 function onInput(): void {
-  if (editor.value) paint?.paint(editor.value.value);
+  if (!editor.value) return;
+  paint?.paint(editor.value.value);
+  showLines();
 }
 
 function onComposition(event: CompositionEvent): void {
@@ -192,11 +243,14 @@ watch(source, (text) => {
   // A source put in from an example or a link: the textarea gets it after this, and may scroll.
   if (editor.value?.value !== text) {
     paint?.paint(text);
+    showLines();
     void nextTick(syncScroll);
   }
   scheduleDraw();
   scheduleHash();
 });
+// The gutter's own scrolling follows once its numbers and the space around them are made.
+watch([numbered, lineCount], syncGutter, { flush: 'post' });
 watch(view, () => scheduleDraw(0));
 watch(isDark, () => scheduleDraw(0));
 watch(picked, (id) => {
@@ -208,6 +262,11 @@ onMounted(async () => {
   host.value?.addEventListener('mermaid-stepper:ready', updateMistakes);
   host.value?.addEventListener('mermaid-stepper:error', updateMistakes);
   if (painted.value) paint = new SourcePaint(painted.value);
+  if (editor.value) {
+    resizing = new ResizeObserver(measure);
+    resizing.observe(editor.value);
+  }
+  measure();
   await readHash();
   opened = source.value;
   ready.value = true;
@@ -219,6 +278,7 @@ onBeforeUnmount(() => {
   clearTimeout(drawTimer);
   clearTimeout(hashTimer);
   window.removeEventListener('hashchange', onHashChange);
+  resizing?.disconnect();
   latest++;
 });
 </script>
@@ -247,7 +307,7 @@ onBeforeUnmount(() => {
       <div class="ms-playground-editor">
         <label for="ms-playground-source" class="ms-playground-label">Source</label>
         <div class="ms-playground-code" :class="{ 'is-composing': composing }">
-          <pre ref="gutter" class="ms-playground-gutter" aria-hidden="true"><span v-for="n in lineCount" :key="n" :class="{ 'is-mistake': mistakeLines.has(n) }">{{ n }}</span></pre>
+          <pre ref="gutter" class="ms-playground-gutter" aria-hidden="true" :style="gutterStyle"><div :style="spaceStyle"><span v-for="n in numbers" :key="n" :class="{ 'is-mistake': mistakeLines.has(n) }">{{ n }}</span></div></pre>
           <div class="ms-playground-input">
             <div class="ms-playground-paint" aria-hidden="true"><div ref="painted"></div></div>
             <textarea

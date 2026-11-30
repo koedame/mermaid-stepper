@@ -161,8 +161,9 @@ for (const address of pages) {
 
 // The playground's editor: the coloured copy under the transparent textarea follows typing, pasting and
 // undoing, is as wide and tall as the textarea's own text and moves with its scrolling, gives way to an
-// input method while it composes, marks the lines with a mistake, and draws again only the lines that
-// changed in a source at the length limit. Tab leaves the editor.
+// input method while it composes, marks the lines with a mistake, makes the numbers and the copy only for
+// the lines in view (and some on each side) and follows the scrolling, and draws again only the lines
+// that changed in a source at the length limit. Tab leaves the editor.
 {
   const where = '/playground (editor)';
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 } });
@@ -171,7 +172,19 @@ for (const address of pages) {
   const area = page.locator('textarea:not([disabled])');
   await area.waitFor();
   const copy = '.ms-playground-paint > div';
-  const shown = () => page.evaluate((c) => document.querySelector(c).textContent === `${document.querySelector('textarea').value}\n`, copy);
+  // The copy holds the lines from the first it makes to the last, as the source has them; the space above and below them makes it as tall as all of the lines; and the lines in view are among them.
+  const shown = () => page.evaluate((c) => {
+    const root = document.querySelector(c);
+    const area = document.querySelector('textarea');
+    const lines = area.value.split('\n');
+    const line = parseFloat(getComputedStyle(area).lineHeight);
+    const first = Math.round(parseFloat(root.style.paddingTop) / line);
+    const last = first + root.children.length;
+    const text = lines.slice(first, last).map((l) => `${l}\n`).join('');
+    const whole = Math.round((parseFloat(root.style.paddingTop) + parseFloat(root.style.paddingBottom)) / line) + root.children.length === lines.length;
+    const inView = first <= Math.max(0, Math.floor((area.scrollTop - 12) / line)) && (last >= lines.length || last >= Math.min(lines.length, Math.ceil((area.scrollTop + area.clientHeight - 12) / line)));
+    return root.textContent === text && whole && inView;
+  }, copy);
   const lastLine = () => page.evaluate((c) => [...document.querySelector(c).lastElementChild.children].map((p) => `${p.className}:${p.textContent}`).join(' '), copy);
   const paste = async (text) => {
     await page.evaluate((t) => navigator.clipboard.writeText(t), text);
@@ -273,6 +286,25 @@ for (const address of pages) {
   await paste(long);
   if ((await area.inputValue()).length !== 50_000 || !(await shown())) problems.push(`${where}: a source of 50,000 characters is not shown whole`);
   await page.waitForTimeout(2000);
+  // Only the lines in view (and some on each side) have a number and a coloured copy, not the 1,500 or so of the source.
+  const made = await page.evaluate((c) => ({ copy: document.querySelector(c).children.length, numbers: document.querySelectorAll('.ms-playground-gutter span').length, lines: document.querySelector('textarea').value.split('\n').length }), copy);
+  if (made.lines < 1000 || made.copy > 200 || made.numbers > 200) problems.push(`${where}: in a source of ${made.lines} lines, ${made.copy} lines of the copy and ${made.numbers} numbers are made, not only those in view`);
+  // Scrolled to the middle, the copy and the numbers are of the lines there, and each number is level with its line.
+  await area.evaluate((t) => { t.scrollTop = (t.value.split('\n').length / 2) * 20; });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const level = await page.evaluate((c) => {
+    const root = document.querySelector(c);
+    const t = document.querySelector('textarea');
+    const first = Math.round(parseFloat(root.style.paddingTop) / 20);
+    const middle = Math.floor((t.scrollTop + t.clientHeight / 2 - 12) / 20);
+    const line = root.children[middle - first];
+    const number = [...document.querySelectorAll('.ms-playground-gutter span')].find((n) => n.textContent === String(middle + 1));
+    return { has: Boolean(line && number), apart: line && number ? Math.abs(line.getBoundingClientRect().top - number.getBoundingClientRect().top) : null, text: line ? line.textContent : null, expected: `${t.value.split('\n')[middle]}\n` };
+  }, copy);
+  if (!level.has || level.apart > 0.5 || level.text !== level.expected) problems.push(`${where}: scrolled to the middle of a long source, its line ${level.has ? `and number are ${level.apart}px apart` : 'or number is not made'}`);
+  if (!(await shown())) problems.push(`${where}: scrolled to the middle of a long source, the copy does not hold the lines in view`);
+  await area.evaluate((t) => { t.scrollTop = 0; });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   await page.evaluate((c) => {
     window.msDrawn = 0;
     window.msKeys = [];
@@ -282,7 +314,13 @@ for (const address of pages) {
       requestAnimationFrame(() => window.msKeys.push(performance.now() - start));
     });
   }, copy);
-  await area.evaluate((t) => t.setSelectionRange(25_000, 25_000));
+  // The caret in the middle, in view (a key scrolls to the caret, which would make the lines there).
+  await area.evaluate((t) => {
+    t.setSelectionRange(25_000, 25_000);
+    t.scrollTop = Math.max(0, (t.value.slice(0, 25_000).split('\n').length - 10) * 20);
+  });
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  await page.evaluate(() => { window.msDrawn = 0; });
   await page.keyboard.type('abcdefghij', { delay: 30 });
   const keys = await page.evaluate(() => ({ drawn: window.msDrawn, times: window.msKeys }));
   if (keys.drawn !== 10 || !(await shown())) problems.push(`${where}: 10 keys in a source of 50,000 characters drew ${keys.drawn} lines again, not 10`);
