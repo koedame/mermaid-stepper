@@ -10,7 +10,9 @@ import { parse } from '../../src/script/parse.js';
 import type { ScriptEvent } from '../../src/script/types.js';
 import { DIRECTIVES, EFFECTS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES } from '../../src/script/vocabulary.js';
 import { marksOf, MARK_LETTERS, SAMPLES } from '../../site/.vitepress/script-samples.js';
-import { FLAG_MARKS, FORMS, highlightLine, highlightLines, ITEM_EVENT_FORMS, KEY, KINDS, type Kind } from '../../site/.vitepress/theme/script-highlight.js';
+import { FLAG_MARKS, FORMS, highlightLine, highlightLines, ITEM_EVENT_FORMS, KEY, KINDS, PART_EVENT_WORDS, RULES, type Kind } from '../../site/.vitepress/theme/script-highlight.js';
+import { LIMITS } from '../../src/script/types.js';
+import { slowGrowth } from '../support/long-lines.js';
 import { codeBlocks } from '../support/markdown.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -161,4 +163,42 @@ describe('the colours of script lines', () => {
     expect(Object.keys(MARK_LETTERS).sort()).toEqual([...KINDS].sort());
     expect(new Set(Object.values(MARK_LETTERS)).size).toBe(KINDS.length);
   });
+});
+
+/** The starts of the script lines each rule reads, for a long line of hostile characters after each. */
+const HEADS = [
+  ...DIRECTIVES.map((d) => `%% @${d} `),
+  '%% @step a ',
+  '%% @step a: ',
+  `%% @legend ${EFFECTS[0]} `,
+  `%% @option ${OPTION_NAMES[0]} `,
+  '%% @cap a ',
+  '%% @note a ',
+  ...['busy', 'flag', 'note', ...PART_EVENT_WORDS].map((w) => `%% @do ${w} `),
+  '%% @do busy a ',
+  '%% @do busy a 2 ',
+  '%% @do note a ',
+  ...Object.values(ITEM_EVENT_FORMS).flat().map((w) => `%% @do A ${w} `),
+  '%% @do A a -> ',
+  '%% @do A a -> b not ',
+  '%% @do A copy B -> ',
+  '%% @do A a ~> b -> ',
+];
+
+describe('long lines', () => {
+  test('when a long run of hostile characters follows the start of a script line, each rule of the colours reads it in time in proportion to its length', () => {
+    const rules = RULES.map((r) => new RegExp(r.match, 'd'));
+    // All the rules run on each line: a run of them is judged by how it grows from 100 ms on (one
+    // that took the square of the line went from 31 ms at 4,000 characters to 434 ms at 16,000).
+    expect(slowGrowth((line) => rules.map((re) => re.exec(line)), HEADS, { noise: 100 })).toEqual([]);
+  }, 300_000);
+
+  test('when a script line is longer than the parser takes, it is a mistake: the directive is coloured, the rest of it is in the comment colour, and colouring it takes time in proportion to its length', () => {
+    const long = `%% @step Go: ${'x '.repeat(LIMITS.lineLength / 2)}`;
+    expect(parse(`flowchart LR\n  a\n${long}`).errors.map((e) => e.kind)).toEqual(['over-limit']);
+    expect(highlightLine(long)).toEqual([{ start: 0, end: 2, kind: 'directive' }, { start: 3, end: 8, kind: 'directive' }, { start: 8, end: long.length, kind: 'comment' }]);
+    const memo = `%% ${'memo '.repeat(LIMITS.lineLength / 4)}`;
+    expect(highlightLine(memo)).toEqual([{ start: 0, end: memo.length, kind: 'comment' }]);
+    expect(slowGrowth(highlightLine, HEADS)).toEqual([]);
+  }, 300_000);
 });

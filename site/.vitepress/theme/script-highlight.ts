@@ -10,6 +10,7 @@
 // exactly when the parser can read it as one. The rest of a directive the parser cannot read, an unknown
 // directive and any other comment line are in the comment colour. The word lists come from the parser's
 // own (vocabulary.ts); the tests check that the groups below cover them.
+import { LIMITS } from '../../../src/script/types.js';
 import { DIRECTIVES, EFFECTS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES, type Directive } from '../../../src/script/vocabulary.js';
 
 /** What a part of a script line is. Each has a colour (`--ms-hl-<kind>` in style.css) and a class (`ms-hl-<kind>`). */
@@ -54,7 +55,8 @@ export const FLAG_MARKS = ['ok', 'ng', 'wait'] as const;
 /** A number as the parser reads one (toNumber in options.ts). */
 const NUM = '[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)';
 const WORD = '(\\S+)';
-const TEXT = '(.*\\S)';
+/** A text: from its first character that is not white space to its last, so that it takes none of the space before it. */
+const TEXT = '(\\S(?:.*\\S)?)';
 const oneOf = (words: readonly string[]) => words.map((w) => w.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&')).join('|');
 /**
  * A part where a script names one: a text in quotes (with \\" and \\\\ inside, and a space or the end
@@ -82,15 +84,15 @@ const NODES: Part[] = [{ match: PART, captures: { 0: 'node' } }];
 export const FORMS: Record<Directive, [body: string, kinds: Capture[]][]> = {
   title: [[`(?:\\s+${TEXT})?`, ['text']]],
   claim: [[`(?:\\s+${TEXT})?`, ['text']]],
-  item: [[`\\s+${WORD}(?:\\s+(.*\\S))?`, ['item', ITEM_WORDS]]],
+  item: [[`\\s+${WORD}(?:\\s+${TEXT})?`, ['item', ITEM_WORDS]]],
   cap: [[`\\s+${NAME}(?:\\s+${WORD})?`, ['node', 'value']]],
   note: [[`\\s+${NAME}(?:\\s+${TEXT})?`, ['node', 'text']]],
   hide: [[`((?:\\s+${LISTED})+)`, [NODES]]],
   legend: [[`\\s+(${oneOf(EFFECTS)})\\s+(?:(off)(?=\\s*$)|${TEXT})`, ['word', 'value', 'text']]],
   option: [[`\\s+(${oneOf(OPTION_NAMES)})\\s+${WORD}`, ['word', 'value']]],
   beat: [[`(?:\\s+${TEXT})?`, ['text']]],
-  // The name, up to the first ":" or "：", and the caption after it.
-  step: [[`(?:\\s+([^:：]*[^:：\\s])?\\s*(?:([:：])\\s*${TEXT}?)?)?`, ['name', 'word', 'text']]],
+  // The name, up to the first ":" or "：", and the caption after it. Neither takes the space before it.
+  step: [[`(?:\\s+(?:([^:：\\s](?:[^:：]*[^:：\\s])?)\\s*)?(?:([:：])(?:\\s*${TEXT})?)?)?`, ['name', 'word', 'text']]],
   dur: [[`\\s+${WORD}`, ['value']]],
   do: [
     [`\\s+(busy)\\s+${NAME}(?:\\s+(${NUM})(?=\\s|$))?(?:\\s+${TEXT})?`, ['word', 'node', 'value', 'text']],
@@ -172,10 +174,15 @@ function partSpans(text: string, offset: number, parts: { re: RegExp; captures: 
   }
 }
 
-/** The coloured parts of one line outside the front matter. A line that is not a comment line has none. */
+/**
+ * The coloured parts of one line outside the front matter. A line that is not a comment line has none.
+ * A script line longer than the parser reads is a mistake: only the last two rules, which colour the
+ * directive and the rest as a comment, are tried on it.
+ */
 export function highlightLine(line: string): Span[] {
   if (!/^\s*%%/.test(line)) return [];
-  for (const rule of compile()) {
+  const rules = compile();
+  for (const rule of line.length > LIMITS.lineLength ? rules.slice(-2) : rules) {
     const m = rule.re.exec(line);
     if (!m) continue;
     const out: Span[] = [];

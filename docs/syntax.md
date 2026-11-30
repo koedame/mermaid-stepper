@@ -330,7 +330,7 @@ data ItemData {
 
 ## Mistakes
 
-Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a `message`. They are listed under the diagram, returned by `parse(source).errors`, and kept in `player.errors`. `parse()` reads the source alone, so the kinds that need the drawn diagram are found only when the diagram is drawn.
+Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a `message`. They are listed under the diagram (the first 200, then how many more there are), returned by `parse(source).errors`, and kept in `player.errors`. `parse()` reads the source alone, so the kinds that need the drawn diagram are found only when the diagram is drawn.
 
 <!-- list: error-kinds -->
 | Kind | When | Effect on the diagram | Found by `parse()` |
@@ -346,7 +346,7 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `unknown-number` | A number, or the start of a range, past the last part the type numbers | It is ignored, as for `unknown-node` | No |
 | `number-unavailable` | `#n` where the drawing does not keep the order written: a timeline with time points before its first section, a Gantt chart whose tasks share rows (`displayMode: compact`) or whose drawing does not match its source, a Wardley map whose source does not give the components drawn, a quadrant chart whose points are not drawn where its source puts them | It is ignored, as for `unknown-node` | For a timeline; for a Gantt chart, a Wardley map or a quadrant chart, only when it is drawn |
 | `unsupported-name` | A part of a type whose parts have no IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a Wardley map, a pie chart…) named by a word without quotes | The directive or event is ignored | Yes |
-| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a type where items cannot be used (a sequence diagram, where they cannot be used yet; an Ishikawa diagram, which has no places; a pie, XY, radar, packet or treemap chart); `show`, `hide` or `@hide` of a quadrant of a quadrant chart or a domain of a Cynefin diagram, the background of the chart | The directive or event is ignored | Yes |
+| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a type where items cannot be used (a sequence diagram, where they cannot be used yet; an Ishikawa diagram, which has no places; a pie, XY, radar, packet or treemap chart); `show`, `hide` or `@hide` of a quadrant of a quadrant chart or a domain of a Cynefin diagram, the background of the chart, or of a column of an XY chart that has nothing of its own (no bar, its points on lines, and numbers on its axis) | The directive or event is ignored | Yes, but for a part named by its number and a column of an XY chart, found once the diagram is drawn |
 | `hidden-part` | An event that touches a part that is not drawn at that point of its step; hiding a part an item is on, or one that holds such a part; showing a part in a part that stays hidden | The event is ignored | Only for a part named the same way where it was hidden |
 | `unknown-item` | An event moves, changes or removes an item that has not appeared yet or has already left | The event is ignored | Yes, except those that follow from what `unknown-node` drops |
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static | Yes |
@@ -355,7 +355,7 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `script-in-front-matter` | A script line at the start of a line inside the front matter (`---` … `---` at the top) | The diagram stays static | Yes |
 | `script-in-data` | A script line inside a `data … { … }` block of an event modeling diagram, which Mermaid 12 draws as text | The diagram stays static | Yes |
 | `unsupported-diagram` | The diagram is not one of the types that can be animated (see Diagram types above), its front matter is not closed, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static | Yes, except a type the page's Mermaid does not have |
-| `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a step added with `push()` is not added. After 100 mistakes from `push()`, one entry says so and later ones are not listed | Yes, except the last |
+| `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a step added with `push()` is not added. After 100 mistakes from `push()`, one entry says so and later ones are not listed | Yes, but for the parts named, which are counted once the diagram is drawn, and the mistakes from `push()` |
 | `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, the drawing says it is another type than the source starts (its `aria-roledescription`), or the Mermaid version is not supported; the message names these reasons. Or, in a type that is read with its source, what Mermaid drew does not match the source as mermaid-stepper reads it; the message then says what did not match (which line of the source, or which part of the drawing) | The diagram stays static | No |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static | No |
 | `internal` | Something went wrong inside mermaid-stepper; the message says what it was doing, and the console names the diagram | The diagram stays static, also when it happens later (while playing, say): the player stops and the diagram is put back as Mermaid drew it | No |
@@ -377,6 +377,7 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Characters of all the text given to `push()`, added up | 50,000 |
 | Free places from `@cap`, added up over the nodes | 1,000 |
 | Parts named in one `focus`, `show`, `hide` or `@hide` line (a range counts as one) | 100 |
+| Parts named in all the `focus`, `show`, `hide` and `@hide` lines and pushed steps, a range counting the parts it reaches (told once the diagram is drawn) | 1,000,000 |
 
 However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick.
 

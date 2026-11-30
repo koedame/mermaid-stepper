@@ -4,7 +4,7 @@
  * used where it is named, is dropped and listed, with the directive or event it is in.
  */
 import type { DiagramMap, Part } from '../diagram/read.js';
-import type { PartName, Script, ScriptError, ScriptEvent } from '../script/types.js';
+import { LIMITS, type PartName, type Script, type ScriptError, type ScriptEvent } from '../script/types.js';
 import { syntaxOf, type KindSyntax } from '../script/kinds.js';
 import { collapse, readName } from '../script/parts.js';
 import { isGraphKind } from '../diagram/kinds/graph.js';
@@ -62,17 +62,24 @@ class Resolver {
   private readonly syntax: KindSyntax;
   private readonly graph: boolean;
   private readonly numbered: Part[];
+  /** The parts by their keys, IDs and texts, looked up once for each name. */
+  private readonly byKey = new Map<string, Part>();
+  private readonly byId = new Map<string, Part[]>();
   private readonly byText = new Map<string, Part[]>();
 
   constructor(private readonly map: DiagramMap, script: Script, private readonly errors: ScriptError[]) {
     this.syntax = syntaxOf(script.kind);
     this.graph = isGraphKind(script.kind);
     this.numbered = map.parts.filter((p) => p.number !== null).sort((a, b) => (a.number as number) - (b.number as number));
+    const add = (list: Map<string, Part[]>, name: string, p: Part) => {
+      const found = list.get(name);
+      if (found) found.push(p);
+      else list.set(name, [p]);
+    };
     for (const p of map.parts) {
-      if (p.text === null) continue;
-      const list = this.byText.get(p.text);
-      if (list) list.push(p);
-      else this.byText.set(p.text, [p]);
+      if (!this.byKey.has(p.key)) this.byKey.set(p.key, p);
+      if (p.id !== null) add(this.byId, p.id, p);
+      if (p.text !== null) add(this.byText, p.text, p);
     }
   }
 
@@ -88,8 +95,9 @@ class Resolver {
     const one = this.syntax.numbered?.one ?? 'part';
     switch (read.by) {
       case 'id': {
-        const node = this.graph ? this.map.parts.find((p) => p.role === 'node' && p.key === read.id) : undefined;
-        const found = node ? [node] : this.map.parts.filter((p) => p.id === read.id);
+        const keyed = this.graph ? this.byKey.get(read.id) : undefined;
+        const node = keyed?.role === 'node' ? keyed : undefined;
+        const found = node ? [node] : this.byId.get(read.id) ?? [];
         if (found.length === 1) return found;
         if (found.length > 1) {
           // Mermaid draws two tasks of a Gantt chart given one ID, say: the ID names neither.
@@ -148,13 +156,19 @@ class Resolver {
   /**
    * True when the parts can be shown and hidden. A part Mermaid draws nothing for alone (a
    * quadrant of a quadrant chart, a domain of a Cynefin diagram: the background the other parts
-   * are drawn on) cannot.
+   * are drawn on; a column of an XY chart with only points on lines and numbers on its axis) cannot.
    */
   hideable(keys: string[], line: number | null, what: string): boolean {
     for (const key of keys) {
-      const p = this.map.parts.find((q) => q.key === key);
+      const p = this.byKey.get(key);
       if (!p || p.with.length > 0) continue;
-      this.fail('unsupported-event', line, `${what} ${partName(p)} cannot be shown or hidden: the ${p.role}s of ${this.syntax.name} are its background`);
+      // A quadrant of a quadrant chart and a domain of a Cynefin diagram are the background the other
+      // parts are drawn on; a column of an XY chart can have nothing of its own (points on lines drawn
+      // through every column, and no category on its axis).
+      const why = p.role === 'quadrant' || p.role === 'domain' ? `the ${p.role}s of ${this.syntax.name} are its background`
+        : p.role === 'column' ? 'Mermaid draws nothing for it alone: it has no bar, its point is on a line drawn through every column, and its axis names no category there'
+          : 'Mermaid draws nothing for it alone';
+      this.fail('unsupported-event', line, `${what} ${partName(p)} cannot be shown or hidden: ${why}`);
       return false;
     }
     return true;
@@ -171,6 +185,28 @@ class Resolver {
     }
     return [...seen];
   }
+}
+
+/**
+ * How many parts the `focus`, `show`, `hide` and `@hide` lines of a script name in a drawing, a
+ * range counting the parts it reaches, and any other name one: what the script asks the player to
+ * light, show and hide. Counted without matching the names, in time in proportion to them.
+ */
+export function namedParts(script: Script, map: DiagramMap): number {
+  const numbered = syntaxOf(script.kind).numbered !== null;
+  const count = map.parts.reduce((n, p) => n + (p.number !== null ? 1 : 0), 0);
+  const size = (names: PartName[]) => names.reduce((n, name) => {
+    const read = readName(name, numbered);
+    return n + (read.by === 'range' ? Math.max(0, Math.min(read.to ?? count, count) - read.from + 1) : 1);
+  }, 0);
+  let n = script.hidden.reduce((sum, h) => sum + size(h.parts), 0);
+  for (const step of script.steps) for (const e of step.events) if (e.type === 'focus' || e.type === 'show' || e.type === 'hide') n += size(e.parts);
+  return n;
+}
+
+/** The mistake for a script that names more parts than the player may light, show and hide. */
+export function tooManyNamed(n: number): ScriptError {
+  return { kind: 'over-limit', line: null, message: `The script names ${n.toLocaleString('en-US')} parts in its focus, show, hide and @hide lines (a range counts the parts it reaches); at most ${LIMITS.namedParts.toLocaleString('en-US')} can be named` };
 }
 
 /**

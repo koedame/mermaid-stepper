@@ -245,6 +245,17 @@ test('when the source of a Wardley map does not give the components drawn (in an
   expect(pipelined).toBe(2);
 });
 
+test('when a Wardley map has labels in its arrows and after a semicolon, and empty ones Mermaid draws no text for, each label goes with its own link, whether the source gives the links drawn, one less or none', async ({ page, site }) => {
+  const source = ['wardley-beta', 'component A [0.20, 0.20]', 'component B [0.30, 0.80]', 'component C [0.80, 0.50]', "A+''>B", "B+'two'>C", 'C -> A; three', "A+''>C; not drawn", "C+' four'>B", 'B -> A'].join('\n');
+  await open(page, site, [source]);
+  const labels = await page.evaluate((sources) => sources.map((s) => {
+    const map = window.__T.readDiagram(document.querySelector('#d1 svg') as SVGSVGElement, s);
+    return map?.links.map((l) => l.with.filter((e) => e.localName === 'text').map((e) => (e.textContent ?? '').trim()).join(',')) ?? null;
+  }), [source, source.replace('\nB -> A', ''), '']);
+  const drawn = ['', 'two', 'three', '', 'four', ''];
+  expect(labels).toEqual([drawn, drawn, drawn]);
+});
+
 test('when a Wardley map whose source does not give its components names one by number, it is number-unavailable, and naming by text works', async ({ page, site }) => {
   const source = [...withoutScript(kindExample('wardley')).trimEnd().split('\n'), '%% @step s', '%% @do focus #1', '%% @do focus "Kettle"'].join('\n');
   await site.open(scriptPage({ diagrams: [withoutScript(kindExample('wardley'))], harness: true, init: { startOnLoad: false, deterministicIds: true }, script: RUN }));

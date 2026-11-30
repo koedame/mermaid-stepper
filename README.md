@@ -63,7 +63,7 @@ More examples are in [`examples/`](./examples/).
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.3.0/dist/mermaid-stepper.min.js" integrity="sha384-HgAhidzaAibSHi1t+WK5Py6ckNprfK7Jc1I3i8vCVHlHRlShMqaFoimGT94aScmH" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.3.0/dist/mermaid-stepper.min.js" integrity="sha384-cHh1ueSbvVNQ2iEWmWADLCndxcCbjz5/Ijq9pkNrrXjzvVsVVy/ivtQzE584KOsM" crossorigin="anonymous"></script>
 ```
 
 The second line may be plain, `async` or `defer`, as long as it comes after Mermaid. It attaches to `window.mermaid` when it loads, so diagrams Mermaid draws from then on (on page load, or when the page calls `mermaid.run()` or `mermaid.init()`) get the controls. If it loads after Mermaid has already drawn the page, it says so in the console and those diagrams stay static.
@@ -251,7 +251,7 @@ These are reported, and a diagram that has one is left as Mermaid drew it:
 
 ### Mistakes
 
-Mistakes are listed under the diagram with their line numbers (for a diagram that stays static, inside its element, right after the drawing), and are available from `player.errors`. Each has a `kind`, a `line` (or `null`) and a `message`.
+Mistakes are listed under the diagram with their line numbers (for a diagram that stays static, inside its element, right after the drawing): the first 200, then how many more there are. All of them are available from `player.errors`. Each has a `kind`, a `line` (or `null`) and a `message`.
 
 <!-- list: error-kinds -->
 | Kind | When | Effect |
@@ -267,7 +267,7 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `unknown-number` | A number past the last part | The directive or event is ignored |
 | `number-unavailable` | `#n` where the drawing does not keep the order written (a timeline with time points before its first section, a Gantt chart whose tasks share rows with `displayMode: compact` or whose drawing does not match its source, a Wardley map whose source does not give the components drawn, a quadrant chart whose points are not drawn where its source puts them) | The directive or event is ignored |
 | `unsupported-name` | A part of a type whose parts have no IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a Wardley map, a pie chart…) named without quotes | The directive or event is ignored |
-| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence, Ishikawa, pie, XY, radar, packet or treemap chart; showing or hiding a quadrant of a quadrant chart or a Cynefin domain (the background) | The directive or event is ignored |
+| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence, Ishikawa, pie, XY, radar, packet or treemap chart; showing or hiding a quadrant of a quadrant chart or a Cynefin domain (the background), or a column of an XY chart that has nothing of its own (a line over numbers on both axes) | The directive or event is ignored |
 | `hidden-part` | An event that touches a hidden part; hiding a part an item is on | The event is ignored |
 | `unknown-item` | An event moves, changes or removes an item that is not on the diagram | The event is ignored |
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static |
@@ -298,6 +298,7 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Characters of all the text given to `push()`, added up | 50,000 |
 | Free places from `@cap`, added up over the nodes | 1,000 |
 | Parts named in one `focus`, `show`, `hide` or `@hide` line (a range counts as one) | 100 |
+| Parts named in all the `focus`, `show`, `hide` and `@hide` lines and pushed steps, a range counting the parts it reaches (told once the diagram is drawn) | 1,000,000 |
 
 However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick.
 
@@ -333,7 +334,7 @@ A player has:
 | `play()` / `pause()` | Starts or stops playing. `play()` works only in the *Animated* view |
 | `reset()` | Goes back to before the first step |
 | `view(name, group?)` | `'anim'`, `'mermaid'` or `'overview'`. Another name changes nothing, and the console says so |
-| `push(step)` | Adds a step at the end: `{ name, caption?, do: ['A -> y', …], dur?, beat? }`, where `dur` is a number or a decimal written as text. Its text is shown as text. Its events name parts as script lines do, under the same rules: where `#n` cannot be used in the diagram (`number-unavailable`), an event that uses it is left out of the step. Anything else, or a step over the limits, is not added and is listed as a mistake. The first 100 mistakes from `push()` are listed; after them, one `over-limit` entry says that later ones are not |
+| `push(step)` | Adds a step at the end: `{ name, caption?, do: ['A -> y', …], dur?, beat? }`, where `dur` is a number or a decimal written as text. Its text is shown as text. Its events name parts as script lines do, under the same rules: where `#n` cannot be used in the diagram (`number-unavailable`), an event that uses it is left out of the step. Anything else, or a step over the limits, is not added and is listed as a mistake. The first 100 mistakes from `push()` are kept in `errors`; after them, one `over-limit` entry says that later ones are not. Under the diagram they are listed while the list has room (it shows the first 200 mistakes in all, then how many more there are) |
 | `state` | `{ step, t, total, playing, view, group }` |
 | `errors` | The list of mistakes |
 | `element` | The element that holds the diagram |

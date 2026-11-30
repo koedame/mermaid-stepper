@@ -210,11 +210,23 @@ export function afterSvgId(svg: SVGSVGElement, id: string): string | null {
 }
 
 /**
- * Points along a line or path, from its start to its end, in the coordinates of the outer svg,
- * read when first asked for. The map to those coordinates is taken now: the player widens the
- * drawing's viewBox afterwards, which moves the svg and the line together.
+ * Items follow an edge by points read along it: never more than EDGE_POINTS along one edge or
+ * DIAGRAM_POINTS along all the edges of a diagram. A few characters of source can make Mermaid
+ * draw an edge millions of units long, or thousands of edges, and reading them, and moving items
+ * along them on every frame, must stay quick.
  */
-export function pointsAlong(svg: SVGSVGElement, el: SVGGeometryElement, count = 16): () => Point[] {
+export const EDGE_POINTS = 200;
+export const DIAGRAM_POINTS = 20_000;
+
+/**
+ * Points along a line or path, from its start to its end, in the coordinates of the outer svg,
+ * read when first asked for: `count` spaces between them, fewer when the diagram has so many
+ * edges, `among`, that they would read more than DIAGRAM_POINTS in all. The map to those
+ * coordinates is taken now: the player widens the drawing's viewBox afterwards, which moves the
+ * svg and the line together.
+ */
+export function pointsAlong(svg: SVGSVGElement, el: SVGGeometryElement, count: number, among: number): () => Point[] {
+  count = Math.max(1, Math.min(count, Math.floor(DIAGRAM_POINTS / Math.max(1, among)) - 1));
   const map = rootTransform(svg)(el);
   let points: Point[] | null = null;
   return () => {

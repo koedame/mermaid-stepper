@@ -40,16 +40,22 @@ const LARGE: { name: string; source: (n: number) => string; step: (n: number) =>
   },
 ];
 
-/** What one frame costs: the time (the best of three tries), the changes to Mermaid's own elements, and the length of the rules the overlay holds then. */
-interface Frame { ms: number; writes: number; rules: number }
+/**
+ * What one frame costs: the time (the best of `tries`, three unless said), the changes to Mermaid's own elements,
+ * all the changes (the overlay's too), the changes to the style of the diagram's svg, and the length
+ * of the rules the overlay holds then.
+ */
+interface Frame { ms: number; writes: number; all: number; svgStyle: number; rules: number }
 
-const frame = (page: Page, host: string, from: [number, number], to: [number, number]): Promise<Frame> => page.evaluate(({ host, from, to }) => {
+const frame = (page: Page, host: string, from: [number, number], to: [number, number], tries = 3): Promise<Frame> => page.evaluate(({ host, from, to, tries }) => {
   const el = document.getElementById(host) as HTMLElement;
   const player = window.mermaidStepper.get(el)!;
   const svg = el.querySelector('svg') as SVGSVGElement;
   let ms = Infinity;
   let writes = 0;
-  for (let k = 0; k < 3; k++) {
+  let all = 0;
+  let svgStyle = 0;
+  for (let k = 0; k < tries; k++) {
     player.goto(from[0], from[1]);
     void document.documentElement.offsetHeight;
     const watch = new MutationObserver(() => {});
@@ -59,15 +65,18 @@ const frame = (page: Page, host: string, from: [number, number], to: [number, nu
     // The style of the page worked out, as the browser must before it shows the frame.
     void document.documentElement.offsetHeight;
     ms = Math.min(ms, performance.now() - t0);
-    writes = watch.takeRecords().filter((r) => {
+    const records = watch.takeRecords();
+    writes = records.filter((r) => {
       const target = r.target instanceof Element ? r.target : r.target.parentElement;
       return !target?.closest('.ms-overlay');
     }).length;
+    all = records.length;
+    svgStyle = records.filter((r) => r.target === svg && r.attributeName === 'style').length;
     watch.disconnect();
   }
   const rules = Array.from(el.querySelectorAll('.ms-overlay style')).reduce((sum, s) => sum + (s.textContent ?? '').length, 0);
-  return { ms, writes, rules };
-}, { host, from, to });
+  return { ms, writes, all, svgStyle, rules };
+}, { host, from, to, tries });
 
 /** How much more a time is with more parts: a few milliseconds are added to each, so that times too short to measure make no ratio. */
 const grows = (many: number, few: number, floor: number) => (many + floor) / (few + floor);
@@ -123,6 +132,83 @@ const hiddenIn = (page: Page, id: string) => page.evaluate((host) => Array.from(
 
 const SEQ_HIDE = ['sequenceDiagram', '  participant A as Alice', '  participant B as Bob', '  A->>B: hello', '  B-->>A: done', '  %% @step s1', '  %% @do hide B'].join('\n');
 const SEQ_PLAIN = ['sequenceDiagram', '  participant A as Alice', '  participant B as Bob', '  A->>B: hello', '  B-->>A: done', '  %% @step s1', '  %% @do focus A'].join('\n');
+
+test('when thousands of parts fade in, and then are all lit, a frame between two that changes how far they have faded, or nothing, writes and costs no more than with a few hundred', async ({ page, site }) => {
+  test.setTimeout(240_000);
+  const [small, large] = [500, 4000];
+  const source = (n: number) => ['pie', ...Array.from({ length: n }, (_, k) => `  "s${k}" : 1`), '  %% @hide #1..', '  %% @step in', '  %% @do show #1..', '  %% @step lit', '  %% @do focus #1..'].join('\n');
+  // A frame in the middle of the fade, and one of the step that lights them all, after its outlines
+  // are drawn, with how many times the time may grow: in the fade, the browser works out the style of
+  // each element that fades again, so it may grow in proportion to the parts (twice, under a load);
+  // in the lit step, nothing changes.
+  const frames: [string, [number, number], [number, number], number][] = [
+    ['a frame of the fade', [1, 0.1], [1, 0.2], 2 * (large / small)],
+    ['a frame of the lit step', [2, 0.35], [2, 0.45], 3],
+  ];
+  const measure = async (n: number) => {
+    await open(page, site, [source(n)]);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+    await page.evaluate(() => window.mermaidStepper.get(document.getElementById('d1')!)!.goto(2, 1));
+    const costs: Frame[] = [];
+    // The best of seven tries: a frame of a few milliseconds is easily lengthened by other work on the machine.
+    for (const [, from, to] of frames) costs.push(await frame(page, 'd1', from, to, 7));
+    return costs;
+  };
+  const few = await measure(small);
+  const many = await measure(large);
+  for (const [k, [what]] of frames.entries()) {
+    const big = many[k] as Frame;
+    const little = few[k] as Frame;
+    test.info().annotations.push({ type: what, description: `${big.ms.toFixed(1)} ms, ${big.all} changes with ${large} parts (${little.ms.toFixed(1)} ms, ${little.all} changes with ${small})` });
+  }
+  for (const [k, [what, , , limit]] of frames.entries()) {
+    const big = many[k] as Frame;
+    const little = few[k] as Frame;
+    expect(big.all, `${what}: the changes, the overlay's too`).toBe(little.all);
+    expect(big.svgStyle, `${what}: the changes to the style of the diagram's svg`).toBe(0);
+    expect(grows(big.ms, little.ms, 10), `${what}: how the time grows`).toBeLessThanOrEqual(limit);
+  }
+});
+
+test('when a step hides a part and the next shows it again, frame by frame in order its shape and its text stay, fade out and are hidden, then fade in and stay, as the browser draws them', async ({ page, site }) => {
+  const source = ['pie', '  "s1" : 3', '  "s2" : 2', '  "s3" : 1', '  %% @step out', '  %% @do hide "s1"', '  %% @step in', '  %% @do show "s1"'].join('\n');
+  await open(page, site, [source]);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  const frames: [number, number][] = [[1, 0], [1, 0.2], [1, 0.6], [1, 0.8], [1, 1], [2, 0], [2, 0.1], [2, 0.4], [2, 1]];
+  const seen = await page.evaluate((frames) => {
+    const host = document.getElementById('d1')!;
+    const player = window.mermaidStepper.get(host)!;
+    const svg = host.querySelector('svg') as SVGSVGElement;
+    const slice = window.__T.readDiagram(svg)!.parts.find((p) => p.text === 's1')!.element;
+    const opacity = (el: Element) => {
+      let o = 1;
+      for (let e: Element | null = el; e && e !== svg; e = e.parentElement) o *= Number(getComputedStyle(e).opacity);
+      return o;
+    };
+    // How the browser draws an element: hidden, faded (seen, but less than as Mermaid drew it), or shown.
+    const drawn = opacity(slice);
+    const how = (el: Element) => {
+      if (getComputedStyle(el).visibility !== 'visible') return 'hidden';
+      const o = opacity(el);
+      return o <= 0 ? 'hidden' : o < drawn - 1e-6 ? 'faded' : 'shown';
+    };
+    return frames.map(([step, t]) => {
+      player.goto(step, t);
+      return `${step} ${t}: ${how(slice)} ${window.__T.drawnTexts(host)['s1']}`;
+    });
+  }, frames);
+  expect(seen).toEqual([
+    '1 0: shown shown',
+    '1 0.2: shown shown',
+    '1 0.6: faded faded',
+    '1 0.8: hidden hidden',
+    '1 1: hidden hidden',
+    '2 0: hidden hidden',
+    '2 0.1: faded faded',
+    '2 0.4: shown shown',
+    '2 1: shown shown',
+  ]);
+});
 
 test('when two diagrams of the same shape are on a page and one hides parts, nothing of the other is hidden', async ({ page, site }) => {
   await open(page, site, [SEQ_HIDE, SEQ_PLAIN]);

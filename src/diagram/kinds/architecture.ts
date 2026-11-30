@@ -104,7 +104,8 @@ export function readArchitecture(svg: SVGSVGElement, written: Map<string, string
   const edges: DiagramEdge[] = [];
   const links: Link[] = [];
   let unmatched = 0;
-  for (const path of ownElements<SVGPathElement>(svg, 'g.architecture-edges > g > path.edge')) {
+  const paths = ownElements<SVGPathElement>(svg, 'g.architecture-edges > g > path.edge');
+  for (const path of paths) {
     const body = /^L_(.+)_\d+$/.exec(afterSvgId(svg, path.id) ?? '')?.[1];
     // Each ID that starts the body, and is followed by "_" and another ID.
     const ways: [Part, Part][] = [];
@@ -132,7 +133,7 @@ export function readArchitecture(svg: SVGSVGElement, written: Map<string, string
       unmatched++;
       continue;
     }
-    const points = pointsAlong(svg, path);
+    const points = pointsAlong(svg, path, 16, paths.length);
     edges.push({ from: from.key, to: to.key, get points() { return points(); }, box: box(path), element: path, markerStart: null, markerEnd: null });
   }
   const map = partsMap(parts, { edges, links, containers: new Set(['group']) });

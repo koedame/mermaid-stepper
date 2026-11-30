@@ -49,33 +49,37 @@ export function readTreeView(svg: SVGSVGElement): DiagramMap | null {
   // Depth: where a stub ends, among the indents in use.
   const ends = rows.map((r) => num(r.stub as SVGLineElement, 'x2'));
   if (ends.some((x) => !Number.isFinite(x))) return null;
-  const indents = [...new Set(ends)].sort((a, b) => a - b);
-  rows.forEach((r, i) => { r.depth = indents.indexOf(ends[i] as number); });
+  const indents = new Map([...new Set(ends)].sort((a, b) => a - b).map((x, d) => [x, d]));
+  rows.forEach((r, i) => { r.depth = indents.get(ends[i] as number) as number; });
   if ((rows[0] as Row).depth !== 0 || rows.slice(1).some((r) => r.depth === 0)) return null;
+  // A row's parent is the last row before it one step less deep, unless a row less deep than that
+  // came between: the last row at each depth, those deeper than a row dropped when it comes.
+  const lastAt: number[] = [0];
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i] as Row;
-    for (let k = i - 1; k >= 0; k--) {
-      const d = (rows[k] as Row).depth;
-      if (d === r.depth - 1) {
-        r.parent = k;
-        break;
-      }
-      if (d < r.depth - 1) break;
-    }
+    r.parent = r.depth - 1 < lastAt.length ? (lastAt[r.depth - 1] as number) : -1;
     if (r.parent < 0) return null;
+    lastAt.length = r.depth;
+    lastAt.push(i);
   }
-  // A trunk is that of the parent of the last row before it whose stub starts where it is.
-  const order = new Map<Element, number>(Array.from(tree.children).map((el, k) => [el, k]));
-  for (const t of trunks) {
-    const at = order.get(t) as number;
-    for (let k = rows.length - 1; k >= 1; k--) {
-      const r = rows[k] as Row;
-      if ((order.get(r.group) as number) < at && Math.abs(num(r.stub as SVGLineElement, 'x1') - num(t, 'x1')) < 0.5) {
-        const owner = rows[r.parent] as Row;
-        if (!owner.trunk) owner.trunk = t;
-        break;
-      }
+  // A trunk is that of the parent of the last row before it whose stub starts where it is: the
+  // drawing is walked in order, with the last row (but the root) whose stub starts at each place.
+  const rowAt = new Map<Element, number>(rows.map((r, i) => [r.group, i]));
+  const trunkSet = new Set<Element>(trunks);
+  const lastStub = new Map<number, number>();
+  for (const el of Array.from(tree.children)) {
+    const i = rowAt.get(el);
+    if (i !== undefined) {
+      if (i >= 1) lastStub.set(num((rows[i] as Row).stub as SVGLineElement, 'x1'), i);
+      continue;
     }
+    if (!trunkSet.has(el)) continue;
+    const x = num(el, 'x1');
+    let k = -1;
+    for (const [at, row] of lastStub) if (Math.abs(at - x) < 0.5 && row > k) k = row;
+    if (k < 0) continue;
+    const owner = rows[(rows[k] as Row).parent] as Row;
+    if (!owner.trunk) owner.trunk = el as SVGLineElement;
   }
 
   const box = boxer(svg);

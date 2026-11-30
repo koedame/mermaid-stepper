@@ -163,7 +163,7 @@ export function readGitGraph(svg: SVGSVGElement): DiagramMap | null {
       unmatched++;
       continue;
     }
-    const points = pointsAlong(svg, a, 24);
+    const points = pointsAlong(svg, a, 24, paths.length);
     edges.push({ from: from.key, to: to.key, get points() { return points(); }, box: box(a), element: a, markerStart: null, markerEnd: null });
     links.push({ from: from.key, to: to.key, with: [a] });
   }

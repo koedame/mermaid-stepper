@@ -34,7 +34,7 @@
  */
 
 import type { DiagramKind } from '../../script/types.js';
-import { centre, distanceToBox, drawnText, endsOf, inside, isHandDrawn, ownElements, rootTransform, shapesIn, type Box, type DiagramEdge, type DiagramMap, type DiagramNode, type Link, type Part, type Point } from './common.js';
+import { centre, DIAGRAM_POINTS, distanceToBox, drawnText, EDGE_POINTS, endsOf, inside, isHandDrawn, ownElements, rootTransform, shapesIn, type Box, type DiagramEdge, type DiagramMap, type DiagramNode, type Link, type Part, type Point } from './common.js';
 
 /** What the drawing of one kind of diagram looks like. */
 interface Shape {
@@ -110,15 +110,11 @@ const END_DISTANCE = 30;
 
 /**
  * Points are read every POINT_SPACING units along an edge, at least MIN_EDGE_POINTS of them, but
- * never more than EDGE_POINTS along one edge or DIAGRAM_POINTS along all the edges of a diagram:
- * a few characters of source can make Mermaid draw an edge millions of units long, and reading
- * it, and moving items along it on every frame, must stay quick. A longer edge is followed with
- * points further apart.
+ * never more than EDGE_POINTS along one edge or DIAGRAM_POINTS along all the edges of a diagram.
+ * A longer edge is followed with points further apart.
  */
 const POINT_SPACING = 6;
 const MIN_EDGE_POINTS = 8;
-export const EDGE_POINTS = 200;
-export const DIAGRAM_POINTS = 20_000;
 
 /** The Mermaid node ID of a node element of a kind of diagram, or `null` when its id has another shape. */
 export function nodeIdOf(element: Element, svgId: string, kind: GraphKind = 'flowchart'): string | null {

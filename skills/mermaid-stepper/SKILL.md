@@ -259,7 +259,7 @@ Pin every URL to an exact version. Pick one of three ways:
      ...
    </pre>
    <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-   <script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.3.0/dist/mermaid-stepper.min.js" integrity="sha384-HgAhidzaAibSHi1t+WK5Py6ckNprfK7Jc1I3i8vCVHlHRlShMqaFoimGT94aScmH" crossorigin="anonymous"></script>
+   <script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.3.0/dist/mermaid-stepper.min.js" integrity="sha384-cHh1ueSbvVNQ2iEWmWADLCndxcCbjz5/Ijq9pkNrrXjzvVsVVy/ivtQzE584KOsM" crossorigin="anonymous"></script>
    ```
 
    Inside HTML, write `<` as `&lt;` and `&` as `&amp;`. The second line must load before Mermaid draws the page.
@@ -309,7 +309,7 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `unknown-number` | Count the parts the type numbers (messages, tasks, time points, commits, cards) in the order written |
 | `number-unavailable` | Name the part by its ID or its text in quotes: `#n` cannot be used in a timeline with time points before its first section, nor in a Gantt chart whose tasks share rows (`displayMode: compact`) or whose drawing does not match its source, nor in a Wardley map whose source does not give the components drawn, nor in a quadrant chart whose points are not drawn where its source puts them |
 | `unsupported-name` | Name parts of a type without IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a pie chart…) in quotes or by number, and the parts of a Wardley map in quotes |
-| `unsupported-event` | Items, `@item`, `@cap` and `busy` cannot be used in a sequence diagram yet, nor in an Ishikawa, pie, XY, radar, packet or treemap chart; use `focus`, `show` and `hide`. A quadrant of a quadrant chart and a Cynefin domain are the background: light them, but do not show or hide them |
+| `unsupported-event` | Items, `@item`, `@cap` and `busy` cannot be used in a sequence diagram yet, nor in an Ishikawa, pie, XY, radar, packet or treemap chart; use `focus`, `show` and `hide`. A quadrant of a quadrant chart and a Cynefin domain are the background: light them, but do not show or hide them; nor a column of an XY chart that has nothing of its own (a line over numbers on both axes) |
 | `hidden-part` | `show` the part first (in that step or before), and move items off a part before hiding it |
 | `unknown-item` | The item is not on the diagram at that step. Bring it in first with `A x -> y` or `A at x`; do not use it after `end` or `lost` |
 | `trailing-script` | Move the `%% @` part to a line of its own |
@@ -318,7 +318,7 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `script-in-front-matter` | Move the script line below the closing `---` of the front matter |
 | `script-in-data` | Move the script line out of the `data { … }` block |
 | `unsupported-diagram` | Use one of the types in the table at the top. Use case diagrams and agentflows need Mermaid 12 |
-| `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, 50,000 characters given to `push()` in all, 1,000 free places from `@cap` in all, or 100 parts in one `focus`, `show`, `hide` or `@hide` line. Split the diagram |
+| `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, 50,000 characters given to `push()` in all, 1,000 free places from `@cap` in all, 100 parts in one `focus`, `show`, `hide` or `@hide` line, or 1,000,000 parts named in all of those lines and in pushed steps (a range counting the parts it reaches). Split the diagram |
 | `unreadable-diagram` | No node could be read from the drawing. Give the diagram nodes; remove `look: handDrawn` (not supported); give each drawing on the page its own id; make the first word of the source the type Mermaid draws; use Mermaid 11.16.1 or later, or 12.2.0 or later. When the message starts "What Mermaid drew could not be matched with the source, because", it says which line of the source or which part of the drawing did not match: write that line in the plain form of Mermaid's documentation |
 | `sandboxed` | The page draws Mermaid in sandboxed frames (`securityLevel: 'sandbox'`), and nothing can be laid over them: the diagram stays a plain picture there. Leave the page's `securityLevel` as it is: it is the page owner's choice, and it may be what keeps diagrams written by others from doing harm |
 | `internal` | A fault in mermaid-stepper. Report it with the source |

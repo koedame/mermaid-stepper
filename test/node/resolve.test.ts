@@ -5,6 +5,7 @@ import { buildTimeline } from '../../src/script/timeline.js';
 import { planSteps } from '../../src/player/plan.js';
 import type { DiagramMap, Part } from '../../src/diagram/read.js';
 import type { Script, ScriptError } from '../../src/script/types.js';
+import { cpuMs, growth } from '../support/growth.js';
 
 /*
  * Matching the names of a script with the parts of a drawing, on drawings made up here: the
@@ -45,6 +46,24 @@ function cpu(run: () => void, n = 3): number {
 }
 
 const messages = (n: number) => Array.from({ length: n }, (_, k) => part(`message:${k + 1}`, 'message', { number: k + 1, text: `m${k + 1}` }));
+
+describe('many names', () => {
+  /** Slices of a pie chart, each drawn with an element of its own. */
+  const slices = (n: number) => Array.from({ length: n }, (_, k) => part(`slice:${k + 1}`, 'slice', { number: k + 1, text: `s${k + 1}`, id: `s${k + 1}`, with: [element] }));
+
+  test('when every @hide and hide line names a range of all the parts, the time to match them grows with the parts named, not with their square', () => {
+    const source = ['pie', '  %% @hide #1..', ...Array.from({ length: 50 }, (_, k) => `  %% @step s${k}\n  %% @do ${k % 2 ? 'hide' : 'show'} #1..`)].join('\n');
+    const s = script(source);
+    const g = growth((n) => { const map = drawing(slices(n)); return cpuMs(() => resolveParts(s, map, [])); }, 500, 2000);
+    expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
+  });
+
+  test('when many lines name parts by ID, the time to match them grows with the names, not with names times parts', () => {
+    const lines = (n: number) => ['radar-beta', '  %% @step s', ...Array.from({ length: Math.ceil(n / 100) }, (_, k) => `  %% @do focus ${Array.from({ length: 100 }, (_, j) => `s${((k * 100 + j) % n) + 1}`).join(' ')}`)].join('\n');
+    const g = growth((n) => { const s = script(lines(n)); const map = drawing(slices(n)); return cpuMs(() => resolveParts(s, map, [])); }, 1000, 4000);
+    expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
+  });
+});
 
 describe('lists of parts', () => {
   test('when overlapping ranges name the same messages, each is listed once, in the order first named', () => {

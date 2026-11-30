@@ -10,6 +10,24 @@ declare const __MERMAID_RANGE__: string;
 
 const panels = new WeakMap<Element, HTMLElement>();
 
+/** How many mistakes a list shows: a script of thousands of mistaken lines would take long to lay out. */
+export const SHOWN_MISTAKES = 200;
+
+/**
+ * Lists mistakes in `parent`: the first SHOWN_MISTAKES of them, each with its line, and after them a
+ * line that says how many more there are (all are kept in `player.errors`).
+ */
+export function listMistakes(errors: readonly ScriptError[], parent: Element): void {
+  const ul = htmlEl('ul', {}, undefined, parent);
+  for (const e of errors.slice(0, SHOWN_MISTAKES)) {
+    const attrs: Record<string, string | number> = { 'data-ms-kind': e.kind };
+    if (e.line !== null) attrs['data-ms-line'] = e.line;
+    htmlEl('li', attrs, e.line === null ? e.message : `Line ${e.line}: ${e.message}`, ul);
+  }
+  const more = errors.length - SHOWN_MISTAKES;
+  if (more > 0) htmlEl('p', { class: 'ms-more' }, `And ${more.toLocaleString('en-US')} more ${more === 1 ? 'mistake' : 'mistakes'}.`, parent);
+}
+
 /**
  * Shows the mistakes of a diagram that stays static. The list goes right after the drawing (the
  * SVG, or Mermaid's sandboxed frame) inside the diagram's element, or at the end of the element
@@ -23,12 +41,7 @@ export function showStaticErrors(host: Element, errors: ScriptError[], drawing?:
   if (errors.length === 0) return;
   ensureStyles(host);
   const panel = htmlEl('div', { class: 'ms-errors', 'data-ms-part': 'errors' });
-  const ul = htmlEl('ul', {}, undefined, panel);
-  for (const e of errors) {
-    const attrs: Record<string, string | number> = { 'data-ms-kind': e.kind };
-    if (e.line !== null) attrs['data-ms-line'] = e.line;
-    htmlEl('li', attrs, e.line === null ? e.message : `Line ${e.line}: ${e.message}`, ul);
-  }
+  listMistakes(errors, panel);
   if (drawing && drawing.parentElement === host) drawing.after(panel);
   else host.append(panel);
   panels.set(key, panel);

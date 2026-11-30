@@ -65,15 +65,33 @@ const LENGTHS = [1_000, 4_000, 16_000, LONG];
 const FLOOR = 2;
 
 /**
+ * The shortest time at which a cost that grows as the square of the length goes over the limit of
+ * the ratio, from one length to the next `r` times as long: the limit is `2r`, the square grows
+ * `r²` times, and `FLOOR` is added to both times. Below it, a ratio over the limit is a pause of the
+ * machine, or a cost that grows faster still, which shows at the next length.
+ */
+function squareFloor(r: number): number {
+  return (FLOOR * (2 * r - 1)) / (1 - 2 / r);
+}
+
+/**
  * The lines `read` takes longer than in proportion to their length on: each shape after each of
  * `heads`, read at 1,000, 4,000, 16,000 and 40,000 characters. A shape is slow when its time grows
- * by more than twice the ratio of the lengths from one length to the next, when 1,000 characters
+ * by more than twice the ratio of the lengths from one length to the next, at a time a cost that
+ * grows as the square of the length can be over that at (28 ms at 4,000 and 16,000 characters,
+ * 40 ms at 40,000), when 1,000 characters
  * take 25 ms or more, or when 40,000 take half a second or more (CPU time; a time that looks slow
- * is measured twice more, and the best is kept). Each is listed with its times and how it starts.
+ * is measured again with the time before it, three times each and then, if it still looks slow,
+ * five times each, and the best is kept). Each is listed with its times and how it starts.
  * A slow shape is not read at the longer lengths, so that one that grows as a cube does not run
  * for minutes.
+ *
+ * With `noise`, a time shorter than that many milliseconds is not compared with the one before
+ * it: for a reading that runs many patterns, the engine compiling one of them again can add tens
+ * of milliseconds to any run, which makes the ratio of two short times say nothing. A pattern that
+ * grows as the square of the line still takes far longer than that well before 40,000 characters.
  */
-export function slowGrowth(read: (line: string) => unknown, heads: readonly string[]): string[] {
+export function slowGrowth(read: (line: string) => unknown, heads: readonly string[], { noise = 0 }: { noise?: number } = {}): string[] {
   const shapes = LENGTHS.map(lineShapes);
   const slow: string[] = [];
   for (const head of heads) {
@@ -81,9 +99,18 @@ export function slowGrowth(read: (line: string) => unknown, heads: readonly stri
       const times: number[] = [];
       for (let i = 0; i < LENGTHS.length; i++) {
         const line = `${head}${(shapes[i] as string[])[j] as string}`;
-        const tooSlow = (ms: number) => (i === 0 ? ms >= 25 : (ms + FLOOR) / ((times[i - 1] as number) + FLOOR) > 2 * ((LENGTHS[i] as number) / (LENGTHS[i - 1] as number))) || ms >= 500;
+        const r = (LENGTHS[i] as number) / (LENGTHS[i - 1] as number);
+        const grows = (ms: number) => ms >= Math.max(noise, squareFloor(r)) && (ms + FLOOR) / ((times[i - 1] as number) + FLOOR) > 2 * r;
+        const tooSlow = (ms: number) => (i === 0 ? ms >= 25 : grows(ms)) || ms >= 500;
         let ms = cpuMs(read, line, 1);
-        if (tooSlow(ms)) ms = cpuMs(read, line, 2);
+        // A pause of the machine (another job, the collector, which counts in the CPU time of the
+        // process) can make a few times long: both times of the ratio are measured again, and the
+        // best kept.
+        for (const tries of [3, 5]) {
+          if (!tooSlow(ms)) break;
+          if (i > 0) times[i - 1] = Math.min(times[i - 1] as number, cpuMs(read, `${head}${(shapes[i - 1] as string[])[j] as string}`, tries));
+          ms = Math.min(ms, cpuMs(read, line, tries));
+        }
         times.push(ms);
         if (tooSlow(ms)) {
           slow.push(`${times.map((t) => `${t.toFixed(1)} ms`).join(', ')} at ${LENGTHS.slice(0, times.length).join(', ')} characters: ${JSON.stringify(line.slice(0, 24))}…`);

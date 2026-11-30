@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { parse } from '../../src/script/parse.js';
 import { buildTimeline, type World } from '../../src/script/timeline.js';
 import type { ScriptError } from '../../src/script/types.js';
+import { cpuMs, growth } from '../support/growth.js';
 
 /** Reads a script on a small flowchart and returns the world after its last step. */
 function run(...lines: string[]): { end: World; errors: ScriptError[]; before: World } {
@@ -121,6 +122,30 @@ describe('events of @do', () => {
   test('when two events in one step touch the same item, they apply in the written order', () => {
     const { end } = run('%% @item A at=x', '%% @step s', '%% @do A -> y', '%% @do A -> z', '%% @do A = second', '%% @do A = third');
     expect(end.items.get('A')).toMatchObject({ node: 'z', label: 'third' });
+  });
+});
+
+describe('hidden parts over many steps', () => {
+  test('when parts are hidden from the start and most steps do not show or hide any, those steps share one set of hidden parts, and a step that shows one has its own', () => {
+    const { script } = parse(['flowchart LR', '  x --> y --> z', '  %% @hide y z', '  %% @step a', '  %% @do focus x', '  %% @step b', '  %% @do show y', '  %% @step c', '  %% @do focus x'].join('\n'));
+    const { worlds } = buildTimeline(script!);
+    expect(worlds.map((w) => [...w.hidden])).toEqual([['y', 'z'], ['y', 'z'], ['z'], ['z']]);
+    expect([worlds[1]?.hidden === worlds[0]?.hidden, worlds[2]?.hidden === worlds[1]?.hidden, worlds[3]?.hidden === worlds[2]?.hidden]).toEqual([true, false, true]);
+  });
+
+  test('when one step shows and hides a part many times while thousands of parts are hidden, the time grows with the events, not with the events times the parts hidden', () => {
+    const played = (events: number) => {
+      const { script } = parse(['flowchart LR', '  x --> y', '  %% @hide y', '  %% @step a', ...Array.from({ length: events }, (_, k) => `  %% @do ${k % 2 ? 'hide' : 'show'} y`)].join('\n'));
+      // Twenty thousand more parts hidden from the start, more than a source can write, so that copying them shows.
+      (script!.hidden[0] as { parts: string[] }).parts.push(...Array.from({ length: 20_000 }, (_, k) => `p${k}`));
+      const { worlds, errors } = buildTimeline(script!);
+      expect(errors).toEqual([]);
+      expect(worlds[1]?.hidden.size).toBe(20_001);
+      return script!;
+    };
+    // Ten times the events may cost at most three times as much: copying the hidden parts for each event cost ten times.
+    const g = growth((n) => { const s = played(n); return cpuMs(() => buildTimeline(s)); }, 10, 100, 5);
+    expect(g.ratio, `${g.small.toFixed(1)} ms with 10 events, ${g.large.toFixed(1)} ms with 100`).toBeLessThanOrEqual(3);
   });
 });
 

@@ -284,3 +284,62 @@ for (const [what, source] of [
     expect(r.frames, 'milliseconds for twenty pictures').toBeLessThan(1000);
   });
 }
+
+test('when a script names more parts than the limit in its hide, show and @hide lines (a range counting the parts it reaches), the diagram stays static with one over-limit mistake; at the limit it plays, and a pushed step that would go over it is not added', async ({ page, site }) => {
+  // A pie chart of 2,000 slices with 500 lines that each name every slice, and a step that shows them: 1,002,000 parts named.
+  const slices = Array.from({ length: 2000 }, (_, i) => `  "${i}" : 1`);
+  const hiding = (lines: number) => ['pie', ...slices, ...Array.from({ length: lines }, () => '  %% @hide #1..'), '  %% @step s', '  %% @do show #1..'].join('\n');
+  await site.open(scriptPage({ diagrams: [hiding(500)], harness: true, init: { startOnLoad: false, maxTextSize: 1_000_000 }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.text]))).toEqual([
+    ['over-limit', 'The script names 1,002,000 parts in its focus, show, hide and @hide lines (a range counts the parts it reaches); at most 1,000,000 can be named'],
+  ]);
+  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
+  // At the limit (1,000,000), the diagram plays; a step that would take it over the limit is refused.
+  await site.open(scriptPage({ diagrams: [hiding(499)], harness: true, init: { startOnLoad: false, maxTextSize: 1_000_000 }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  const pushed = await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    const total = p.state.total;
+    p.push({ name: 'Once more', do: ['hide #1..'] });
+    return { added: p.state.total - total, errors: p.errors.map((e) => e.kind) };
+  });
+  expect(pushed).toEqual({ added: 0, errors: ['over-limit'] });
+});
+
+test('when a small diagram names its parts by overlapping ranges in every step, far under the limit, it plays', async ({ page, site }) => {
+  // 50 slices, 500 steps that each name every slice three times over: 74,500 parts named.
+  const source = ['pie', ...Array.from({ length: 50 }, (_, i) => `  "${i}" : 1`), ...Array.from({ length: 500 }, (_, k) => `  %% @step s${k}\n  %% @do focus #1..#50 #2..#50 #1..`)].join('\n');
+  await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  expect(await page.evaluate(() => window.mermaidStepper.players[0]?.state.total)).toBe(500);
+});
+
+test('when a script has more mistakes than the list shows, the first 200 are listed with their lines, then how many more there are (those push() adds too), and the player keeps them all', async ({ page, site }) => {
+  // 250 lines of a directive the parser does not know, in a diagram that plays, and in one that stays static.
+  const wrong = Array.from({ length: 250 }, () => '  %% @nothing');
+  const plays = ['flowchart LR', '  a --> b', ...wrong, '  %% @step s', '  %% @do focus a'].join('\n');
+  const stays = [plays, `  %% @title ${'x'.repeat(2001)}`].join('\n');
+  await site.open(scriptPage({ diagrams: [plays, stays], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  const shown = await page.evaluate(() => ['d1', 'd2'].map((id) => {
+    const listed = window.__T.shownErrors(id);
+    const host = document.getElementById(id)!;
+    const box = host.querySelector('[data-ms-part="errors"]') ?? host.nextElementSibling;
+    return { listed: listed.length, first: listed[0]?.line, last: listed[listed.length - 1]?.line, more: box?.querySelector('.ms-more')?.textContent ?? null };
+  }));
+  expect(shown).toEqual([
+    { listed: 200, first: 3, last: 202, more: 'And 50 more mistakes.' },
+    { listed: 200, first: 3, last: 202, more: 'And 51 more mistakes.' },
+  ]);
+  expect(await page.evaluate(() => window.mermaidStepper.players.map((p) => p.errors.length))).toEqual([250]);
+  // A mistake that push() adds past the first 200 is counted in the last line.
+  const pushed = await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    (p.push as (input: unknown) => void)(null);
+    return [p.errors.length, document.querySelector('#d1 [data-ms-part="errors"] .ms-more')?.textContent];
+  });
+  expect(pushed).toEqual([251, 'And 51 more mistakes.']);
+});

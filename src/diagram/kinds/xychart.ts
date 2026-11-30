@@ -47,6 +47,8 @@ interface Series {
   at: Point[];
   /** The label of each vertex, by vertex. */
   pointTexts: (SVGTextElement | null)[];
+  /** The labels of a line, in the order drawn. */
+  labels: SVGTextElement[];
 }
 
 export function readXychart(svg: SVGSVGElement): DiagramMap | null {
@@ -58,7 +60,7 @@ export function readXychart(svg: SVGSVGElement): DiagramMap | null {
   for (const g of Array.from(plot.children)) {
     const m = /(?:^|\s)(bar|line)-plot-(\d+)(?:\s|$)/.exec(g.getAttribute('class') ?? '');
     if (!m || !(g instanceof SVGGElement)) continue;
-    const s: Series = { index: Number(m[2]), bars: [], barTexts: [], path: null, at: [], pointTexts: [] };
+    const s: Series = { index: Number(m[2]), bars: [], barTexts: [], path: null, at: [], pointTexts: [], labels: [] };
     if (m[1] === 'bar') {
       s.bars = Array.from(g.children).filter((c): c is SVGRectElement => c instanceof SVGRectElement);
       // Mermaid writes a text only over the bars that have a size, in order.
@@ -72,20 +74,7 @@ export function readXychart(svg: SVGSVGElement): DiagramMap | null {
       const map = toRoot(s.path);
       s.at = v.map(([x, y]) => map(x, y));
       s.pointTexts = s.at.map(() => null);
-      // A label is drawn only for the values written with one: each goes with the vertex nearest it.
-      for (const t of Array.from(g.querySelectorAll<SVGTextElement>(':scope > g.labels > text'))) {
-        const c = centre(box(t));
-        let best = -1;
-        let bestD = Infinity;
-        s.at.forEach((p, i) => {
-          const d = Math.hypot(p[0] - c[0], p[1] - c[1]);
-          if (d < bestD && s.pointTexts[i] === null) {
-            bestD = d;
-            best = i;
-          }
-        });
-        if (best >= 0) s.pointTexts[best] = t;
-      }
+      s.labels = Array.from(g.querySelectorAll<SVGTextElement>(':scope > g.labels > text'));
     }
     series.push(s);
   }
@@ -110,6 +99,21 @@ export function readXychart(svg: SVGSVGElement): DiagramMap | null {
   // a bottom nor a top one, there are no categories to take, whichever way the chart goes.
   const horizontal = top !== null && bottom === null;
   const along = (p: Point) => (horizontal ? p[1] : p[0]);
+  // A label is drawn only for the values written with one, in their order, over its vertex along
+  // the axis of the categories: each goes with the vertex after the last one taken that is nearest
+  // it along that axis (the vertices go one way along it, so the walk stops where they get further).
+  for (const s of series) {
+    let next = 0;
+    for (const t of s.labels) {
+      if (next >= s.at.length) break;
+      const c = along(centre(box(t)));
+      const off = (i: number) => Math.abs(along(s.at[i] as Point) - c);
+      let i = next;
+      while (i + 1 < s.at.length && off(i + 1) < off(i)) i++;
+      s.pointTexts[i] = t;
+      next = i + 1;
+    }
+  }
   const valueAt = (i: number): number | null => {
     for (const s of series) {
       const r = s.bars[i];

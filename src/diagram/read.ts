@@ -33,7 +33,8 @@ import { readWardley, wardleyWritten } from './kinds/wardley.js';
 
 export type { Box, DiagramEdge, DiagramMap, DiagramNode, Link, Part, Point } from './kinds/common.js';
 export { distanceToBox, ownElements } from './kinds/common.js';
-export { DIAGRAM_POINTS, EDGE_POINTS, nodeIdOf } from './kinds/graph.js';
+export { DIAGRAM_POINTS, EDGE_POINTS } from './kinds/common.js';
+export { nodeIdOf } from './kinds/graph.js';
 
 /**
  * How the parts of a kind are read: from the drawing (`read`), and, for a kind whose parts are

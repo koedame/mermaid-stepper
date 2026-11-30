@@ -158,7 +158,7 @@ export function readMindmap(svg: SVGSVGElement, written: WrittenNode[] | null, w
     const b = keyOf('node', to + 1);
     const label = labels.get(`edge_${from}_${to}`);
     links.push({ from: a, to: b, with: label ? [path, label] : [path] });
-    const points = pointsAlong(svg, path);
+    const points = pointsAlong(svg, path, 16, branches.size);
     // Mermaid draws a branch from the parent; read it the other way if a version draws it from the child.
     let reversed: Point[] | null = null;
     edges.push({
