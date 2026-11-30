@@ -110,7 +110,6 @@ for (const { name, source, step, shows } of LARGE) {
     // Ten times the parts may cost at most twenty times as much; rules that name each element cost
     // a hundred times as much. Under a heavy load both sizes are slower alike.
     expect(grows(many.took, few.took, 20), 'how the time to open grows').toBeLessThanOrEqual(2 * (large / small));
-    expect(many.took, 'milliseconds to open').toBeLessThan(5000);
     for (const [k, [what]] of frames(large).entries()) {
       const big = many.costs[k] as Frame;
       const small1 = few.costs[k] as Frame;
@@ -122,7 +121,6 @@ for (const { name, source, step, shows } of LARGE) {
       if (what === 'a frame of the fade') expect(big.writes, `${what}: the changes to the drawing`).toBe(small1.writes);
       else expect(big.writes, `${what}: the changes to the drawing`).toBeLessThanOrEqual((shows(large) / shows(small)) * small1.writes + 10);
       expect(grows(big.ms, small1.ms, 10), `${what}: how the time grows`).toBeLessThanOrEqual(2 * (large / small));
-      expect(big.ms, `${what}: milliseconds`).toBeLessThan(2000);
     }
   });
 }

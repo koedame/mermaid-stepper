@@ -1,6 +1,38 @@
 import { test, expect, waitForDone } from './support/fixtures';
 import { scriptPage } from './support/pages';
 import { PAIR, withLines } from './support/examples';
+import { growthOf } from '../support/growth';
+import type { Page } from '@playwright/test';
+
+/*
+ * The library's time to open a diagram is judged by how it grows with the size of what it is given
+ * (at most twice as fast as the size), not by a number of milliseconds the machine must beat: a
+ * busy machine is slower for every size alike, and a cost that grows with the square of the size
+ * fails on any machine. A few milliseconds are added to each time before the two are compared, so
+ * that times too short to measure make no ratio.
+ */
+
+/** The milliseconds added to each time before two are compared. */
+const FLOOR = 5;
+
+/** The library's own part of opening the diagram on the page with `src`: reading the script and the drawing and building the player (Mermaid's own drawing is left out). The best of three attempts, so that one pause of the machine does not decide the result. */
+const attachMs = (page: Page, src: string) => page.evaluate((src) => {
+  const host = document.getElementById('d1') as HTMLElement;
+  let best = Infinity;
+  for (let k = 0; k < 3; k++) {
+    window.mermaidStepper.get(host)?.destroy();
+    const t0 = performance.now();
+    window.mermaidStepper.attach(host, src);
+    best = Math.min(best, performance.now() - t0);
+  }
+  return best;
+}, src);
+
+/** Fails when the time at `large` grew more than twice as fast as the size (from `small` to `large`). */
+function expectGrowth(what: string, times: { small: number; large: number }, sizes: { small: number; large: number }): void {
+  const g = growthOf(times.small, times.large, sizes.small, sizes.large, FLOOR);
+  expect(g.ratio, `${what}: ${g.said}`).toBeLessThanOrEqual(g.limit);
+}
 
 const BASES: Record<string, string> = {
   'queue (flowchart)': 'flowchart LR\n  src[Intake] --> q[Queue] --> w[Worker]',
@@ -46,7 +78,8 @@ const KINDS: { what: string; make: (base: string, n: number) => string; limit: n
 for (const [name] of PAIR) {
   const base = BASES[name] as string;
   for (const kind of KINDS) {
-    test(`when a script has exactly the limit of ${kind.what} (${name}), the library opens it within a second with controls and Next works; one more is left static with one over-limit error`, async ({ page, site }) => {
+    test(`when a script has exactly the limit of ${kind.what} (${name}), the library opens it in time in proportion to its size with controls and Next works; one more is left static with one over-limit error`, async ({ page, site }) => {
+      const small = Math.round(kind.limit / 5);
       const at = kind.make(base, kind.limit);
       const over = kind.make(base, kind.limit + 1);
       if (kind.what === 'characters') {
@@ -56,7 +89,8 @@ for (const [name] of PAIR) {
       if (kind.what === 'characters in a script line') {
         expect(Math.max(...at.split('\n').map((l) => l.length))).toBe(kind.limit);
       }
-      for (const [source, fits] of [[at, true], [over, false]] as const) {
+      const times: number[] = [];
+      for (const [source, fits] of [[kind.make(base, small), true], [at, true], [over, false]] as const) {
         await site.open(scriptPage({
           diagrams: [source],
           harness: true,
@@ -64,24 +98,9 @@ for (const [name] of PAIR) {
           script: 'mermaid.run().then(() => { window.done = true; });',
         }));
         await waitForDone(page);
-        // The time measured is the library's own part of opening the diagram: reading the script
-        // and the drawing and building the player (or deciding to leave it static). Mermaid's own
-        // drawing time is left out: on a busy machine it alone varies by most of a second.
-        // The best of three attempts, so that one pause of the machine (garbage collection, another
-        // job on the runner) does not decide the result.
-        const took = await page.evaluate((src) => {
-          const host = document.getElementById('d1') as HTMLElement;
-          let best = Infinity;
-          for (let k = 0; k < 3; k++) {
-            window.mermaidStepper.get(host)?.destroy();
-            const t0 = performance.now();
-            window.mermaidStepper.attach(host, src);
-            best = Math.min(best, performance.now() - t0);
-          }
-          return best;
-        }, source);
-        test.info().annotations.push({ type: `${kind.what} ${fits ? 'at' : 'over'} the limit`, description: `${Math.round(took)} ms` });
-        expect(took, 'milliseconds to open').toBeLessThan(1000);
+        const took = await attachMs(page, source);
+        times.push(took);
+        test.info().annotations.push({ type: `${kind.what} ${source === at ? 'at' : source === over ? 'over' : 'under'} the limit`, description: `${Math.round(took)} ms` });
         if (fits) {
           expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(1);
           await page.locator('#d1 [data-ms-part="next"]').click();
@@ -91,6 +110,8 @@ for (const [name] of PAIR) {
           expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['over-limit']);
         }
       }
+      expectGrowth('opening at the limit', { small: times[0]!, large: times[1]! }, { small, large: kind.limit });
+      expectGrowth('opening one over the limit', { small: times[0]!, large: times[2]! }, { small, large: kind.limit + 1 });
     });
   }
 
@@ -145,51 +166,55 @@ test.describe('limits on pushed steps', () => {
   });
 });
 
-test('when a 2,000-character script line repeats one path not taken a thousand times, the diagram opens within a second and draws that path once', async ({ page, site }) => {
-  const line = `  %% @do X a -> b not ${'c '.repeat(1_000)}`.slice(0, 2_000).trimEnd();
-  const source = ['flowchart LR', '  a --> b', '  a --> c', '  %% @step one', line].join('\n');
-  expect(line.length).toBeLessThanOrEqual(2_000);
-  await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
-  await waitForDone(page);
-  const r = await page.evaluate((src) => {
-    const host = document.getElementById('d1') as HTMLElement;
-    window.mermaidStepper.get(host)?.destroy();
-    const t0 = performance.now();
-    window.mermaidStepper.attach(host, src)!.goto(1, 1);
-    const took = performance.now() - t0;
-    const crosses = Array.from(host.querySelectorAll('.ms-x')).filter((x) => x.getAttribute('display') !== 'none').length;
-    return { took, crosses };
-  }, source);
-  expect(r.took).toBeLessThan(1000);
-  expect(r.crosses).toBe(1);
-});
-
-for (const [name] of PAIR) {
-  test(`when a script line of exactly 2,000 characters is full of characters that look like line breaks but are not (U+2028, U+2029) (${name}), the library opens it within a second as one line, with controls`, async ({ page, site }) => {
-    const base = BASES[name] as string;
-    // The title is made of two kinds of look-alike line break, one after another.
-    const title = Array.from({ length: 1_000 }, (_, i) => `a${i % 2 === 0 ? '\u2028' : '\u2029'}`).join('').slice(0, 2_000 - '  %% @title '.length);
-    const source = withLines(base, `  %% @title ${title}`, '  %% @step s1');
-    expect(Math.max(...source.split('\n').map((l) => l.length))).toBe(2_000);
-    await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+test('when a 2,000-character script line repeats one path not taken a thousand times, the diagram opens in time in proportion to the line and draws that path once', async ({ page, site }) => {
+  const lineOf = (n: number) => `  %% @do X a -> b not ${'c '.repeat(n / 2)}`.slice(0, n).trimEnd();
+  const sourceOf = (n: number) => ['flowchart LR', '  a --> b', '  a --> c', '  %% @step one', lineOf(n)].join('\n');
+  expect(lineOf(2_000).length).toBeLessThanOrEqual(2_000);
+  const measure = async (n: number) => {
+    const source = sourceOf(n);
+    await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
     await waitForDone(page);
-    const took = await page.evaluate((src) => {
+    return page.evaluate((src) => {
       const host = document.getElementById('d1') as HTMLElement;
       let best = Infinity;
+      let crosses = 0;
       for (let k = 0; k < 3; k++) {
         window.mermaidStepper.get(host)?.destroy();
         const t0 = performance.now();
-        window.mermaidStepper.attach(host, src);
+        window.mermaidStepper.attach(host, src)!.goto(1, 1);
         best = Math.min(best, performance.now() - t0);
+        crosses = Array.from(host.querySelectorAll('.ms-x')).filter((x) => x.getAttribute('display') !== 'none').length;
       }
-      return best;
+      return { took: best, crosses };
     }, source);
-    test.info().annotations.push({ type: 'opening', description: `${Math.round(took)} ms` });
-    expect(took, 'milliseconds to open').toBeLessThan(1000);
-    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
-    expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(1);
-    // The whole line was read as the title: the page shows it.
-    expect(await page.evaluate(() => document.querySelector('#d1 .ms-title, #d1 [data-ms-part="title"]')?.textContent ?? null)).toContain(title.trim().slice(0, 50));
+  };
+  const few = await measure(400);
+  const many = await measure(2_000);
+  test.info().annotations.push({ type: 'opening', description: `${Math.round(many.took)} ms (${Math.round(few.took)} ms with a line of 400)` });
+  expect([few.crosses, many.crosses]).toEqual([1, 1]);
+  expectGrowth('opening', { small: few.took, large: many.took }, { small: 400, large: 2_000 });
+});
+
+for (const [name] of PAIR) {
+  test(`when a script line of exactly 2,000 characters is full of characters that look like line breaks but are not (U+2028, U+2029) (${name}), the library opens it in time in proportion to the line as one line, with controls`, async ({ page, site }) => {
+    const base = BASES[name] as string;
+    // The title is made of two kinds of look-alike line break, one after another.
+    const titleOf = (n: number) => Array.from({ length: n / 2 }, (_, i) => `a${i % 2 === 0 ? '\u2028' : '\u2029'}`).join('').slice(0, n - '  %% @title '.length);
+    const sourceOf = (n: number) => withLines(base, `  %% @title ${titleOf(n)}`, '  %% @step s1');
+    const times: number[] = [];
+    for (const n of [400, 2_000]) {
+      const source = sourceOf(n);
+      expect(Math.max(...source.split('\n').map((l) => l.length))).toBe(n);
+      await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+      await waitForDone(page);
+      times.push(await attachMs(page, source));
+      expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+      expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(1);
+      // The whole line was read as the title: the page shows it.
+      expect(await page.evaluate(() => document.querySelector('#d1 .ms-title, #d1 [data-ms-part="title"]')?.textContent ?? null)).toContain(titleOf(n).trim().slice(0, 50));
+    }
+    test.info().annotations.push({ type: 'opening', description: `${Math.round(times[1]!)} ms (${Math.round(times[0]!)} ms with a line of 400)` });
+    expectGrowth('opening', { small: times[0]!, large: times[1]! }, { small: 400, large: 2_000 });
   });
 }
 
@@ -197,91 +222,114 @@ for (const [name] of PAIR) {
 const longEdges = (letters: number, across: number) =>
   `flowchart LR\n  A --> B["${'x'.repeat(letters)}"] --> C\n${'  A --> C\n'.repeat(across)}  style B font-size:10000px\n  %% @step s\n  %% @do X A -> C\n`;
 
-for (const [what, source, length] of [
-  ['one edge across a label of 1,000 letters', longEdges(1_000, 1), 1_102],
-  ['four edges across a label of 100 letters', longEdges(100, 4), 232],
-] as const) {
-  test(`when a ${length.toLocaleString('en-US')}-character source makes Mermaid draw very long edges (${what}), the library opens it within a second and moves an item along such an edge within a second`, async ({ page, site }) => {
-    expect(source.length).toBe(length);
-    await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
-    await waitForDone(page);
-    // Only the library's own time is measured, as above: opening the diagram again (the best of
-    // three), then twenty pictures of the item on its way along the long edge.
-    const r = await page.evaluate((src) => {
-      const host = document.getElementById('d1') as HTMLElement;
-      let open = Infinity;
-      for (let k = 0; k < 3; k++) {
-        window.mermaidStepper.get(host)?.destroy();
-        const t0 = performance.now();
-        window.mermaidStepper.attach(host, src);
-        open = Math.min(open, performance.now() - t0);
-        // Far over: no pause of the machine explains it, and each attempt would take as long.
-        if (open > 5000) break;
-      }
-      const p = window.mermaidStepper.get(host)!;
-      const longest = Math.max(...Array.from(host.querySelectorAll<SVGPathElement>('.edgePaths path, path[data-edge="true"]')).map((e) => e.getTotalLength()));
+/** The library's own time on a page that holds `source`: opening the diagram again (the best of three), then twenty pictures of the item on its way (the best of three). */
+const openAndFrames = async (page: Page, source: string, over: number) => {
+  const r = await page.evaluate(({ src, over }) => {
+    const host = document.getElementById('d1') as HTMLElement;
+    let open = Infinity;
+    for (let k = 0; k < 3; k++) {
+      window.mermaidStepper.get(host)?.destroy();
       const t0 = performance.now();
-      for (let k = 0; k <= 20; k++) p.goto(1, k / 20);
-      const frames = performance.now() - t0;
-      return { open, frames, longest, errors: p.errors.map((e) => e.kind), item: !!host.querySelector('[data-ms-item="X"]:not([display="none"])') };
-    }, source);
-    test.info().annotations.push({ type: 'opening', description: `${Math.round(r.open)} ms` }, { type: 'twenty pictures', description: `${Math.round(r.frames)} ms` });
-    expect(r.longest, 'Mermaid drew a long edge').toBeGreaterThan(400_000);
-    expect(r.errors).toEqual([]);
-    expect(r.item).toBe(true);
-    expect(r.open, 'milliseconds to open').toBeLessThan(1000);
-    expect(r.frames, 'milliseconds for twenty pictures').toBeLessThan(1000);
+      window.mermaidStepper.attach(host, src);
+      open = Math.min(open, performance.now() - t0);
+      // Far over: no pause of the machine explains it, and each attempt would take as long.
+      if (open > over) break;
+    }
+    const p = window.mermaidStepper.get(host)!;
+    const longest = Math.max(...Array.from(host.querySelectorAll<SVGPathElement>('.edgePaths path, path[data-edge="true"]')).map((e) => e.getTotalLength()));
+    let frames = Infinity;
+    for (let k = 0; k < 3; k++) {
+      const t0 = performance.now();
+      for (let j = 0; j <= 20; j++) p.goto(1, j / 20);
+      frames = Math.min(frames, performance.now() - t0);
+    }
+    return { open, frames, longest, errors: p.errors.map((e) => e.kind), item: !!host.querySelector('[data-ms-item="X"]:not([display="none"])') };
+  }, { src: source, over });
+  return r;
+};
+
+for (const [what, small, large, length] of [
+  ['one edge across a label of 1,000 letters', longEdges(200, 1), longEdges(1_000, 1), 1_102],
+  ['four edges across a label of 100 letters', longEdges(20, 4), longEdges(100, 4), 232],
+] as const) {
+  test(`when a ${length.toLocaleString('en-US')}-character source makes Mermaid draw very long edges (${what}), the library opens it, and moves an item along such an edge, in time that grows no faster than the length of the edges`, async ({ page, site }) => {
+    expect(large.length).toBe(length);
+    // Only the library's own time is measured: opening the diagram again, then twenty pictures of
+    // the item on its way along the long edge. The labels are five times as long in the large source.
+    const measure = async (source: string) => {
+      await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+      await waitForDone(page);
+      return openAndFrames(page, source, 5000);
+    };
+    const few = await measure(small);
+    const many = await measure(large);
+    test.info().annotations.push({ type: 'opening', description: `${Math.round(many.open)} ms (${Math.round(few.open)} ms with labels a fifth as long)` }, { type: 'twenty pictures', description: `${Math.round(many.frames)} ms (${Math.round(few.frames)} ms)` });
+    expect(many.longest, 'Mermaid drew a long edge').toBeGreaterThan(400_000);
+    expect([few.errors, many.errors]).toEqual([[], []]);
+    expect([few.item, many.item]).toEqual([true, true]);
+    expectGrowth('opening', { small: few.open, large: many.open }, { small: 1, large: 5 });
+    expectGrowth('twenty pictures', { small: few.frames, large: many.frames }, { small: 1, large: 5 });
   });
 }
 
-/** A large diagram: 300 nodes in a row, each joined to the next and half of them to the one after: 449 edges. */
-const large = (head: string, name: (k: number) => string) => {
+/** A large diagram: `nodes` nodes in a row, each joined to the next and half of them to the one after: about one and a half edges for each. */
+const large = (head: string, name: (k: number) => string, nodes = 300) => {
   const lines = [head];
-  for (let k = 0; k < 299; k++) lines.push(`  ${name(k)} --> ${name(k + 1)}`);
-  for (let k = 0; k < 150; k++) lines.push(`  ${name(k)} --> ${name(k + 2)}`);
-  return [...lines, '  %% @step one', `  %% @do X ${name(0)} -> ${name(1)}`, `  %% @do Y at ${name(150)}`, `  %% @do Z at ${name(299)}`].join('\n');
+  for (let k = 0; k < nodes - 1; k++) lines.push(`  ${name(k)} --> ${name(k + 1)}`);
+  for (let k = 0; k < nodes / 2; k++) lines.push(`  ${name(k)} --> ${name(k + 2)}`);
+  return [...lines, '  %% @step one', `  %% @do X ${name(0)} -> ${name(1)}`, `  %% @do Y at ${name(nodes / 2)}`, `  %% @do Z at ${name(nodes - 1)}`].join('\n');
 };
 
-for (const [what, source] of [
-  ['flowchart', large('flowchart LR', (k) => `n${k}`)],
-  ['class diagram', large('classDiagram', (k) => `C${k}`)],
+for (const [what, head, name] of [
+  ['flowchart', 'flowchart LR', (k: number) => `n${k}`],
+  ['class diagram', 'classDiagram', (k: number) => `C${k}`],
 ] as const) {
-  test(`when a ${what} has 300 nodes and 449 edges, the library opens it within a second and shows a step within a second`, async ({ page, site }) => {
+  test(`when a ${what} has 300 nodes and 449 edges, the library opens it and shows a step in time that grows no faster than the diagram`, async ({ page, site }) => {
     test.setTimeout(180_000);
-    await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
-    await page.waitForFunction(() => window.done === true, undefined, { timeout: 150_000 });
-    // Only the library's own time: opening the drawn diagram again (the best of three), then twenty pictures of the first step.
-    const r = await page.evaluate((src) => {
-      const host = document.getElementById('d1') as HTMLElement;
-      let open = Infinity;
-      for (let k = 0; k < 3; k++) {
+    // Each size on a page of its own. Only the library's own time: opening the drawn diagram again
+    // (the best of three), then twenty pictures of the first step.
+    const measure = async (nodes: number) => {
+      const source = large(head, name, nodes);
+      await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+      await page.waitForFunction(() => window.done === true, undefined, { timeout: 150_000 });
+      const r = await page.evaluate((src) => {
+        const host = document.getElementById('d1') as HTMLElement;
+        let open = Infinity;
+        for (let k = 0; k < 3; k++) {
+          window.mermaidStepper.get(host)?.destroy();
+          const t0 = performance.now();
+          window.mermaidStepper.attach(host, src);
+          open = Math.min(open, performance.now() - t0);
+        }
+        // How many points along edges opening the diagram reads: the ends of every edge, and the points of only the edges items use or wait near.
         window.mermaidStepper.get(host)?.destroy();
-        const t0 = performance.now();
+        const original = SVGPathElement.prototype.getPointAtLength;
+        let read = 0;
+        SVGPathElement.prototype.getPointAtLength = function (this: SVGPathElement, d: number) {
+          read++;
+          return original.call(this, d);
+        };
         window.mermaidStepper.attach(host, src);
-        open = Math.min(open, performance.now() - t0);
-        if (open > 5000) break;
-      }
-      // How many points along edges opening the diagram reads: the ends of every edge, and the points of only the edges items use or wait near.
-      window.mermaidStepper.get(host)?.destroy();
-      const original = SVGPathElement.prototype.getPointAtLength;
-      let read = 0;
-      SVGPathElement.prototype.getPointAtLength = function (this: SVGPathElement, d: number) {
-        read++;
-        return original.call(this, d);
-      };
-      window.mermaidStepper.attach(host, src);
-      SVGPathElement.prototype.getPointAtLength = original;
-      const p = window.mermaidStepper.get(host)!;
-      const t0 = performance.now();
-      for (let k = 0; k <= 20; k++) p.goto(1, k / 20);
-      return { open, read, frames: performance.now() - t0, errors: p.errors.map((e) => e.kind), edges: host.querySelectorAll('.edgePaths path, path[data-edge="true"]').length };
-    }, source);
-    test.info().annotations.push({ type: 'opening', description: `${Math.round(r.open)} ms` }, { type: 'twenty pictures', description: `${Math.round(r.frames)} ms` });
-    expect(r.edges).toBe(449);
-    expect(r.errors).toEqual([]);
-    expect(r.read, 'points read along edges when opening').toBeLessThan(3 * 449);
-    expect(r.open, 'milliseconds to open').toBeLessThan(1000);
-    expect(r.frames, 'milliseconds for twenty pictures').toBeLessThan(1000);
+        SVGPathElement.prototype.getPointAtLength = original;
+        const p = window.mermaidStepper.get(host)!;
+        let frames = Infinity;
+        for (let k = 0; k < 3; k++) {
+          const t0 = performance.now();
+          for (let j = 0; j <= 20; j++) p.goto(1, j / 20);
+          frames = Math.min(frames, performance.now() - t0);
+        }
+        return { open, read, frames, errors: p.errors.map((e) => e.kind), edges: host.querySelectorAll('.edgePaths path, path[data-edge="true"]').length };
+      }, source);
+      return r;
+    };
+    const few = await measure(60);
+    const many = await measure(300);
+    test.info().annotations.push({ type: 'opening', description: `${Math.round(many.open)} ms (${Math.round(few.open)} ms with 60 nodes)` }, { type: 'twenty pictures', description: `${Math.round(many.frames)} ms (${Math.round(few.frames)} ms)` });
+    expect(many.edges).toBe(449);
+    expect([few.errors, many.errors]).toEqual([[], []]);
+    expect(many.read, 'points read along edges when opening').toBeLessThan(3 * 449);
+    expectGrowth('opening', { small: few.open, large: many.open }, { small: 60, large: 300 });
+    expectGrowth('twenty pictures', { small: few.frames, large: many.frames }, { small: 60, large: 300 });
   });
 }
 

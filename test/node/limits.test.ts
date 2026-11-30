@@ -1,15 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { parse } from '../../src/script/parse.js';
+import { cpuMs, growth } from '../support/growth.js';
 
 const flow = (...lines: string[]) => ['flowchart LR', '  a --> b --> c', ...lines].join('\n');
-
-/** The processor time `fn` takes, in milliseconds (not wall-clock time, which other work on the machine stretches). */
-function cpuTime(fn: () => void): number {
-  const t0 = process.cpuUsage();
-  fn();
-  const d = process.cpuUsage(t0);
-  return (d.user + d.system) / 1000;
-}
 
 describe('reading script lines', () => {
   for (const [name, separator] of [['U+2028', '\u2028'], ['U+2029', '\u2029']] as const) {
@@ -20,9 +13,9 @@ describe('reading script lines', () => {
       expect(script?.steps[0]?.events).toHaveLength(1);
     });
 
-    test(`when a 40,000-character script line contains ${name}, reading the source takes well under a second`, () => {
-      const source = flow(`%% @${'a'.repeat(40_000)}${separator}x`, '%% @step s');
-      expect(cpuTime(() => parse(source))).toBeLessThan(1000);
+    test(`when a script line of tens of thousands of characters contains ${name}, reading the source takes time in proportion to the line, not its square`, () => {
+      const g = growth((n) => { const source = flow(`%% @${'a'.repeat(n)}${separator}x`, '%% @step s'); return cpuMs(() => parse(source)); }, 10_000, 40_000);
+      expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
     });
   }
 });
@@ -94,11 +87,12 @@ describe('limits', () => {
 });
 
 describe('reading long sources', () => {
-  test('when an element holds 200,000 indented lines, reading its source as Mermaid does neither throws nor takes long', async () => {
+  test('when an element holds 200,000 indented lines, reading its source as Mermaid does neither throws nor takes time that grows faster than the lines', async () => {
     const { dedent } = await import('../../src/intercept/source.js');
-    const text = `flowchart LR\n${'  a --> b\n'.repeat(200_000)}`;
+    const text = (n: number) => `flowchart LR\n${'  a --> b\n'.repeat(n)}`;
     let out = '';
-    expect(cpuTime(() => { out = dedent(text); })).toBeLessThan(2000);
+    const g = growth((n) => { const t = text(n); return cpuMs(() => { out = dedent(t); }); }, 50_000, 200_000);
     expect(out.split('\n')[1]).toBe('a --> b');
+    expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
   });
 });

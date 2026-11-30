@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { sourceLines } from '../../src/diagram/kinds/drawn.js';
 import { notesWritten } from '../../src/diagram/kinds/sequence.js';
+import { cpuMs, growth } from '../support/growth.js';
 
 /*
  * The lines of a source Mermaid reads as the diagram, which the readers of some kinds match their
@@ -24,18 +25,12 @@ describe('the lines of a source', () => {
   });
 
   test('when a line of 50,000 characters opens directives it never closes, it is read in time in proportion to its length', () => {
-    const source = `sequenceDiagram\n  A->>B: ${'%%{'.repeat(16_000)}\n  %% @step s`;
-    let best = Infinity;
-    // The best of five, after a first run that the engine compiles the code in.
-    for (let k = 0; k < 6; k++) {
-      const t0 = process.cpuUsage();
-      const lines = sourceLines(source, /^sequenceDiagram\b/);
-      const t = process.cpuUsage(t0);
-      if (k > 0) best = Math.min(best, (t.user + t.system) / 1000);
-      expect(lines?.[0]?.text.length).toBe(source.split('\n')[1]!.length);
-    }
-    // A scan from each "%%{" to the end of the line takes a hundred times as long.
-    expect(best, 'CPU milliseconds').toBeLessThan(20);
+    // A scan from each "%%{" to the end of the line makes the time grow with the square of the length.
+    const g = growth((n) => {
+      const source = `sequenceDiagram\n  A->>B: ${'%%{'.repeat(n)}\n  %% @step s`;
+      return cpuMs(() => { expect(sourceLines(source, /^sequenceDiagram\b/)?.[0]?.text.length).toBe(source.split('\n')[1]!.length); }, 5);
+    }, 4_000, 16_000);
+    expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
   });
 });
 
@@ -45,16 +40,11 @@ describe('the notes of a sequence diagram', () => {
   });
 
   test('when a note line holds 40,000 spaces and no colon, it is read in time in proportion to its length', () => {
-    const source = `sequenceDiagram\n  Note over A${' '.repeat(40_000)}\n  %% @step s`;
-    let best = Infinity;
-    // The best of five, after a first run that the engine compiles the code in.
-    for (let k = 0; k < 6; k++) {
-      const t0 = process.cpuUsage();
-      expect(notesWritten(source)).toEqual([]);
-      const t = process.cpuUsage(t0);
-      if (k > 0) best = Math.min(best, (t.user + t.system) / 1000);
-    }
-    // Trying each way to split the spaces between the parts of a pattern takes seconds.
-    expect(best, 'CPU milliseconds').toBeLessThan(20);
+    // Trying each way to split the spaces between the parts of a pattern makes the time grow with a power of the length.
+    const g = growth((n) => {
+      const source = `sequenceDiagram\n  Note over A${' '.repeat(n)}\n  %% @step s`;
+      return cpuMs(() => { expect(notesWritten(source)).toEqual([]); }, 5);
+    }, 10_000, 40_000);
+    expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
   });
 });

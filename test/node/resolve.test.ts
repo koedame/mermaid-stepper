@@ -33,18 +33,6 @@ const resolved = (source: string, parts: Part[]) => {
   return { script: out, errors };
 };
 
-/** The CPU time a call takes, the best of `n` tries, in milliseconds. */
-function cpu(run: () => void, n = 3): number {
-  let best = Infinity;
-  for (let k = 0; k < n; k++) {
-    const t0 = process.cpuUsage();
-    run();
-    const t = process.cpuUsage(t0);
-    best = Math.min(best, (t.user + t.system) / 1000);
-  }
-  return best;
-}
-
 const messages = (n: number) => Array.from({ length: n }, (_, k) => part(`message:${k + 1}`, 'message', { number: k + 1, text: `m${k + 1}` }));
 
 describe('many names', () => {
@@ -72,15 +60,13 @@ describe('lists of parts', () => {
     expect(s.steps[0]?.events).toEqual([{ type: 'focus', parts: ['message:3', 'message:4', 'message:5', 'message:1', 'message:2'], line: 3 }]);
   });
 
-  test('when 10 lines each name 100 overlapping ranges of 2,000 messages, the names are matched in well under a second', () => {
+  test('when 10 lines each name 100 overlapping ranges of messages, the names are matched in time in proportion to the messages, and each line lists them all', () => {
     const ranges = Array.from({ length: 100 }, (_, k) => `#${k + 1}..`).join(' ');
-    const source = ['sequenceDiagram', ...Array.from({ length: 10 }, (_, k) => `  %% @step s${k}\n  %% @do focus ${ranges}`)].join('\n');
-    const s = script(source);
-    const map = drawing(messages(2000));
+    const s = script(['sequenceDiagram', ...Array.from({ length: 10 }, (_, k) => `  %% @step s${k}\n  %% @do focus ${ranges}`)].join('\n'));
     let out: Script | null = null;
-    const took = cpu(() => { out = resolveParts(s, map, []); });
+    const g = growth((n) => { const map = drawing(messages(n)); return cpuMs(() => { out = resolveParts(s, map, []); }); }, 500, 2000);
     expect((out as Script | null)?.steps.map((st) => (st.events[0] as { parts: string[] }).parts.length)).toEqual(Array(10).fill(2000));
-    expect(took, 'CPU milliseconds to match the names').toBeLessThan(1000);
+    expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
   });
 });
 
