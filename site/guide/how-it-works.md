@@ -5,7 +5,7 @@ description: What mermaid-stepper does with a Mermaid diagram, shown with diagra
 # How it works
 
 - Mermaid draws every diagram as it always does. mermaid-stepper reads the same source for its script, reads the finished drawing for where the parts are, and lays its own layer over it.
-- A wrong line of a script is left out on its own, and the rest plays. A line that would break Mermaid keeps the whole diagram as Mermaid drew it.
+- A wrong line of a script is left out on its own, and the rest plays. A line the library finds would break Mermaid keeps the whole diagram as Mermaid drew it.
 - Text from a script is shown only as text, mermaid-stepper sends nothing anywhere, and what it adds to a drawing comes off again.
 
 Each diagram below plays one part of this. Press **Next** to step through it, or **Mermaid** to see the same drawing without the animation layer.
@@ -103,7 +103,7 @@ flowchart TB
   %% @do flag pic ok
 ```
 
-The player plays the script through once, when it attaches, and keeps where every item is and what is hidden after each step; **Previous**, **Next** and `goto()` only choose which step to draw, and how far along. `src/script/` reads and plays the script, and `src/player/` draws it. Where the items of a node wait is also chosen from all the steps at once, so a crowded step does not move or shrink the items at the others. Only [`push()`](/reference/api) changes this: it adds a step and plays the script through again.
+The player plays the script through once, when it attaches, and keeps where every item is and what is hidden after each step; **Previous**, **Next** and `goto()` only choose which step to draw, and how far along. `src/script/` reads and plays the script, and `src/player/` draws it. Where the items of a node wait is also chosen from all the steps at once, so a crowded step does not move or shrink the items at the others. Only [`push()`](/reference/api) changes this: it adds a step, and plays and plans that step only; where the items wait is still chosen again from all the steps.
 
 ## When a script has a mistake
 
@@ -116,7 +116,7 @@ flowchart TB
   still --> list
 
   %% @title When a script has a mistake
-  %% @claim A wrong line is left out on its own, but a line that would break Mermaid keeps the whole diagram as Mermaid drew it
+  %% @claim A wrong line is left out on its own, but a line found to break Mermaid keeps the whole diagram as Mermaid drew it
   %% @item a line 4 at=lines w=64
   %% @item b line 9 tone=5 at=lines w=64
   %% @legend alt A dashed line with × is the way this line did not go
@@ -135,7 +135,7 @@ flowchart TB
   %% @do b -> list
 ```
 
-There are five ways of writing a comment that break Mermaid, all found before Mermaid draws: see [Lines that break Mermaid](/syntax/mistakes#lines-that-break-mermaid). A diagram is also left static when it is not a type that can be animated, its script is over one of the [limits](/syntax/limits), its drawing cannot be read, or Mermaid draws it in a sandboxed frame. A name the drawing does not have (`unknown-node`, `unknown-text`) is found only once Mermaid has drawn, and leaves out only its directive or event. `parse()` lists every mistake it can find without the drawing, and the [skill for AI agents](/reference/ai-agents#check-the-script) uses it to check a script before it reaches a page.
+Some ways of writing a comment break Mermaid. Five of them are found before Mermaid draws, and two are not reported: see [Lines that break Mermaid](/syntax/mistakes#lines-that-break-mermaid). A diagram is also left static when it is not a type that can be animated, its script is over one of the [limits](/syntax/limits), its drawing cannot be read, or Mermaid draws it in a sandboxed frame. A name the drawing does not have (`unknown-node`, `unknown-text`) is found only once Mermaid has drawn, and leaves out only its directive or event. `parse()` lists every mistake it can find without the drawing, and the [skill for AI agents](/reference/ai-agents#check-the-script) uses it to check a script before it reaches a page.
 
 ## What a script can reach
 

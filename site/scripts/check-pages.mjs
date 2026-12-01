@@ -174,6 +174,108 @@ for (const address of pages) {
   await page.close();
 }
 
+// The playground opened with a link: the source in it when it can be read, and no notice; for any other
+// link, one notice on one line, and the example a plain visit shows, drawn. (What cannot be read is told
+// in more detail by the Node tests of share.ts.)
+{
+  const where = '/playground (links)';
+  const { page } = await open(context, '/playground');
+  const area = page.locator('textarea:not([disabled])');
+  await area.waitFor();
+  const example = await area.inputValue();
+  const notices = page.locator('.ms-playground-bar ~ [role="alert"]');
+  if ((await notices.count()) > 0) problems.push(`${where}: a plain visit shows the notice about a link that could not be read`);
+  await page.close();
+
+  const link = (bytes) => `#code=${deflateRawSync(bytes).toString('base64url')}`;
+  const source = 'flowchart LR\n  a[Start] --> b[End]\n  %% @step Go\n  %% @do A a -> b\n';
+  const good = link(Buffer.from(source));
+  const LINKS = {
+    'a character that links do not have': `${good}.`,
+    'nothing after "#code="': '#code=',
+    'a length that base64url cannot have': '#code=abcde',
+    'a part cut off': good.slice(0, -8),
+    'a percent sign that starts no encoded character': `${good}%`,
+    'a part of an encoded character': `${good}%E3%80`,
+    'nothing but a percent sign': '#code=%',
+    'more characters than a link can have': `#code=${'A'.repeat(300_000)}`,
+    'bytes that are not deflate data': `#code=${Buffer.from(source).toString('base64url')}`,
+    'text that is not UTF-8': link(Buffer.from([0xff, 0xfe, 0x41])),
+    'one character more than Mermaid draws': link(Buffer.alloc(50_001, 'a')),
+    'fifty million bytes': link(Buffer.alloc(50_000_000, 'a')),
+  };
+  for (const [what, hash] of Object.entries(LINKS)) {
+    const { page: opened } = await open(context, `/playground${hash}`);
+    await opened.locator('textarea:not([disabled])').waitFor();
+    await opened.locator('.ms-playground-diagram [data-ms-part="stage"]').waitFor({ timeout: 30_000 }).catch(() => {
+      problems.push(`${where}: with ${what}, the example is not drawn`);
+    });
+    const told = await opened.locator('.ms-playground-bar ~ [role="alert"]').allTextContents();
+    if (told.length !== 1 || told[0].trim() === '' || told[0].trim().includes('\n')) problems.push(`${where}: with ${what}, there is not one notice on one line (${JSON.stringify(told)})`);
+    if ((await opened.locator('textarea').inputValue()) !== example) problems.push(`${where}: with ${what}, the example of a plain visit is not shown`);
+    await opened.close();
+  }
+
+  const { page: readable } = await open(context, `/playground${good}`);
+  await readable.locator('textarea:not([disabled])').waitFor();
+  if ((await readable.locator('textarea').inputValue()) !== source || (await readable.locator('.ms-playground-bar ~ [role="alert"]').count()) > 0) problems.push(`${where}: a link that can be read does not open its source without a notice`);
+  await readable.close();
+}
+
+// Addresses whose fragment cannot be decoded: each page is shown as without it, at once and when the address changes to one.
+for (const address of ['/', '/syntax/', '/examples/', '/playground', '/no-such-page']) {
+  const missing = address === '/no-such-page';
+  const heading = async (page) => (await page.locator('h1').first().textContent({ timeout: 10_000 }).catch(() => null))?.trim() ?? null;
+  const { page: plain } = await open(context, address, { missing });
+  const usual = await heading(plain);
+  await plain.evaluate(() => { location.hash = '#%'; });
+  await plain.waitForTimeout(300);
+  if (usual === null || (await heading(plain)) !== usual) problems.push(`${address}: when its address changes to one that ends in "#%", the page is not shown as before`);
+  await plain.close();
+  for (const hash of ['#%', '#%E3%80', '#100%&more']) {
+    const { page } = await open(context, `${address}${hash}`, { missing });
+    if ((await heading(page)) !== usual) problems.push(`${address}${hash}: the page is not shown`);
+    await page.close();
+  }
+}
+{
+  // An entry of the history with such a fragment, gone back to.
+  const { page: back } = await open(context, '/syntax/');
+  await back.evaluate(() => {
+    history.pushState({}, '', '/syntax/#%');
+    history.pushState({}, '', '/syntax/');
+  });
+  await back.goBack();
+  await back.waitForTimeout(500);
+  if (!(await back.locator('h1').first().textContent())?.includes('Script lines')) problems.push('/syntax/: gone back to an address with a fragment that cannot be decoded, the page is not shown');
+  await back.close();
+}
+{
+  // Such a fragment after a path that starts with "//", which written as an address is another site's. (The
+  // theme does not know the path, with the fragment or without, and says so on the console.)
+  const started = async (address) => {
+    const page = await context.newPage();
+    const thrown = [];
+    page.on('pageerror', (e) => thrown.push(e.message));
+    await page.goto(base + address, { waitUntil: 'networkidle' });
+    const app = await page.evaluate(() => Boolean(document.querySelector('#app')?.__vue_app__));
+    const at = await page.evaluate(() => location.pathname + location.hash);
+    await page.close();
+    return { app, at, thrown };
+  };
+  const usual = await started('//syntax/');
+  const odd = await started('//syntax/#%');
+  if (!usual.app || !odd.app || odd.thrown.length > 0 || odd.at !== '//syntax/#%25') problems.push(`//syntax/#%: the page does not start as without the fragment (${JSON.stringify(odd)})`);
+}
+{
+  // A link of the page that goes to another page, with such a fragment.
+  const { page } = await open(context, '/syntax/');
+  await page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<a id="odd" href="/examples/#%">odd</a>'));
+  await page.evaluate(() => document.getElementById('odd').click());
+  await page.waitForFunction(() => location.pathname === '/examples/' && document.querySelector('h1')?.textContent.includes('Examples'), null, { timeout: 10_000 }).catch(() => problems.push('/syntax/: a link to another page with a fragment that cannot be decoded does not open it'));
+  await page.close();
+}
+
 // The playground's editor: the coloured copy under the transparent textarea follows typing, pasting and
 // undoing, is as wide and tall as the textarea's own text and moves with its scrolling, gives way to an
 // input method while it composes, marks the lines with a mistake, makes the numbers and the copy only for
@@ -221,6 +323,37 @@ for (const address of pages) {
   }
   await page.keyboard.press('Control+Z');
   if ((await area.inputValue()) !== typed || !(await shown())) problems.push(`${where}: undoing the paste does not bring back the text before it, with its colours`);
+
+  // The data blocks of an event model: no line in one has a colour, and the lines that are in one change as it is opened and closed.
+  {
+    const block = ['eventmodeling', 'tf 01 cmd AddItem [[Item]]', 'data Item {', '  id: string', '  %% @step In the block', '}', '%% @step Out of it', '%% a memo'];
+    /** The numbers of the lines (from 1) that have a coloured part. */
+    const coloured = () => page.evaluate((c) => [...document.querySelector(c).children].flatMap((line, i) => (line.querySelector('[class^="ms-hl-"]') ? [i + 1] : [])).join(' '), copy);
+    /** The same, when the whole text is put in anew: what the editor shows after a change is to be what it shows when it opens with the text. */
+    const anew = async () => {
+      const now = await area.inputValue();
+      await area.fill('');
+      await area.fill(now);
+      return coloured();
+    };
+    const expect = async (what, lines, text) => {
+      await area.fill(lines.join('\n'));
+      const got = await coloured();
+      if (got !== text || !(await shown())) problems.push(`${where}: ${what}, the lines with colours are ${got || 'none'}, not ${text}`);
+      const again = await anew();
+      if (again !== text) problems.push(`${where}: ${what}, the lines with colours are ${again || 'none'} when the text is put in anew, not ${text}`);
+    };
+    await expect('in an event model with a data block', block, '7 8');
+    await expect('when the line that opens the block is taken out', block.filter((l) => l !== 'data Item {'), '4 6 7');
+    await expect('when the block is put back', block, '7 8');
+    await expect('when the line that closes the block is taken out', block.filter((l) => l !== '}'), '');
+    await expect('when the block is closed again', block, '7 8');
+    await expect('when the diagram becomes another type', ['flowchart LR', ...block.slice(1)], '5 7 8');
+    await expect('when front matter is put before it', ['---', 'title: A model', '%% @title Not here', '---', ...block], '11 12');
+    await expect('when the front matter is taken away', block, '7 8');
+  }
+  await area.fill(typed);
+  await page.keyboard.press('Control+End');
 
   // A line that cannot be read: its number is marked once the diagram is drawn again.
   await page.keyboard.type('\n  %% @do F');

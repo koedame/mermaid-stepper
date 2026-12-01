@@ -6,12 +6,10 @@
 // line on the site, and the lines in script-samples.ts, the same way.
 //
 // The rules read a line as the parser does (src/script/parse.ts and event.ts): a script line is a whole
-// line of its own, outside the front matter and the data blocks of an event model (whose lines Mermaid 12
-// draws as text), without "%%{", and an `@do` line is coloured as an event
-// exactly when the parser can read it as one. The rest of a directive the parser cannot read, an unknown
+// line of its own, outside the front matter and the data blocks of an event model, without "%%{", and an
+// `@do` line is coloured as an event exactly when the parser can read it as one. The rest of a directive the parser cannot read, an unknown
 // directive and any other comment line are in the comment colour. The word lists come from the parser's
 // own (vocabulary.ts); the tests check that the groups below cover them.
-import { DATA_BLOCK, DATA_BLOCK_END, dataBlockLines } from './data-block.js';
 import { LIMITS } from '../../../src/script/types.js';
 import { DIRECTIVES, EFFECTS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES, type Directive } from '../../../src/script/vocabulary.js';
 
@@ -129,13 +127,60 @@ export const RULES: readonly Rule[] = [
   { match: '^\\s*(%%.*)$', captures: { 1: 'comment' } },
 ];
 
-const FRONT_MATTER = /^---\s*$/;
+// The lines in which nothing is script, and the parts of a source that tell where they are, as the parser finds them.
+const FRONT_MATTER = '^---\\s*$';
+/** The first word of an event model, at the start of the diagram's first line. */
+const EVENT_MODEL = '^\\s*eventmodeling(?=[\\s;]|$)';
+/** A directive whose lines go on after the one it starts on, and the line it ends on. */
+const DIRECTIVE_OPENS = '^\\s*%%\\{(?!.*\\}%%)';
+const DIRECTIVE_CLOSES = '\\}%%';
+/** A line that cannot be the diagram's first: a comment or directive, or a blank line. */
+const BEFORE_DIAGRAM = '^\\s*(?:%%|$)';
+/** The line that opens a data block of an event model, and one that closes it. */
+const DATA_OPENS = '^\\s*data\\b[^{]*\\{\\s*$';
+const DATA_CLOSES = '^\\s*\\}';
 
-/** How many lines at the top are the front matter (`---` … `---`), which is YAML: none of them is a script line. */
-export function frontMatterLines(lines: readonly string[]): number {
-  if (!FRONT_MATTER.test(lines[0] ?? '')) return 0;
-  const end = lines.findIndex((l, i) => i > 0 && FRONT_MATTER.test(l));
+/** How many lines at the top are the front matter (`---` … `---`), which is YAML. */
+function frontMatterLines(lines: readonly string[]): number {
+  const fence = new RegExp(FRONT_MATTER);
+  if (!fence.test(lines[0] ?? '')) return 0;
+  const end = lines.findIndex((l, i) => i > 0 && fence.test(l));
   return end < 0 ? lines.length : end + 1;
+}
+
+/** True when the diagram whose first lines are those from `from` on is an event model. */
+function isEventModel(lines: readonly string[], from: number): boolean {
+  const opens = new RegExp(DIRECTIVE_OPENS);
+  const closes = new RegExp(DIRECTIVE_CLOSES);
+  const before = new RegExp(BEFORE_DIAGRAM);
+  let inDirective = false;
+  for (let i = from; i < lines.length; i++) {
+    const line = lines[i] as string;
+    if (inDirective) inDirective = !closes.test(line);
+    else if (opens.test(line)) inDirective = true;
+    else if (!before.test(line)) return new RegExp(EVENT_MODEL).test(line);
+  }
+  return false;
+}
+
+/**
+ * For each line of a source, whether nothing in it is coloured, whatever it looks like: the lines of the
+ * front matter, and those inside a `data … {` block of an event model, which Mermaid draws, comments too.
+ */
+export function plainLines(lines: readonly string[]): boolean[] {
+  const front = frontMatterLines(lines);
+  const plain = lines.map((_, i) => i < front);
+  if (!isEventModel(lines, front)) return plain;
+  const opens = new RegExp(DATA_OPENS);
+  const closes = new RegExp(DATA_CLOSES);
+  let inData = false;
+  for (let i = front; i < lines.length; i++) {
+    const line = lines[i] as string;
+    if (!inData) inData = opens.test(line);
+    else if (closes.test(line)) inData = false;
+    else plain[i] = true;
+  }
+  return plain;
 }
 
 interface Compiled {
@@ -177,7 +222,7 @@ function partSpans(text: string, offset: number, parts: { re: RegExp; captures: 
 }
 
 /**
- * The coloured parts of one line outside the front matter. A line that is not a comment line has none.
+ * The coloured parts of one line, when it is not one of the plain lines. A line that is not a comment line has none.
  * A script line longer than the parser reads is a mistake: only the last two rules, which colour the
  * directive and the rest as a comment, are tried on it.
  */
@@ -201,26 +246,14 @@ export function highlightLine(line: string): Span[] {
   return [];
 }
 
-/**
- * Which lines of a source are not coloured whatever they hold: those of the front matter, and those
- * inside a `data … { … }` block of an event model, which the parser does not read as script either.
- */
-export function uncolouredLines(lines: readonly string[]): boolean[] {
-  const front = frontMatterLines(lines);
-  const data = dataBlockLines(lines);
-  return lines.map((_, i) => i < front || data[i] === 'inside');
-}
-
 /** The coloured parts of each line of a source. */
 export function highlightLines(lines: readonly string[]): Span[][] {
-  const plain = uncolouredLines(lines);
+  const plain = plainLines(lines);
   return lines.map((line, i) => (plain[i] ? [] : highlightLine(line)));
 }
 
-/** The scope of the front matter, inside which nothing is coloured. */
-const FRONT_MATTER_SCOPE = 'meta.front-matter.mermaid-stepper';
-/** The scope of a `data … { … }` block of an event model, inside which nothing is coloured. */
-const DATA_BLOCK_SCOPE = 'meta.data-block.mermaid-stepper';
+/** The scope of the lines before the diagram's first, and of the whole of an event model: where the plain lines are. */
+const HEAD_SCOPE = 'meta.head.mermaid-stepper';
 
 /** The TextMate scope of each kind. The site's highlighter themes give each the colour of its kind (script-colours.ts). */
 export const SCOPES: Record<Kind, string> = {
@@ -247,29 +280,43 @@ const tmCaptures = (captures: Record<number, Capture>): Record<string, TextMateC
     ]),
   );
 
+/** A pattern for the start of a line, as one for the place it is tried at. */
+const here = (line: string): string => line.replace(/^\^/, '');
+
 /**
  * The rules as a TextMate grammar that Shiki injects into its Mermaid grammar (the scope of a ```mermaid
  * block), ahead of Mermaid's own rules: a script line takes these colours whatever the diagram type, and
- * the other lines keep Mermaid's. In the front matter, the rules do not apply, nor inside a `data … { … }`
- * block of an event model (from the line that starts with `eventmodeling` to the end of the block; the
- * highlighter of the code blocks has no grammar of its own for event models).
+ * the other lines keep Mermaid's.
+ *
+ * In the plain lines, the rules do not apply. They are found as plainLines() finds them, by a part that
+ * covers the lines from the top of the source up to the diagram's first line, and an event model to its
+ * end. (It does not begin on a first line that is another diagram's: it would end where it began, which
+ * TextMate takes for an endless loop.)
  */
 export function scriptGrammar() {
+  const rules = RULES.map((rule) => ({ match: rule.match, captures: tmCaptures(rule.captures) }));
+  const ruled = { 0: { patterns: rules } };
   return {
     name: 'mermaid-stepper-script',
     scopeName: 'mermaid-stepper.script.injection',
     injectTo: ['markdown.mermaid.codeblock'],
-    injectionSelector: `L:markdown.mermaid.codeblock -${FRONT_MATTER_SCOPE} -${DATA_BLOCK_SCOPE}`,
+    injectionSelector: `L:markdown.mermaid.codeblock -${HEAD_SCOPE}`,
     repository: {},
     patterns: [
-      { begin: '\\A---\\s*$', end: '^---\\s*$', name: FRONT_MATTER_SCOPE, patterns: [] },
-      // The data blocks open and close as the parser reads them (dataBlockLines in data-block.ts).
       {
-        begin: '^\\s*eventmodeling(?=[\\s;]|$)',
-        end: '(?!)',
-        patterns: [{ begin: DATA_BLOCK.source, end: `(?=${DATA_BLOCK_END.source})`, name: DATA_BLOCK_SCOPE, patterns: [] }],
+        begin: `\\A(?=${[FRONT_MATTER, EVENT_MODEL, BEFORE_DIAGRAM].map(here).join('|')})`,
+        end: `^(?!${here(BEFORE_DIAGRAM)})(?!${here(EVENT_MODEL)})`,
+        applyEndPatternLast: true,
+        name: HEAD_SCOPE,
+        patterns: [
+          { begin: `\\A${here(FRONT_MATTER)}`, end: FRONT_MATTER, patterns: [] },
+          // The lines of a directive are coloured as any other: those that start with "%%" are comments.
+          { begin: `${DIRECTIVE_OPENS}.*$`, beginCaptures: ruled, end: `^.*${DIRECTIVE_CLOSES}.*$`, endCaptures: ruled, patterns: rules },
+          { begin: EVENT_MODEL, end: '(?!)', patterns: [{ begin: DATA_OPENS, end: DATA_CLOSES, patterns: [] }, ...rules] },
+          ...rules,
+        ],
       },
-      ...RULES.map((rule) => ({ match: rule.match, captures: tmCaptures(rule.captures) })),
+      ...rules,
     ],
   };
 }

@@ -1,5 +1,5 @@
 ---
-description: The mistakes mermaid-stepper reports in a script, what each does to the diagram, which ones parse() finds, the five lines that break Mermaid, and the reserved words.
+description: The mistakes mermaid-stepper reports in a script, what each does to the diagram, which ones parse() finds, the lines that break Mermaid, and the reserved words.
 ---
 
 # Mistakes

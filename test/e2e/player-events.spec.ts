@@ -49,3 +49,21 @@ test('when a diagram with a mistake that keeps it animated opens, its ready even
   const ready = await page.evaluate(() => window.events.find((e) => e.type === 'ready')!.detail);
   expect(ready).toEqual({ total: 1, errors: [{ kind: 'unknown-node', line: 5, message: expect.stringMatching(/nowhere/) }] });
 });
+
+test('when a diagram opens with mistakes that keep it animated, no error event is sent for them; a step pushed without a mistake sends none, and one pushed with a mistake sends one, with every mistake of the diagram', async ({ page, site }) => {
+  const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b\n  %% @do X -> nowhere';
+  await site.open(scriptPage({ diagrams: [source] }));
+  await waitForDiagrams(page);
+  await expect.poll(() => page.evaluate(() => window.events.filter((e) => e.type === 'ready').length)).toBe(1);
+  const errors = () => page.evaluate(() => window.events.filter((e) => e.type === 'error').map((e) => (e.detail.errors as { kind: string }[]).map((m) => m.kind)));
+  const push = (step: { name: string; do: string[] }) => page.evaluate((s) => window.mermaidStepper.players[0]!.push(s), step);
+  expect(await errors(), 'when it opens').toEqual([]);
+  await page.locator('#d1 [data-ms-part="next"]').click();
+  await push({ name: 'fine', do: ['X -> a'] });
+  expect(await page.evaluate(() => window.mermaidStepper.players[0]!.state.total)).toBe(2);
+  expect(await errors(), 'after a step without a mistake').toEqual([]);
+  await push({ name: 'ghost', do: ['NOBODY -> a'] });
+  expect(await errors(), 'after a step with one').toEqual([['unknown-node', 'unknown-item']]);
+  await push({ name: 'fine again', do: ['X -> b'] });
+  expect(await errors(), 'after another without one').toEqual([['unknown-node', 'unknown-item']]);
+});

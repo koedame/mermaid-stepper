@@ -157,7 +157,7 @@ A diagram is animated when its first line starts with one of the words below (af
 
 ## The script
 
-A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@word`, a space, and the rest of the line. Line numbers in error messages count from the first line of the source Mermaid reads.
+A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@word`, a space, and the rest of the line. In an agentflow, write a space between `%%` and `@` on a line that is not indented: Mermaid 12 cannot read a line that starts with `%%@` there. Line numbers in error messages count from the first line of the source Mermaid reads.
 
 Where a script names a part of the diagram (a node, a subgraph, a task, a message…), it writes its ID (`cache`), its text in quotes as it is drawn (`"Make tea"`; `\"` for a quote mark inside), or, in the types that number their parts, its number in the order written (`#3`, and `#3..#5` or `#3..` where several parts are listed). In the types that do not number their parts (flowcharts and the other types of 0.2.0), `#3` is an ID, as before. What each type's parts are, and what `#n` counts, is in [the syntax page](./docs/syntax.md#parts-of-each-type).
 
@@ -250,6 +250,11 @@ These are reported, and a diagram that has one is left as Mermaid drew it:
 3. A bare `%%` line with nothing after it.
 4. A script line at the start of a line inside the front matter (between the `---` lines at the top). Mermaid reads the front matter as YAML and cannot read a line that starts with `%%`. In the front matter, `%% @` in an indented line, a YAML comment or a quoted value is YAML text: it is neither read as script nor listed.
 5. A script line inside a `data … { … }` block of an event modeling diagram: Mermaid 12 draws it as text in the box.
+
+These two are not reported:
+
+- A script line inside a `%%{…}%%` directive that has several lines: Mermaid drops the whole directive without a word, or does not draw the diagram. Write the script after it.
+- In an agentflow, a line that starts with `%%@`: Mermaid 12 cannot read it. Write `%% @`.
 
 ### Mistakes
 

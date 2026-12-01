@@ -56,4 +56,48 @@ for (const way of WAYS) {
     expect([few.total, many.total], 'every push is added').toEqual([1 + SMALL, 1 + LARGE]);
     expect(ratio, said).toBeLessThanOrEqual(MOST);
   });
+
+  test(`when ${way.what}, a push after ${LARGE} steps works out no more than one after ${SMALL}: the steps before it are not played and planned again`, async ({ page, site }) => {
+    await site.open(scriptPage({
+      diagrams: [source],
+      init: { startOnLoad: false, maxTextSize: 1_000_000 },
+      script: 'mermaid.run().then(() => { window.done = true; });',
+    }));
+    await waitForDone(page);
+    const r = await page.evaluate(({ small, large, make }) => {
+      const player = window.mermaidStepper.players[0]!;
+      const step = new Function('i', `return ${make}`) as (i: number) => Parameters<typeof player.push>[0];
+      // What is worked out is kept in maps and sets: those made, read and written are counted, by the page's own.
+      let work = 0;
+      const globals = window as unknown as Record<string, new (...args: unknown[]) => object>;
+      for (const name of ['Map', 'Set']) {
+        const Own = globals[name]!;
+        globals[name] = class extends Own {
+          constructor(...args: unknown[]) {
+            super(...args);
+            work++;
+          }
+        };
+        const proto = Own.prototype as Record<string, (...args: unknown[]) => unknown>;
+        for (const method of ['get', 'set', 'has', 'add']) {
+          const own = proto[method];
+          if (own) proto[method] = function (this: unknown, ...args: unknown[]) { work++; return own.apply(this, args); };
+        }
+      }
+      /** The diagram has a step before the first one pushed. */
+      const push = () => player.push(step(player.state.total - 1));
+      /** The work of the two pushes after `n` steps: two, so that a step that shows a part is compared with one that does too. */
+      const after = (n: number) => {
+        while (player.state.total < n) push();
+        work = 0;
+        for (let k = 0; k < 2; k++) push();
+        return work;
+      };
+      return { small: after(small), large: after(large), total: player.state.total, errors: player.errors.map((e) => e.kind) };
+    }, { small: SMALL, large: LARGE, make: way.step });
+    expect(r.errors).toEqual([]);
+    expect(r.total).toBe(LARGE + 2);
+    expect(r.small, 'maps and sets made, read and written by two pushes').toBeGreaterThan(0);
+    expect(r.large, `maps and sets made, read and written by two pushes: ${r.small} after ${SMALL} steps`).toBeLessThanOrEqual(r.small * 1.25);
+  });
 }

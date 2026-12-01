@@ -130,7 +130,7 @@ Go through these five before writing a line. When the motion does not match what
 
 ## Cheat sheet
 
-A script line is a line of its own: indentation, `%%`, `@directive`, a space, then its text. Name a part by its ID, by its text in quotes as drawn (`"Make tea"`), or, in a sequence diagram, a Gantt chart, a user journey, a timeline, a git graph, a kanban board, a pie, XY, quadrant, radar or packet chart or a Sankey diagram, by its number in the order written (`#3`; `#3..#5` or `#3..` in a list). A user journey, a timeline and the charts other than radar and Venn have no IDs: use quotes or numbers there. In flowcharts and the other types of 0.2.0, `#3` is an ID. With every `%% @` line removed, the rest must be valid Mermaid.
+A script line is a line of its own: indentation, `%%`, `@directive`, a space, then its text. Write it with a space after `%%` (`%% @step`): in an agentflow, Mermaid 12 cannot read a line that starts with `%%@`. Name a part by its ID, by its text in quotes as drawn (`"Make tea"`), or, in a sequence diagram, a Gantt chart, a user journey, a timeline, a git graph, a kanban board, a pie, XY, quadrant, radar or packet chart or a Sankey diagram, by its number in the order written (`#3`; `#3..#5` or `#3..` in a list). A user journey, a timeline and the charts other than radar and Venn have no IDs: use quotes or numbers there. In flowcharts and the other types of 0.2.0, `#3` is an ID. With every `%% @` line removed, the rest must be valid Mermaid.
 
 In a mindmap, a tree view, an Ishikawa diagram, a C4 diagram, an event model and a Wardley map, `#3` is a number too: nodes, files and folders, causes, relations, frames and components, in the order written. A tree view, an Ishikawa diagram, an event model and a Wardley map have no IDs (use quotes or numbers; a tree view's folder is quoted without its `/`); every part of an architecture diagram has an ID, and `#3` there is an ID.
 
@@ -215,6 +215,8 @@ Any other second word is the node the item appears at. If a node's ID is one of 
 3. A line that is only `%%`
 4. A script line inside the front matter (between the `---` lines at the top); put it after the closing `---`
 5. A script line inside a `data … { … }` block of an event modeling diagram (Mermaid 12 draws it as text)
+
+Nor these two, which are not reported: a script line inside a `%%{…}%%` directive that has several lines (Mermaid drops the directive without a word, or does not draw the diagram; put it after), and `%%@` at the start of a line in an agentflow (Mermaid 12 cannot read it; write `%% @`).
 
 ## What the effects mean
 
