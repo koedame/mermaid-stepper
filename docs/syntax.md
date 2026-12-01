@@ -20,7 +20,7 @@ flowchart LR
 
 ## Lines
 
-- A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@` and a directive name, then a space and the rest of the line. Spaces around the rest are dropped. Anything other than a space right after the name is part of the name: `@step:Go` is the unknown directive `@step:Go`.
+- A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@` and a directive name, then a space and the rest of the line. Spaces around the rest are dropped. Anything other than a space right after the name is part of the name: `@step:Go` is the unknown directive `@step:Go`. In an agentflow, write a space between `%%` and `@` on a line that is not indented: Mermaid 12 cannot read a line that starts with `%%@` there, and does not draw the diagram.
 - Lines that do not start with `%% @` are not part of the script: they are Mermaid, or ordinary comments.
 - A source with no `%% @` anywhere is not a scripted diagram. mermaid-stepper leaves it alone and reports nothing.
 - Directives and events name the parts of a diagram (nodes, and the other parts a type has) by their ID, by their text in quotes, or by their number: see [Naming parts](#naming-parts).
@@ -343,6 +343,11 @@ data ItemData {
   name: string
 }
 ```
+
+These two are not reported:
+
+- A script line inside a directive that has several lines, between the line with `%%{` and the line with `}%%`, indented or not. Mermaid then drops the whole directive without a word and draws the diagram without its settings, or does not draw it at all (an ordinary comment there does the same). Write the script after the directive.
+- In an agentflow, a line that starts with `%%@`, with no indentation and no space. Mermaid 12 cannot read it, and does not draw the diagram. Write `%% @`.
 
 ## Mistakes
 

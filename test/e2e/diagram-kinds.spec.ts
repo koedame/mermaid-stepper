@@ -1,6 +1,7 @@
 import { test, expect, waitForDone, waitForProcessed } from './support/fixtures';
 import { scriptPage } from './support/pages';
 import { KIND_EXAMPLES, kindExample, withLines, withOptions, withoutScript } from './support/examples';
+import { KINDS_FROM_12 } from './support/plain-draw';
 
 /** The Mermaid series a project tests, from its alias (mermaid-11-min is 11). */
 const seriesOf = (alias: string) => Number(/^mermaid-(\d+)/.exec(alias)?.[1]);
@@ -203,7 +204,7 @@ for (const k of KIND_EXAMPLES) {
     for (const t of lit) expect(t.contrast, `step ${t.step}: "${t.text}" in ${t.node}`).toBeGreaterThanOrEqual(4.5);
   });
 
-  test(`when Mermaid alone draws the ${k.name} example and the same source without its script lines, each on a fresh page, the two drawings are the same`, async ({ page, site }) => {
+  test(`when Mermaid alone draws the ${k.name} example and the same source without its script lines, each on a fresh page, the two drawings are the same`, async ({ page, site, mermaid }) => {
     // Mermaid numbers class nodes across drawings, and draws some outlines with random curves unless it is given a seed.
     const draw = async (text: string) => {
       await site.open(scriptPage({
@@ -218,6 +219,8 @@ for (const k of KIND_EXAMPLES) {
     const withScript = await draw(source);
     const without = await draw(withoutScript(source));
     expect(withScript.length).toBeGreaterThan(0);
+    // Two failures are the same only where the list says that this Mermaid cannot draw the example.
+    expect(without.startsWith('failed'), without.slice(0, 200)).toBe(seriesOf(mermaid) < 12 && KINDS_FROM_12.includes(k.file));
     expect(withScript).toBe(without);
   });
 

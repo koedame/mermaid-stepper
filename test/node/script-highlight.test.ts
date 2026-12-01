@@ -10,7 +10,7 @@ import { parse } from '../../src/script/parse.js';
 import type { ScriptEvent } from '../../src/script/types.js';
 import { DIRECTIVES, EFFECTS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES } from '../../src/script/vocabulary.js';
 import { marksOf, MARK_LETTERS, SAMPLES } from '../../site/.vitepress/script-samples.js';
-import { FLAG_MARKS, FORMS, highlightLine, highlightLines, ITEM_EVENT_FORMS, KEY, KINDS, PART_EVENT_WORDS, RULES, type Kind } from '../../site/.vitepress/theme/script-highlight.js';
+import { FLAG_MARKS, FORMS, highlightLine, highlightLines, ITEM_EVENT_FORMS, KEY, KINDS, PART_EVENT_WORDS, plainLines, RULES, type Kind } from '../../site/.vitepress/theme/script-highlight.js';
 import { LIMITS } from '../../src/script/types.js';
 import { slowGrowth } from '../support/long-lines.js';
 import { codeBlocks } from '../support/markdown.js';
@@ -151,6 +151,30 @@ describe('the colours of script lines', () => {
     expect(highlightLines(lines)[3]?.map((s) => s.kind)).toEqual(['directive', 'directive', 'name']);
   });
 
+  test('when a source is coloured, the script lines that take no colour outside the front matter are exactly those the parser lists as script-in-data', () => {
+    // Every source of up to five of these lines (four after front matter), and a script line at its end.
+    const LINES = ['eventmodeling', 'flowchart LR', 'data A {', '  data B{ ', 'data { x }', '  } x', '%% @step s', '%% memo', '', '%%{init: {', '}}%%', '%%{init: {}}%%'];
+    const FRONT = ['---', 'title: data A {', '---'];
+    const wrong: string[] = [];
+    let inData = 0;
+    let coloured = 0;
+    for (const body of sequences(LINES, 5)) {
+      for (const front of body.length === 5 ? [[]] : [[], FRONT]) {
+        const lines = [...front, ...body, '%% @step last'];
+        const listed = new Set(parse(lines.join('\n')).errors.filter((e) => e.kind === 'script-in-data').map((e) => e.line));
+        highlightLines(lines).forEach((spans, i) => {
+          if (i < front.length || !/^\s*%%\s*@/.test(lines[i] as string)) return;
+          if (listed.has(i + 1)) inData++;
+          else coloured++;
+          if ((spans.length === 0) !== listed.has(i + 1) && wrong.length < 10) wrong.push(`line ${i + 1} of ${JSON.stringify(lines)}: ${spans.length} colours, ${listed.has(i + 1) ? 'in' : 'not in'} a data block for the parser`);
+        });
+      }
+    }
+    expect(wrong).toEqual([]);
+    expect(inData, 'script lines in a data block').toBeGreaterThan(1000);
+    expect(coloured, 'script lines out of one').toBeGreaterThan(1000);
+  }, 60_000);
+
   test('when the examples of the website, the docs and the skill are coloured, no line of a script without mistakes has a part in the comment colour', () => {
     const files = [
       ...readdirSync(path.join(ROOT, 'examples')).map((f) => `examples/${f}`),
@@ -181,6 +205,44 @@ describe('the colours of script lines', () => {
   });
 });
 
+/** The lines (1-based) the parser says are script lines inside a data block. */
+function scriptInData(source: string): number[] {
+  return parse(source)
+    .errors.filter((e) => e.kind === 'script-in-data')
+    .flatMap((e) => (e.line === null ? [] : [e.line]));
+}
+
+/** The lines (1-based) of `source` that are directive lines inside a data block as the highlighter reads them. */
+function directivesInside(source: string): number[] {
+  const lines = source.split('\n');
+  const plain = plainLines(lines);
+  return lines.flatMap((text, i) => (plain[i] && /^\s*%%\s*@/.test(text) ? [i + 1] : []));
+}
+
+const SOURCES: [string, string][] = [
+  ['a block with a script line in it', ['eventmodeling', 'tf 01 cmd A [[D]]', 'data D {', '  %% @step s', '  id: string', '}', '%% @step t'].join('\n')],
+  ['a block with no script line', ['eventmodeling', 'tf 01 cmd A [[D]]', 'data D {', '  id: string', '}', '%% @step t', '%% @do focus #1'].join('\n')],
+  ['two blocks, the second with a script line', ['eventmodeling', 'data D {', '  a: 1', '}', '%% @step a', 'data E {', '  %% @do focus #1', '}'].join('\n')],
+  ['a commented-out opening line', ['eventmodeling', '%% data D {', '%% @step s', '  %% @step u', '}'].join('\n')],
+  ['front matter that looks like a block', ['---', 'title: data x {', '---', 'eventmodeling', '%% @step s'].join('\n')],
+  ['a block in a diagram of another kind', ['flowchart LR', 'data D {', '%% @step s', '}'].join('\n')],
+  ['a block that is never closed', ['eventmodeling', 'data D {', '  %% @step s', '  %% @do focus #1'].join('\n')],
+];
+
+describe('data blocks of an event model', () => {
+  test.each(SOURCES)('when the source is %s, the highlighter reads as inside the block the lines the parser calls script-in-data', (_name, source) => {
+    expect(directivesInside(source)).toEqual(scriptInData(source));
+  });
+
+  test('when the diagram is not an event model, no line is inside a block', () => {
+    expect(plainLines(['flowchart LR', 'data D {', '  a', '}'])).toEqual([false, false, false, false]);
+  });
+
+  test('when a block opens and closes, the lines in it are told apart from the opening line, the closing line and those outside', () => {
+    expect(plainLines(['eventmodeling', 'data D {', '  id: string', '}', 'tf 01 cmd A [[D]]'])).toEqual([false, false, true, false, false]);
+  });
+});
+
 /** The starts of the script lines each rule reads, for a long line of hostile characters after each. */
 const HEADS = [
   ...DIRECTIVES.map((d) => `%% @${d} `),
@@ -207,6 +269,12 @@ describe('long lines', () => {
     // All the rules run on each line: a run of them is judged by how it grows from 100 ms on (one
     // that took the square of the line went from 31 ms at 4,000 characters to 434 ms at 16,000).
     expect(slowGrowth((line) => rules.map((re) => re.exec(line)), HEADS, { noise: 100 })).toEqual([]);
+  }, 300_000);
+
+  test('when a long run of hostile characters follows the start of a line that tells where the plain lines are, they are found in time in proportion to its length', () => {
+    // The line as the first of the source, as one of a directive before an event model, and as one of an event model, out of and in a data block.
+    const find = (line: string) => [[line], ['%%{', line, '}}%%', 'eventmodeling'], ['eventmodeling', line], ['eventmodeling', 'data A {', line]].map((lines) => plainLines(lines));
+    expect(slowGrowth(find, ['', '---', '%%', '%%{', '}', '}}%%', 'eventmodeling', 'data', 'data ', 'data A {', 'data {'])).toEqual([]);
   }, 300_000);
 
   test('when a script line is longer than the parser takes, it is a mistake: the directive is coloured, the rest of it is in the comment colour, and colouring it takes time in proportion to its length', () => {

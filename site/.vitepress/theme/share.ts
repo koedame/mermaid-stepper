@@ -7,6 +7,14 @@
 export const MAX_SOURCE = 50_000;
 /** A compressed link never needs to unpack to more than this; more is not a source. */
 export const MAX_BYTES = MAX_SOURCE * 4;
+/**
+ * A longer link is not read at all. The largest source takes 150,000 bytes (three for each character). Where
+ * nothing can be shortened, a compressor writes the bytes as they are, with five more for each block, or at
+ * worst with nine bits for each byte: 168,750 bytes, or 225,000 characters of base64url. This is longer.
+ */
+export const MAX_LINK = Math.ceil((MAX_BYTES * 4) / 3);
+/** What the fragment of a link starts with; the rest of it is the source. */
+const PREFIX = '#code=';
 
 function toBase64Url(bytes: Uint8Array): string {
   let text = '';
@@ -21,14 +29,22 @@ function fromBase64Url(text: string): Uint8Array<ArrayBuffer> {
 
 export async function encodeSource(source: string): Promise<string> {
   const stream = new Blob([source]).stream().pipeThrough(new CompressionStream('deflate-raw'));
-  return `#code=${toBase64Url(new Uint8Array(await new Response(stream).arrayBuffer()))}`;
+  return `${PREFIX}${toBase64Url(new Uint8Array(await new Response(stream).arrayBuffer()))}`;
+}
+
+/** Whether a fragment is that of a link, one that can be read or not. */
+export function isLink(hash: string): boolean {
+  return hash.startsWith(PREFIX);
 }
 
 /** The source in a `#code=` fragment, or `null` when the fragment holds none. Throws when it cannot be read. */
 export async function decodeSource(hash: string): Promise<string | null> {
-  const m = /^#code=([A-Za-z0-9_-]+)$/.exec(hash);
-  if (!m) return null;
-  const reader = new Blob([fromBase64Url(m[1] as string)]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+  if (!isLink(hash)) return null;
+  const code = hash.slice(PREFIX.length);
+  if (code.length > MAX_LINK) throw new Error('the link is longer than one to a diagram can be');
+  // A link that lost a part, or picked up a character on its way, is a link that cannot be read, not a page opened without one.
+  if (!/^[A-Za-z0-9_-]+$/.test(code)) throw new Error('the link is not complete, or has a character that links do not have');
+  const reader = new Blob([fromBase64Url(code)]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
   const parts: Uint8Array<ArrayBuffer>[] = [];
   let size = 0;
   for (;;) {

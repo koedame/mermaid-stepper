@@ -1,14 +1,16 @@
 import { describe, expect, test } from 'vitest';
 import { parse } from '../../src/script/parse.js';
-import { buildTimeline, TimelinePlayer } from '../../src/script/timeline.js';
+import { buildTimeline, TimelinePlayer, type World } from '../../src/script/timeline.js';
 import { Planner, planSteps, addEffects, usedEffects } from '../../src/player/plan.js';
 import type { Script } from '../../src/script/types.js';
 
-/** A script with moves, a copy, an ending, a note, and bars that run past the last step. */
+/** A script with moves, a copy, an ending, a note, bars that run past the last step, and at each step a node with two items, whose order counts. */
 const SOURCE = [
   'flowchart LR',
   '  a --> b --> c',
   '  %% @item A at=a',
+  '  %% @item D at=c',
+  '  %% @item E at=c',
   '  %% @step one',
   '  %% @do A -> b',
   '  %% @do busy b 3 working',
@@ -19,16 +21,17 @@ const SOURCE = [
   '  %% @do A -> c not a',
   '  %% @do B a -> b',
   '  %% @step four',
-  '  %% @do copy A as C to a',
+  '  %% @do A copy C -> a',
   '  %% @do busy a 2',
   '  %% @step five',
-  '  %% @do end A',
-  '  %% @do flag a done',
+  '  %% @do A end',
+  '  %% @do flag a ok',
 ].join('\n');
 
 function read(): Script {
-  const { script } = parse(SOURCE);
-  if (!script) throw new Error('no script');
+  const { script, errors } = parse(SOURCE);
+  // A line that cannot be read would leave its event out of every comparison below.
+  if (!script || errors.length > 0) throw new Error(`the script has mistakes: ${JSON.stringify(errors)}`);
   return script;
 }
 
@@ -64,6 +67,49 @@ describe('adding a step to a script that is played out', () => {
     });
     // `busy b 3` from step 1, `busy c 10` from step 2, `busy a 2` from step 4.
     expect(counts).toEqual([[1], [2, 1], [3, 2], [3, 3, 1], [3, 4, 2]]);
+  });
+
+  test('when a step is played and planned, none of the steps and plans before it, and of the worlds before the last, is read again or changed', () => {
+    const script = read();
+    const timeline = new TimelinePlayer({ ...script, steps: [] });
+    const planner = new Planner();
+    /** Makes asking which entries a list has (`in`, `for … in`, Object.keys), which takes none of them, a failure too. */
+    const counted = <T extends object>(list: T, what: string): T => {
+      const asked = (): never => { throw new Error(`${what} are looked through`); };
+      return new Proxy(list, { has: (own, key) => (/^\d+$/.test(String(key)) ? asked() : Reflect.has(own, key)), ownKeys: asked });
+    };
+    Object.assign(timeline, { worlds: counted(timeline.worlds, 'the worlds'), steps: counted(timeline.script.steps, 'the steps') });
+    Object.assign(planner, { plans: counted(planner.plans, 'the plans') });
+    /** Makes taking an entry of a list, or putting another in its place, a failure that names it: to read or to change what is in it, it has to be taken. */
+    const seal = (list: readonly unknown[], k: number, what: string) => {
+      const touched = (): never => { throw new Error(`${what} ${k} is read again or changed`); };
+      Object.defineProperty(list, k, { get: touched, set: touched, configurable: true, enumerable: true });
+    };
+    /** Each world, plan and step as it was when it was made, by which a change made to it without taking it from its list is seen. */
+    const made: { what: string; now: unknown; was: unknown }[] = [];
+    const keep = (what: string, now: unknown) => made.push({ what, now, was: structuredClone(now) });
+    const unchanged = (when: string) => { for (const m of made) expect(m.now, `${m.what}, ${when}`).toEqual(m.was); };
+    keep('the world 0', timeline.worlds[0]);
+    script.steps.forEach((step, k) => {
+      const before = timeline.worlds[k] as never;
+      const done = timeline.play(step);
+      unchanged(`after step ${k} is played`);
+      keep(`the step ${k}`, done);
+      keep(`the world ${k + 1}`, timeline.worlds[k + 1]);
+      planner.add(done, before, timeline.worlds[k + 1] as never);
+      unchanged(`after step ${k} is planned`);
+      keep(`the plan ${k}`, planner.plans[k]);
+      seal(timeline.worlds, k, 'the world');
+      seal(planner.plans, k, 'the plan');
+      seal(timeline.script.steps, k, 'the step');
+    });
+    unchanged('at the end');
+    for (const world of made.filter((m) => m.what.startsWith('the world'))) expect(Math.max(...[...(world.was as World).queues.values()].map((q) => q.length)), `${world.what}: items at one node`).toBeGreaterThan(1);
+    expect(timeline.errors).toEqual([]);
+    expect(planner.plans).toHaveLength(script.steps.length);
+    // What the last step leaves is what the whole script leaves.
+    expect(timeline.worlds[script.steps.length]).toEqual(buildTimeline(script).worlds[script.steps.length]);
+    expect(planner.busy).toEqual(planSteps(script, buildTimeline(script).worlds).busy);
   });
 
   test('when effects are added one step at a time, they are those of the whole script', () => {
