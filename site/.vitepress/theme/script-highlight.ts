@@ -11,7 +11,7 @@
 // exactly when the parser can read it as one. The rest of a directive the parser cannot read, an unknown
 // directive and any other comment line are in the comment colour. The word lists come from the parser's
 // own (vocabulary.ts); the tests check that the groups below cover them.
-import { DATA_BLOCK, DATA_BLOCK_END, dataBlockLines } from '../../../src/script/parse.js';
+import { DATA_BLOCK, DATA_BLOCK_END, dataBlockLines } from './data-block.js';
 import { LIMITS } from '../../../src/script/types.js';
 import { DIRECTIVES, EFFECTS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES, type Directive } from '../../../src/script/vocabulary.js';
 
@@ -263,7 +263,7 @@ export function scriptGrammar() {
     repository: {},
     patterns: [
       { begin: '\\A---\\s*$', end: '^---\\s*$', name: FRONT_MATTER_SCOPE, patterns: [] },
-      // The data blocks open and close as the parser reads them (dataBlockLines in src/script/parse.ts).
+      // The data blocks open and close as the parser reads them (dataBlockLines in data-block.ts).
       {
         begin: '^\\s*eventmodeling(?=[\\s;]|$)',
         end: '(?!)',
