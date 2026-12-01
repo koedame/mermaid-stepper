@@ -19,6 +19,10 @@ import { parse } from '../../src/script/parse';
  * The other is a C4 diagram, whose ground is now taken from the page and not from the blue most
  * of its elements have, so that a note and an outline can be read on a dark page: `--ms-surface`,
  * `--ms-ink` and `--ms-muted` are not held equal for it. Its SVG is.
+ * The third is a Sankey diagram: the points that outline a flow, and so the way an item turns along
+ * it, changed after 0.3.0 (8 to 48 points along each flow, where 0.3.0 gave 9 to 49: the count was of
+ * segments), so it is not compared with 0.3.0 here. That this version draws it as the version before
+ * sequence diagrams could ride messages did was checked by comparing the two builds once.
  */
 
 const BASELINE = 'test/e2e/support/baseline/mermaid-stepper-0.3.0.min.js';
@@ -93,6 +97,7 @@ test('when the sample sequence diagram of 0.3.0 is drawn, its text colour was a 
 for (const { where, source, init } of CASES) {
   test(`when ${where} is shown at every step and at several points of each step, the SVG and the colours of the player are the same as with 0.3.0`, async ({ page, site, mermaid }) => {
     const kind = parse(source).script?.kind;
+    test.skip(kind === 'sankey', 'The points that outline a Sankey flow changed after 0.3.0 on purpose');
     test.skip(MERMAID_12.has(kind ?? '') && mermaid.startsWith('mermaid-11'), 'Mermaid 11 does not have this kind of diagram');
     // The colours that are taken on purpose from somewhere else than in 0.3.0 (see the top of this file).
     const except = kind === 'sequenceDiagram' ? ['--ms-ink', '--ms-muted'] : kind === 'c4' ? ['--ms-surface', '--ms-ink', '--ms-muted'] : [];
