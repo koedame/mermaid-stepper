@@ -6,10 +6,12 @@
 // line on the site, and the lines in script-samples.ts, the same way.
 //
 // The rules read a line as the parser does (src/script/parse.ts and event.ts): a script line is a whole
-// line of its own, outside the front matter, without "%%{", and an `@do` line is coloured as an event
+// line of its own, outside the front matter and the data blocks of an event model (whose lines Mermaid 12
+// draws as text), without "%%{", and an `@do` line is coloured as an event
 // exactly when the parser can read it as one. The rest of a directive the parser cannot read, an unknown
 // directive and any other comment line are in the comment colour. The word lists come from the parser's
 // own (vocabulary.ts); the tests check that the groups below cover them.
+import { DATA_BLOCK, DATA_BLOCK_END, dataBlockLines } from './data-block.js';
 import { LIMITS } from '../../../src/script/types.js';
 import { DIRECTIVES, EFFECTS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, OPTION_NAMES, type Directive } from '../../../src/script/vocabulary.js';
 
@@ -199,14 +201,26 @@ export function highlightLine(line: string): Span[] {
   return [];
 }
 
+/**
+ * Which lines of a source are not coloured whatever they hold: those of the front matter, and those
+ * inside a `data … { … }` block of an event model, which the parser does not read as script either.
+ */
+export function uncolouredLines(lines: readonly string[]): boolean[] {
+  const front = frontMatterLines(lines);
+  const data = dataBlockLines(lines);
+  return lines.map((_, i) => i < front || data[i] === 'inside');
+}
+
 /** The coloured parts of each line of a source. */
 export function highlightLines(lines: readonly string[]): Span[][] {
-  const front = frontMatterLines(lines);
-  return lines.map((line, i) => (i < front ? [] : highlightLine(line)));
+  const plain = uncolouredLines(lines);
+  return lines.map((line, i) => (plain[i] ? [] : highlightLine(line)));
 }
 
 /** The scope of the front matter, inside which nothing is coloured. */
 const FRONT_MATTER_SCOPE = 'meta.front-matter.mermaid-stepper';
+/** The scope of a `data … { … }` block of an event model, inside which nothing is coloured. */
+const DATA_BLOCK_SCOPE = 'meta.data-block.mermaid-stepper';
 
 /** The TextMate scope of each kind. The site's highlighter themes give each the colour of its kind (script-colours.ts). */
 export const SCOPES: Record<Kind, string> = {
@@ -236,17 +250,25 @@ const tmCaptures = (captures: Record<number, Capture>): Record<string, TextMateC
 /**
  * The rules as a TextMate grammar that Shiki injects into its Mermaid grammar (the scope of a ```mermaid
  * block), ahead of Mermaid's own rules: a script line takes these colours whatever the diagram type, and
- * the other lines keep Mermaid's. In the front matter, the rules do not apply.
+ * the other lines keep Mermaid's. In the front matter, the rules do not apply, nor inside a `data … { … }`
+ * block of an event model (from the line that starts with `eventmodeling` to the end of the block; the
+ * highlighter of the code blocks has no grammar of its own for event models).
  */
 export function scriptGrammar() {
   return {
     name: 'mermaid-stepper-script',
     scopeName: 'mermaid-stepper.script.injection',
     injectTo: ['markdown.mermaid.codeblock'],
-    injectionSelector: `L:markdown.mermaid.codeblock -${FRONT_MATTER_SCOPE}`,
+    injectionSelector: `L:markdown.mermaid.codeblock -${FRONT_MATTER_SCOPE} -${DATA_BLOCK_SCOPE}`,
     repository: {},
     patterns: [
       { begin: '\\A---\\s*$', end: '^---\\s*$', name: FRONT_MATTER_SCOPE, patterns: [] },
+      // The data blocks open and close as the parser reads them (dataBlockLines in data-block.ts).
+      {
+        begin: '^\\s*eventmodeling(?=[\\s;]|$)',
+        end: '(?!)',
+        patterns: [{ begin: DATA_BLOCK.source, end: `(?=${DATA_BLOCK_END.source})`, name: DATA_BLOCK_SCOPE, patterns: [] }],
+      },
       ...RULES.map((rule) => ({ match: rule.match, captures: tmCaptures(rule.captures) })),
     ],
   };

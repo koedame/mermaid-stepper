@@ -6,7 +6,7 @@
 /** Mermaid's own default limit, which mermaid-stepper uses too. */
 export const MAX_SOURCE = 50_000;
 /** A compressed link never needs to unpack to more than this; more is not a source. */
-const MAX_BYTES = MAX_SOURCE * 4;
+export const MAX_BYTES = MAX_SOURCE * 4;
 
 function toBase64Url(bytes: Uint8Array): string {
   let text = '';
@@ -14,7 +14,7 @@ function toBase64Url(bytes: Uint8Array): string {
   return btoa(text).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-function fromBase64Url(text: string): Uint8Array {
+function fromBase64Url(text: string): Uint8Array<ArrayBuffer> {
   const plain = atob(text.replace(/-/g, '+').replace(/_/g, '/'));
   return Uint8Array.from(plain, (c) => c.charCodeAt(0));
 }
@@ -29,7 +29,7 @@ export async function decodeSource(hash: string): Promise<string | null> {
   const m = /^#code=([A-Za-z0-9_-]+)$/.exec(hash);
   if (!m) return null;
   const reader = new Blob([fromBase64Url(m[1] as string)]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
-  const parts: Uint8Array[] = [];
+  const parts: Uint8Array<ArrayBuffer>[] = [];
   let size = 0;
   for (;;) {
     const { done, value } = await reader.read();
@@ -44,4 +44,19 @@ export async function decodeSource(hash: string): Promise<string | null> {
   const text = new TextDecoder('utf-8', { fatal: true }).decode(await new Blob(parts).arrayBuffer());
   if (text.length > MAX_SOURCE) throw new Error(`the link holds more than ${MAX_SOURCE.toLocaleString('en-US')} characters`);
   return text;
+}
+
+/** What the playground opens with for an address fragment: its source, or `null` for the example shown on a plain visit, and a line to show (empty when there is nothing to say). */
+export interface Opening {
+  source: string | null;
+  notice: string;
+}
+
+/** Reads the source of a fragment as the playground opens it: a link that cannot be read shows an example, with one line that says why. */
+export async function openLink(hash: string): Promise<Opening> {
+  try {
+    return { source: await decodeSource(hash), notice: '' };
+  } catch (error) {
+    return { source: null, notice: `This link could not be read (${error instanceof Error ? error.message : String(error)}), so an example is shown instead.` };
+  }
 }

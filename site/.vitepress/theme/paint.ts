@@ -5,7 +5,7 @@
 // and of those only the ones that changed are made again, so typing stays quick in a long source. The
 // lines out of view are a space of the height they have, so that the copy is as tall as the textarea's
 // text. The text is set as text, never parsed as HTML.
-import { frontMatterLines, highlightLine, type Span } from './script-highlight.js';
+import { highlightLine, uncolouredLines, type Span } from './script-highlight.js';
 import type { Lines, Metrics } from './window.js';
 
 export class SourcePaint {
@@ -13,7 +13,8 @@ export class SourcePaint {
   private lines: string[] = [];
   /** The made lines, by their number in the source. */
   private made = new Map<number, HTMLElement>();
-  private front = 0;
+  /** The lines that are not coloured whatever they hold (the front matter, the data blocks of an event model). */
+  private plain: boolean[] = [];
   private drawn: Lines = { first: 0, last: 0 };
   private wanted: Lines = { first: 0, last: 0 };
   private metrics: Metrics = { line: 20, top: 12 };
@@ -35,29 +36,28 @@ export class SourcePaint {
     if (text === this.text) return;
     this.text = text;
     const lines = text.split('\n');
-    const front = frontMatterLines(lines);
+    const plain = uncolouredLines(lines);
     let start = 0;
     let oldEnd = this.lines.length;
     let newEnd = lines.length;
-    // Lines inside the front matter are not coloured, so when it grows or shrinks every line is made again.
-    if (front === this.front) {
-      while (start < oldEnd && start < newEnd && this.lines[start] === lines[start]) start++;
-      while (oldEnd > start && newEnd > start && this.lines[oldEnd - 1] === lines[newEnd - 1]) {
-        oldEnd--;
-        newEnd--;
-      }
+    while (start < oldEnd && start < newEnd && this.lines[start] === lines[start]) start++;
+    while (oldEnd > start && newEnd > start && this.lines[oldEnd - 1] === lines[newEnd - 1]) {
+      oldEnd--;
+      newEnd--;
     }
-    // The made lines that are the same lines, as they are now numbered: those after the change moved by the lines added or removed.
+    // The made lines that are the same lines, as they are now numbered: those after the change moved by
+    // the lines added or removed. A line that went into or out of the front matter or a data block (when
+    // one opens, closes or grows) is made again.
     const delta = newEnd - oldEnd;
     const kept = new Map<number, HTMLElement>();
     for (const [n, el] of this.made) {
-      if (n < start) kept.set(n, el);
-      else if (n >= oldEnd && front === this.front) kept.set(n + delta, el);
+      const now = n < start ? n : n >= oldEnd ? n + delta : -1;
+      if (now >= 0 && plain[now] === this.plain[n]) kept.set(now, el);
       else el.remove();
     }
     this.made = kept;
     this.lines = lines;
-    this.front = front;
+    this.plain = plain;
     this.show(this.wanted);
   }
 
@@ -78,7 +78,7 @@ export class SourcePaint {
       let el = this.made.get(n);
       if (el === undefined) {
         const line = this.lines[n] as string;
-        el = lineElement(line, n < this.front ? [] : highlightLine(line));
+        el = lineElement(line, this.plain[n] ? [] : highlightLine(line));
         this.made.set(n, el);
       }
       if (el === next) next = next.nextSibling;

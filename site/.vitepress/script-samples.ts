@@ -154,6 +154,25 @@ export const SAMPLES: Sample[] = [
     ],
   },
   {
+    name: 'A data block of an event model, whose lines Mermaid 12 draws as text',
+    lines: [
+      ['eventmodeling',
+       '.............'],
+      ['tf 01 cmd A [[D]]',
+       '.. .. ... . .....'],
+      ['data D {',
+       '.... . .'],
+      ['  %% @step In the block',
+       '  .. ..... .. ... .....'],
+      ['  id: string',
+       '  ... ......'],
+      ['}',
+       '.'],
+      ['%% @step Outside it',
+       'DD DDDDD SSSSSSS SS'],
+    ],
+  },
+  {
     name: 'A diagram type that the highlighter of the code blocks has no grammar for',
     lines: [
       ['block-beta',

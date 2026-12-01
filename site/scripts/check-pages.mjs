@@ -5,6 +5,7 @@
 // at a desktop and a phone width, light and dark; with --base <address>, checks that server instead.
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { deflateRawSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { DIST, serve } from './serve.mjs';
 
@@ -134,6 +135,20 @@ for (const address of pages) {
   await page.locator('.ms-playground-diagram [data-ms-part="stage"]').waitFor({ timeout: 30_000 });
   const source = 'flowchart LR\n  a[Start] --> b[End]\n  %% @step Go\n  %% @do A a -> c\n';
   if (await page.evaluate(() => location.hash !== '')) problems.push(`${where}: the address changed before anything was typed`);
+  // A link that cannot be read, and one that unpacks to far more than a source can be (20 MB from some
+  // 20 kB): the example of a plain visit is shown, under one line that says the link could not be read.
+  const example = await page.locator('textarea').inputValue();
+  for (const [what, hash] of [
+    ['a broken link', `#code=${Buffer.from('flowchart LR').toString('base64url')}`],
+    ['a link that unpacks to too much', `#code=${deflateRawSync(Buffer.alloc(20_000_000, 'a')).toString('base64url')}`],
+  ]) {
+    const { page: other } = await open(context, `${where}${hash}`);
+    await other.locator('textarea:not([disabled])').waitFor();
+    const alert = (await other.locator('.ms-playground-alert[role="alert"]').allTextContents()).join('\n');
+    if (!/^This link could not be read \(.*\), so an example is shown instead\.$/.test(alert)) problems.push(`${where}: ${what} does not say in one line that it could not be read (${alert.slice(0, 200)})`);
+    if ((await other.locator('textarea').inputValue()) !== example) problems.push(`${where}: ${what} does not show the example`);
+    await other.close();
+  }
   await page.locator('textarea').fill(source);
   await page.waitForFunction(() => document.querySelector('.ms-playground-mistakes')?.textContent?.includes('unknown-node'), null, { timeout: 10_000 }).catch(() => {
     problems.push(`${where}: a node the diagram does not have is not listed as a mistake`);
@@ -325,6 +340,15 @@ for (const address of pages) {
   const keys = await page.evaluate(() => ({ drawn: window.msDrawn, times: window.msKeys }));
   if (keys.drawn !== 10 || !(await shown())) problems.push(`${where}: 10 keys in a source of 50,000 characters drew ${keys.drawn} lines again, not 10`);
   console.log(`Playground: in a source of 50,000 characters, a key is shown in ${Math.round(keys.times.reduce((a, b) => a + b, 0) / keys.times.length)} ms on average (the longest ${Math.round(Math.max(...keys.times))} ms).`);
+  // A script line inside a data block of an event model is not coloured, the same line after the block
+  // is, and the line in the block takes its colours when the block is no longer opened above it.
+  const coloured = () => page.evaluate((c) => [...document.querySelector(c).children].map((l) => l.querySelectorAll('[class^="ms-hl-"]').length > 0), copy);
+  const model = ['eventmodeling', 'tf 01 cmd A [[D]]', 'data D {', '  %% @step In the block', '}', '%% @step Outside it'];
+  await area.evaluate((t) => { t.scrollTop = 0; });
+  await area.fill(model.join('\n'));
+  if ((await coloured()).join() !== 'false,false,false,false,false,true') problems.push(`${where}: in an event model, the script lines in and after a data block are coloured as ${(await coloured()).join()}`);
+  await area.fill(model.with(1, 'tf 01 cmd A').with(2, '').with(4, '').join('\n'));
+  if (!(await coloured())[3]) problems.push(`${where}: a script line is not coloured once the data block above it is gone`);
   await ctx.close();
 }
 
