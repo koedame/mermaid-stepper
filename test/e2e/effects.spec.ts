@@ -88,6 +88,38 @@ test('when a script uses every effect, each one is drawn on the diagram at its s
   expect(site.problems).toEqual([]);
 });
 
+test('when a step moves nothing along a line, its number in the overview is put at the bottom left corner of the box of the first part it lights, and a second such step on that part is put next to it', async ({ page, site }) => {
+  const source = [
+    'flowchart LR',
+    '  a[Start] --> b[Check] --> c[Done]',
+    '  %% @step one',
+    '  %% @do focus c b',
+    '  %% @step two',
+    '  %% @do flag c ok',
+    '  %% @step three',
+    '  %% @do note b checking',
+  ].join('\n');
+  await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  const r = await page.evaluate(() => {
+    window.mermaidStepper.players[0]!.view('overview');
+    const badges = Object.fromEntries(Array.from(document.querySelectorAll('#d1 .ms-badge')).filter((b) => window.__T.isSeen(b)).map((b) => {
+      const c = (b.querySelector('circle') as SVGCircleElement).getBoundingClientRect();
+      return [b.textContent ?? '', { x: (c.left + c.right) / 2, y: (c.top + c.bottom) / 2 }];
+    }));
+    return { badges, nodes: window.__T.onScreen('#d1').nodes, pixel: 1 / window.__T.unitsPerPixel('#d1') };
+  });
+  expect(Object.keys(r.badges).sort()).toEqual(['1', '2', '3']);
+  // The overlay puts a number 2 units in from the corner, and the next one on the same part 24 units to the right.
+  const at = (node: string, nth: number) => ({ x: r.nodes[node]!.x0 + (2 + nth * 24) * r.pixel, y: r.nodes[node]!.y1 - 2 * r.pixel });
+  for (const [badge, node, nth] of [['1', 'c', 0], ['2', 'c', 1], ['3', 'b', 0]] as const) {
+    const want = at(node, nth);
+    expect(Math.abs(r.badges[badge]!.x - want.x), `the number ${badge} across, against ${node}`).toBeLessThan(2);
+    expect(Math.abs(r.badges[badge]!.y - want.y), `the number ${badge} down, against ${node}`).toBeLessThan(2);
+  }
+  expect(site.problems).toEqual([]);
+});
+
 test('when a state diagram starts and ends with [*], the label of each lit state keeps a contrast of at least 4.5:1 against its fill, and items take the tones for a light surface on a white page', async ({ page, site }) => {
   await site.open(scriptPage({ diagrams: [ORDER], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
   await waitForDone(page);

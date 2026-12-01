@@ -157,6 +157,41 @@ for (const [name, source] of FAST) {
       expect(r.after).toMatchObject({ playing: true, view: 'anim' });
     });
 
+    test(`when playing, goto(n) stops playing and shows step n finished, as pressing the name of step n does, and playback does not go on by itself (${name})`, async ({ page }) => {
+      const { total } = await state(page);
+      const playing = SETUP['playing'] as (p: Page, t: number) => Promise<unknown>;
+      /** Reads the state, moves to step `n` (by goto(n) or by its name) and reads it again, in one go so playback cannot move in between. */
+      const moveTo = (how: 'goto' | 'name', n: number) => page.evaluate(([h, k]) => {
+        const p = window.mermaidStepper.players[0];
+        if (!p) throw new Error('no player');
+        const before = { ...p.state };
+        if (h === 'goto') p.goto(k);
+        else (document.querySelector(`#d1 [data-ms-step="${k}"]`) as HTMLElement).click();
+        return { before, after: { ...p.state } };
+      }, [how, n] as const);
+      const finished = (n: number): State => ({ step: n, t: 1, total, playing: false, view: 'anim', group: null });
+
+      for (const n of [1, total]) {
+        const seen: State[] = [];
+        for (const how of ['goto', 'name'] as const) {
+          await playing(page, total);
+          const r = await moveTo(how, n);
+          expect(r.before.playing, `${how} ${n}`).toBe(true);
+          expect(r.after, `${how} ${n}`).toEqual(finished(n));
+          await expect(button(page, 'play')).toHaveText('Play');
+          // Longer than a step and the pause after it (stepMs 200, holdMs 100): playing would have moved on.
+          await page.waitForTimeout(600);
+          seen.push(await state(page));
+        }
+        expect(seen).toEqual([finished(n), finished(n)]);
+      }
+
+      // With a point of the step, goto stops playing all the same, and shows the step at that point.
+      await playing(page, total);
+      const r = await page.evaluate(() => { const p = window.mermaidStepper.players[0]!; p.goto(1, 0.5); return { ...p.state }; });
+      expect(r).toEqual({ ...finished(1), t: 0.5 });
+    });
+
     for (const view of ['mermaid', 'overview'] as const) {
       test(`when in the ${view} view, Next/Prev/Play/Stop cannot be pressed, and the views switch as the table says (${name})`, async ({ page }) => {
         const { total } = await state(page);
