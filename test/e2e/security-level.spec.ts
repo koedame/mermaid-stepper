@@ -6,24 +6,30 @@ const HTML_LABELS = {
   stateDiagram: 'stateDiagram-v2\n  a: <b>bold</b> <img src=x onerror=window.pwned=1> start\n  a --> b\n  %% @item X at=a\n  %% @step Go\n  %% @do X -> b',
 };
 
+/** The security levels at which Mermaid draws the diagram in the page and cleans the HTML of its labels itself. */
+const CLEANING_LEVELS = ['strict', 'antiscript', 'loose'] as const;
+
 for (const [name, source] of Object.entries(HTML_LABELS)) {
-  test(`when the security level is strict, the labels Mermaid cleaned are the same with and without the add-on (${name})`, async ({ page, site }) => {
-    const labels = async (addOn: AddOn) => {
-      await site.open(scriptPage({
-        diagrams: [source],
-        addOn,
-        init: { startOnLoad: false, securityLevel: 'strict', deterministicIds: true },
-        script: 'mermaid.run().then(() => { window.done = true; });',
-      }));
-      await waitForDone(page);
-      return page.evaluate(() => Array.from(document.querySelectorAll('#d1 g.node')).map((n) => n.querySelector('.label, text')?.innerHTML ?? ''));
-    };
-    const without = await labels('none');
-    const withLib = await labels('sync');
-    expect(withLib).toEqual(without);
-    expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(1);
-    expect(await page.evaluate(() => window.pwned)).toBeUndefined();
-  });
+  for (const level of CLEANING_LEVELS) {
+    test(`when the security level is ${level}, the labels Mermaid cleaned are the same with and without the add-on (${name})`, async ({ page, site }) => {
+      const labels = async (addOn: AddOn) => {
+        await site.open(scriptPage({
+          diagrams: [source],
+          addOn,
+          init: { startOnLoad: false, securityLevel: level, deterministicIds: true },
+          script: 'mermaid.run().then(() => { window.done = true; });',
+        }));
+        await waitForDone(page);
+        return page.evaluate(() => Array.from(document.querySelectorAll('#d1 g.node')).map((n) => n.querySelector('.label, text')?.innerHTML ?? ''));
+      };
+      const without = await labels('none');
+      const withLib = await labels('sync');
+      expect(without.join('')).toContain('bold');
+      expect(withLib).toEqual(without);
+      expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(1);
+      expect(await page.evaluate(() => window.pwned)).toBeUndefined();
+    });
+  }
 
   test(`when the security level is sandbox, the diagram stays in Mermaid's frame without controls and one sandboxed error is listed (${name})`, async ({ page, site }) => {
     await site.open(scriptPage({
