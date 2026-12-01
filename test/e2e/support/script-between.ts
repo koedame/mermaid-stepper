@@ -11,8 +11,8 @@ import { drawWithMermaidAlone, KIND_FILES, scriptedAndPlain } from './plain-draw
 /**
  * A diagram with script lines before it and after each of its lines, at the start of the line and
  * indented, with a space after `%%` as the documents write them. `%%@` at the start of a line is left
- * out: Mermaid 12 cannot read such a line in an agentflow, with the library or without, as the
- * documents say. That it cannot is Mermaid's own and may change, so it is not tested either.
+ * out: Mermaid 12 cannot read such a line in an agentflow, with the library or without, and the library
+ * reports it (`script-without-space`; script-misplaced.spec.ts draws it with Mermaid alone).
  */
 export function scriptBetween(plain: string): string {
   const lines = plain.trimEnd().split('\n');

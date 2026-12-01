@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Two more ways of writing a script that Mermaid cannot read are reported, as mistakes that keep the diagram static: before, the library said nothing, and the person who wrote them could not tell why the diagram did not move or was not drawn. `script-in-directive`: a script line inside a directive that has several lines (`%%{` … `}%%`), which Mermaid drops without a word (the diagram is drawn without its settings, and Mermaid 11.16.1 and later fail to draw most types when the line is the first one after `%%{`). `script-without-space`: a line that starts with `%%@`, with no indentation, in an agentflow, which Mermaid 12.2.0 and 12.4.0 cannot parse. Only script lines are looked for, as in the front matter: an ordinary comment in the same place breaks Mermaid the same way, but it is not a script line.
+
 ## 0.4.0 (2026-12-01)
 
 - Items ride the messages of a sequence diagram. `A -> #3` sends an item along the third message, from the life line of the participant that sends it to the one that gets it, where it waits beside the life line at the height of the arrow's end. An item that is not on the diagram appears at the sender. `A -> #3 not #4` leaves message 4, sent by the same participant, dashed with an × (it may stay hidden), `A ~> #3` rides a message and comes back, `A copy B -> #3` sends a copy, and a participant is a place (`A at Browser`, `A -> Browser`). There are two new examples, `examples/sequence-login.mmd` and `examples/sequence-alt.mmd`.

@@ -157,7 +157,7 @@ A diagram is animated when its first line starts with one of the words below (af
 
 ## The script
 
-A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@word`, a space, and the rest of the line. In an agentflow, write a space between `%%` and `@` on a line that is not indented: Mermaid 12 cannot read a line that starts with `%%@` there. Line numbers in error messages count from the first line of the source Mermaid reads.
+A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@word`, a space, and the rest of the line. In an agentflow, write a space between `%%` and `@` on a line that is not indented: Mermaid 12 cannot read a line that starts with `%%@` there (`script-without-space`). Line numbers in error messages count from the first line of the source Mermaid reads.
 
 Where a script names a part of the diagram (a node, a subgraph, a task, a message…), it writes its ID (`cache`), its text in quotes as it is drawn (`"Make tea"`; `\"` for a quote mark inside), or, in the types that number their parts, its number in the order written (`#3`, and `#3..#5` or `#3..` where several parts are listed). In the types that do not number their parts (flowcharts and the other types of 0.2.0), `#3` is an ID, as before. What each type's parts are, and what `#n` counts, is in [the syntax page](./docs/syntax.md#parts-of-each-type).
 
@@ -243,18 +243,17 @@ When a node has the same ID as an event word (for example a node called `ok`), s
 
 ### Lines that break Mermaid
 
-These are reported, and a diagram that has one is left as Mermaid drew it:
+These seven are reported, and a diagram that has one is left as Mermaid drew it:
 
 1. A script after diagram code on the same line (`a --> b %% @do …`).
 2. `%%{` inside a script line (Mermaid reads it as a directive).
 3. A bare `%%` line with nothing after it.
 4. A script line at the start of a line inside the front matter (between the `---` lines at the top). Mermaid reads the front matter as YAML and cannot read a line that starts with `%%`. In the front matter, `%% @` in an indented line, a YAML comment or a quoted value is YAML text: it is neither read as script nor listed.
 5. A script line inside a `data … { … }` block of an event modeling diagram: Mermaid 12 draws it as text in the box.
+6. A script line inside a directive that has several lines, between the line with `%%{` and the line with `}%%`: Mermaid drops the whole directive without a word and draws the diagram without its settings, or does not draw it at all. Write the script after the directive.
+7. In an agentflow, a line that starts with `%%@`, with no indentation and no space: Mermaid 12 cannot read it and does not draw the diagram. Write `%% @`.
 
-These two are not reported:
-
-- A script line inside a `%%{…}%%` directive that has several lines: Mermaid drops the whole directive without a word, or does not draw the diagram. Write the script after it.
-- In an agentflow, a line that starts with `%%@`: Mermaid 12 cannot read it. Write `%% @`.
+Only script lines are looked for in 6 and 7; an ordinary comment there breaks Mermaid in the same way, but it is not a script line, and the library does not read it.
 
 ### Mistakes
 
@@ -283,6 +282,8 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `bare-comment` | A bare `%%` line | The diagram stays static |
 | `script-in-front-matter` | A script line at the start of a line inside the front matter | The diagram stays static |
 | `script-in-data` | A script line inside a `data { … }` block of an event modeling diagram | The diagram stays static |
+| `script-in-directive` | A script line inside a directive that has several lines (`%%{` … `}%%`) | The diagram stays static |
+| `script-without-space` | A line that starts with `%%@` in an agentflow | The diagram stays static |
 | `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, its front matter is not closed, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a pushed step is not added. After 100 mistakes from `push()`, later ones are not listed |
 | `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, the drawing says it is another type than the source starts (its `aria-roledescription`), or the Mermaid version is not supported; the message names these reasons. Or, in a type that is read with its source, what Mermaid drew does not match the source as mermaid-stepper reads it; the message then says what did not match (which line of the source, or which part of the drawing) | The diagram stays static |

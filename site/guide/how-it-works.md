@@ -135,7 +135,7 @@ flowchart TB
   %% @do b -> list
 ```
 
-Some ways of writing a comment break Mermaid. Five of them are found before Mermaid draws, and two are not reported: see [Lines that break Mermaid](/syntax/mistakes#lines-that-break-mermaid). A diagram is also left static when it is not a type that can be animated, its script is over one of the [limits](/syntax/limits), its drawing cannot be read, or Mermaid draws it in a sandboxed frame. A name the drawing does not have (`unknown-node`, `unknown-text`) is found only once Mermaid has drawn, and leaves out only its directive or event. `parse()` lists every mistake it can find without the drawing, and the [skill for AI agents](/reference/ai-agents#check-the-script) uses it to check a script before it reaches a page.
+Some ways of writing a comment break Mermaid. Seven of them are found before Mermaid draws: see [Lines that break Mermaid](/syntax/mistakes#lines-that-break-mermaid). A diagram is also left static when it is not a type that can be animated, its script is over one of the [limits](/syntax/limits), its drawing cannot be read, or Mermaid draws it in a sandboxed frame. A name the drawing does not have (`unknown-node`, `unknown-text`) is found only once Mermaid has drawn, and leaves out only its directive or event. `parse()` lists every mistake it can find without the drawing, and the [skill for AI agents](/reference/ai-agents#check-the-script) uses it to check a script before it reaches a page.
 
 ## What a script can reach
 

@@ -49,6 +49,8 @@ export const ERROR_KINDS = [
   'bare-comment',
   'script-in-front-matter',
   'script-in-data',
+  'script-in-directive',
+  'script-without-space',
   'unsupported-diagram',
   'over-limit',
   'unreadable-diagram',

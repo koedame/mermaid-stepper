@@ -130,7 +130,7 @@ Go through these five before writing a line. When the motion does not match what
 
 ## Cheat sheet
 
-A script line is a line of its own: indentation, `%%`, `@directive`, a space, then its text. Write it with a space after `%%` (`%% @step`): in an agentflow, Mermaid 12 cannot read a line that starts with `%%@`. Name a part by its ID, by its text in quotes as drawn (`"Make tea"`), or, in a sequence diagram, a Gantt chart, a user journey, a timeline, a git graph, a kanban board, a pie, XY, quadrant, radar or packet chart or a Sankey diagram, by its number in the order written (`#3`; `#3..#5` or `#3..` in a list). A user journey, a timeline and the charts other than radar and Venn have no IDs: use quotes or numbers there. In flowcharts and the other types of 0.2.0, `#3` is an ID. With every `%% @` line removed, the rest must be valid Mermaid.
+A script line is a line of its own: indentation, `%%`, `@directive`, a space, then its text. Write it with a space after `%%` (`%% @step`): in an agentflow, Mermaid 12 cannot read a line that starts with `%%@` (`script-without-space`). Name a part by its ID, by its text in quotes as drawn (`"Make tea"`), or, in a sequence diagram, a Gantt chart, a user journey, a timeline, a git graph, a kanban board, a pie, XY, quadrant, radar or packet chart or a Sankey diagram, by its number in the order written (`#3`; `#3..#5` or `#3..` in a list). A user journey, a timeline and the charts other than radar and Venn have no IDs: use quotes or numbers there. In flowcharts and the other types of 0.2.0, `#3` is an ID. With every `%% @` line removed, the rest must be valid Mermaid.
 
 In a mindmap, a tree view, an Ishikawa diagram, a C4 diagram, an event model and a Wardley map, `#3` is a number too: nodes, files and folders, causes, relations, frames and components, in the order written. A tree view, an Ishikawa diagram, an event model and a Wardley map have no IDs (use quotes or numbers; a tree view's folder is quoted without its `/`); every part of an architecture diagram has an ID, and `#3` there is an ID.
 
@@ -208,15 +208,15 @@ Any other second word is the node the item appears at. If a node's ID is one of 
 - `@hide x` keeps x out of the first picture, and `show x` brings it in (it fades in, lit for that step); `hide x` takes it away again. A part in a hidden part, and a line with a hidden end, are not drawn either; the layout keeps the gap. Never touch a hidden part in an event, nor hide a part an item is on: both are `hidden-part`. `focus x` lights x for one step and does nothing else.
 - `@dur`: set it on a step that needs more time than the others, such as a long way round or several things at once (`@dur 2`), or less, such as a step that only changes a label (`@dur 0.5`).
 
-**Never write these five.** Each one breaks Mermaid or changes the diagram, and keeps it static:
+**Never write these seven.** Each one breaks Mermaid or changes the diagram, and keeps it static:
 
 1. A script after diagram code on the same line, as in `a --> b %% @do A a -> b`
 2. `%%{` anywhere in a script line
 3. A line that is only `%%`
 4. A script line inside the front matter (between the `---` lines at the top); put it after the closing `---`
 5. A script line inside a `data … { … }` block of an event modeling diagram (Mermaid 12 draws it as text)
-
-Nor these two, which are not reported: a script line inside a `%%{…}%%` directive that has several lines (Mermaid drops the directive without a word, or does not draw the diagram; put it after), and `%%@` at the start of a line in an agentflow (Mermaid 12 cannot read it; write `%% @`).
+6. A script line inside a directive that has several lines (between `%%{` and `}%%`): Mermaid drops the directive without a word, or does not draw the diagram; put it outside
+7. `%%@` at the start of a line in an agentflow (Mermaid 12 cannot read it); write `%% @`
 
 ## What the effects mean
 
@@ -321,6 +321,8 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `bare-comment` | Remove the line with only `%%`, or write text after it |
 | `script-in-front-matter` | Move the script line below the closing `---` of the front matter |
 | `script-in-data` | Move the script line out of the `data { … }` block |
+| `script-in-directive` | Move the script line out of the `%%{ … }%%` directive |
+| `script-without-space` | Write `%% @`, with a space, at the start of an agentflow's script line |
 | `unsupported-diagram` | Use one of the types in the table at the top. Use case diagrams and agentflows need Mermaid 12 |
 | `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, 50,000 characters given to `push()` in all, 1,000 free places from `@cap` in all, 100 parts in one `focus`, `show`, `hide` or `@hide` line, or 1,000,000 parts named in all of those lines and in pushed steps (a range counting the parts it reaches). Split the diagram |
 | `unreadable-diagram` | No node could be read from the drawing. Give the diagram nodes; remove `look: handDrawn` (not supported); give each drawing on the page its own id; make the first word of the source the type Mermaid draws; use Mermaid 11.16.1 or later, or 12.2.0 or later. When the message starts "What Mermaid drew could not be matched with the source, because", it says which line of the source or which part of the drawing did not match: write that line in the plain form of Mermaid's documentation |

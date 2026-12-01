@@ -16,6 +16,8 @@ export const FATAL_KINDS: ReadonlySet<ErrorKind> = new Set<ErrorKind>([
   'bare-comment',
   'script-in-front-matter',
   'script-in-data',
+  'script-in-directive',
+  'script-without-space',
   'unsupported-diagram',
   'over-limit',
   'unreadable-diagram',
