@@ -132,7 +132,7 @@ const FRONT_MATTER_SCRIPT = /^%%\s*@/;
  * matter ends at the next line that is "---" at its start (one in a YAML block, indented, does not
  * end it), with more lines after it. Mermaid reads the lines between as YAML.
  */
-export function frontMatterEnd(lines: string[]): number {
+export function frontMatterEnd(lines: readonly string[]): number {
   if (!FRONT_MATTER_LINE.test(lines[0] ?? '')) return -1;
   for (let k = 1; k < lines.length - 1; k++) if (FRONT_MATTER_LINE.test(lines[k] ?? '')) return k;
   return -1;
@@ -145,20 +145,12 @@ export function frontMatterEnd(lines: string[]): number {
 function lint(lines: string[]): ScriptError[] {
   const errors: ScriptError[] = [];
   const frontMatter = frontMatterEnd(lines);
-  // An event modeling diagram: Mermaid 12 draws the lines inside a `data … { … }` block, comments too.
-  const dataBlocks = readHeader(lines).word === 'eventmodeling';
-  let inData = false;
+  const data = dataBlockLines(lines);
   lines.forEach((text, i) => {
-    if (dataBlocks && i > frontMatter) {
-      if (!inData && !COMMENT_LINE.test(text) && DATA_BLOCK.test(text)) {
-        inData = true;
-        return;
-      }
-      if (inData && /^\s*\}/.test(text)) inData = false;
-      else if (inData && DIRECTIVE_LINE.test(text)) {
-        errors.push({ kind: 'script-in-data', line: i + 1, message: 'Mermaid 12 draws every line inside a "data { … }" block of an event modeling diagram, comments too, so this script line would show in the box; move it out of the block' });
-        return;
-      }
+    if (data[i] === 'opens') return;
+    if (data[i] === 'inside' && DIRECTIVE_LINE.test(text)) {
+      errors.push({ kind: 'script-in-data', line: i + 1, message: 'Mermaid 12 draws every line inside a "data { … }" block of an event modeling diagram, comments too, so this script line would show in the box; move it out of the block' });
+      return;
     }
     const line = i + 1;
     if (/^[^\S\n]*%%$/.test(text)) {
@@ -180,7 +172,35 @@ function lint(lines: string[]): ScriptError[] {
 }
 
 /** A line that opens a `data … {` block of an event modeling diagram, its lines on the lines after it. */
-const DATA_BLOCK = /^\s*data\b[^{]*\{\s*$/;
+export const DATA_BLOCK = /^\s*data\b[^{]*\{\s*$/;
+/** The line that closes a `data … {` block. */
+export const DATA_BLOCK_END = /^\s*\}/;
+
+/** Where a line stands to the `data … { … }` blocks of an event modeling diagram: the line that opens one, a line inside it, or neither. */
+export type DataLine = 'opens' | 'inside' | null;
+
+/**
+ * Where each line stands to the `data … { … }` blocks of an event modeling diagram. Mermaid 12 draws
+ * every line inside such a block as text in its box, comments too, so a script line there is not read
+ * (it is the mistake script-in-data) and is not coloured as one. The "}" that closes a block is not
+ * inside it. In a diagram of any other type, no line is in a data block.
+ */
+export function dataBlockLines(lines: readonly string[]): DataLine[] {
+  const out: DataLine[] = lines.map(() => null);
+  if (readHeader(lines).word !== 'eventmodeling') return out;
+  let inData = false;
+  for (let i = frontMatterEnd(lines) + 1; i < lines.length; i++) {
+    const text = lines[i] as string;
+    if (!inData) {
+      if (!COMMENT_LINE.test(text) && DATA_BLOCK.test(text)) {
+        out[i] = 'opens';
+        inData = true;
+      }
+    } else if (DATA_BLOCK_END.test(text)) inData = false;
+    else out[i] = 'inside';
+  }
+  return out;
+}
 
 interface Header {
   kind: DiagramKind | null;
@@ -210,7 +230,7 @@ export function diagramWord(source: string): string {
  * Reads the diagram type and direction. Skips the front matter, directives (`%%{…}%%`),
  * comments and blank lines before the first line of the diagram.
  */
-function readHeader(lines: string[]): Header {
+function readHeader(lines: readonly string[]): Header {
   let i = 0;
   const at = (k: number) => (lines[k] ?? '').trim();
   const end = frontMatterEnd(lines);
@@ -306,7 +326,7 @@ function dropNumbers(script: Script, why: string, errors: ScriptError[]): Script
  * state. Diagrams whose direction is written after their first word are not read this way:
  * Mermaid ignores such a line at the top of a flowchart and applies it only to the subgraph it is in.
  */
-function topLevelDirection(lines: string[], from: number): Direction | null {
+function topLevelDirection(lines: readonly string[], from: number): Direction | null {
   let depth = 0;
   let found: Direction | null = null;
   for (let k = from; k < lines.length; k++) {

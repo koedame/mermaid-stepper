@@ -340,6 +340,15 @@ for (const address of pages) {
   const keys = await page.evaluate(() => ({ drawn: window.msDrawn, times: window.msKeys }));
   if (keys.drawn !== 10 || !(await shown())) problems.push(`${where}: 10 keys in a source of 50,000 characters drew ${keys.drawn} lines again, not 10`);
   console.log(`Playground: in a source of 50,000 characters, a key is shown in ${Math.round(keys.times.reduce((a, b) => a + b, 0) / keys.times.length)} ms on average (the longest ${Math.round(Math.max(...keys.times))} ms).`);
+  // A script line inside a data block of an event model is not coloured, the same line after the block
+  // is, and the line in the block takes its colours when the block is no longer opened above it.
+  const coloured = () => page.evaluate((c) => [...document.querySelector(c).children].map((l) => l.querySelectorAll('[class^="ms-hl-"]').length > 0), copy);
+  const model = ['eventmodeling', 'tf 01 cmd A [[D]]', 'data D {', '  %% @step In the block', '}', '%% @step Outside it'];
+  await area.evaluate((t) => { t.scrollTop = 0; });
+  await area.fill(model.join('\n'));
+  if ((await coloured()).join() !== 'false,false,false,false,false,true') problems.push(`${where}: in an event model, the script lines in and after a data block are coloured as ${(await coloured()).join()}`);
+  await area.fill(model.with(1, 'tf 01 cmd A').with(2, '').with(4, '').join('\n'));
+  if (!(await coloured())[3]) problems.push(`${where}: a script line is not coloured once the data block above it is gone`);
   await ctx.close();
 }
 

@@ -135,6 +135,22 @@ describe('the colours of script lines', () => {
     expect(highlightLines(['---', '%% @step Go', 'flowchart LR']).map((s) => s.length)).toEqual([0, 0, 0]);
   });
 
+  test('when a script line is inside a data block of an event model, it is not coloured, as the parser leaves it out (script-in-data); the same line outside the block is', () => {
+    const step = '  %% @step Go';
+    const lines = ['eventmodeling', 'tf 01 cmd A [[D]]', 'data D {', step, '  id: string', '}', step];
+    expect(parse(lines.join('\n')).errors.map((e) => [e.kind, e.line])).toEqual([['script-in-data', 4]]);
+    const spans = highlightLines(lines);
+    expect(spans[3]).toEqual([]);
+    expect(spans[6]).toEqual(highlightLine(step));
+    expect(spans[6]?.map((s) => s.kind)).toEqual(['directive', 'directive', 'name']);
+  });
+
+  test('when a diagram of another type has a "data … {" line, the script lines after it are coloured, as the parser reads them', () => {
+    const lines = ['erDiagram', '  data {', '    string id', '    %% @step Go', '  }'];
+    expect(parse(lines.join('\n')).errors.map((e) => e.kind)).not.toContain('script-in-data');
+    expect(highlightLines(lines)[3]?.map((s) => s.kind)).toEqual(['directive', 'directive', 'name']);
+  });
+
   test('when the examples of the website, the docs and the skill are coloured, no line of a script without mistakes has a part in the comment colour', () => {
     const files = [
       ...readdirSync(path.join(ROOT, 'examples')).map((f) => `examples/${f}`),
