@@ -52,3 +52,31 @@ export function scriptedAndPlain(file: string): { scripted: string; plain: strin
   const scripted = kindExample(file);
   return { scripted, plain: withoutScript(scripted) };
 }
+
+/** Where the script lines go when they are moved out from after the diagram. */
+export type ScriptPlace = 'after-the-first-line' | 'between-the-lines';
+
+/**
+ * The example with its script lines moved: the same lines in the same order, but put right after the
+ * first line (the diagram's type), or one by one in the gaps between the lines of the diagram, from the
+ * gap after the first line to the gap before the last. The lines of the diagram themselves stay as they were.
+ * The examples have no front matter, no `data` block and no `%%{…}%%` directive, which are where
+ * a script line may not go.
+ */
+export function scriptMoved(file: string, place: ScriptPlace): string {
+  const lines = kindExample(file).split('\n');
+  const script = lines.filter((l) => /^\s*%%\s*@/.test(l));
+  const figure = lines.filter((l) => !/^\s*%%\s*@/.test(l));
+  if (script.length === 0 || figure.length < 2) throw new Error(`${file}: nothing to move`);
+  if (place === 'after-the-first-line') return [figure[0], ...script, ...figure.slice(1)].join('\n');
+  const gaps = figure.length - 1;
+  const out = [figure[0]];
+  let next = 0;
+  for (let gap = 0; gap < gaps; gap++) {
+    // How many script lines have been put once this gap is passed: spread over the gaps, all of them by the last.
+    const upto = Math.ceil(((gap + 1) * script.length) / gaps);
+    while (next < upto) out.push(script[next++]);
+    out.push(figure[gap + 1]);
+  }
+  return out.join('\n');
+}
