@@ -145,8 +145,11 @@ export function frontMatterEnd(lines: string[]): number {
 function lint(lines: string[]): ScriptError[] {
   const errors: ScriptError[] = [];
   const frontMatter = frontMatterEnd(lines);
+  const header = readHeader(lines);
   // An event modeling diagram: Mermaid 12 draws the lines inside a `data … { … }` block, comments too.
-  const dataBlocks = readHeader(lines).word === 'eventmodeling';
+  const dataBlocks = header.word === 'eventmodeling';
+  const agentflow = header.kind === 'agentflow';
+  const inDirective = directiveLines(lines, frontMatter + 1);
   let inData = false;
   lines.forEach((text, i) => {
     if (dataBlocks && i > frontMatter) {
@@ -161,13 +164,17 @@ function lint(lines: string[]): ScriptError[] {
       }
     }
     const line = i + 1;
-    if (/^[^\S\n]*%%$/.test(text)) {
+    if (inDirective[i] && DIRECTIVE_LINE.test(text)) {
+      errors.push({ kind: 'script-in-directive', line, message: 'Mermaid drops a directive that has several lines ("%%{" … "}%%") without a word when a script line is in it, and draws the diagram without its settings, or fails to draw it; move this script line out of the directive' });
+    } else if (/^[^\S\n]*%%$/.test(text)) {
       errors.push({ kind: 'bare-comment', line, message: 'Mermaid reads a line with only "%%" as diagram code in some diagrams (a node called "%%" in a flowchart, a failure in an ER diagram); write some text after it or remove it' });
     } else if (i <= frontMatter) {
       // YAML, not script: "%% @" in a comment, a quoted value or an indented line is text Mermaid can read.
       if (FRONT_MATTER_SCRIPT.test(text)) {
         errors.push({ kind: 'script-in-front-matter', line, message: 'Mermaid reads the front matter as YAML and cannot read a line that starts with "%%"; move the script line below the closing "---"' });
       }
+    } else if (agentflow && AGENTFLOW_UNSPACED.test(text)) {
+      errors.push({ kind: 'script-without-space', line, message: 'Mermaid 12 cannot read a line that starts with "%%@" in an agentflow, and does not draw the diagram; write "%% @", with a space after "%%"' });
     } else if (DIRECTIVE_LINE.test(text)) {
       if (text.includes('%%{')) {
         errors.push({ kind: 'directive-in-script', line, message: 'Mermaid reads "%%{" as a directive even inside a comment; remove it from the script line' });
@@ -177,6 +184,28 @@ function lint(lines: string[]): ScriptError[] {
     }
   });
   return errors;
+}
+
+/** A line that starts with `%%@`, with no space or indentation before it, which Mermaid 12 cannot read in an agentflow. */
+const AGENTFLOW_UNSPACED = /^%%@/;
+
+/**
+ * For each line, whether it is inside a directive that has several lines, as Mermaid reads it: after
+ * the line that has `%%{` and before the first line after it that has `}%%`, which must exist
+ * (a directive that nothing closes is not looked into). Mermaid drops such a directive when a script
+ * line is in it. The line that opens it and the line that closes it are not inside.
+ */
+function directiveLines(lines: string[], from: number): boolean[] {
+  const inside = lines.map(() => false);
+  for (let i = from; i < lines.length; i++) {
+    const open = (lines[i] ?? '').indexOf('%%{');
+    if (open < 0 || (lines[i] ?? '').indexOf('}%%', open) >= 0) continue;
+    const close = lines.findIndex((l, k) => k > i && l.includes('}%%'));
+    if (close < 0) break;
+    for (let k = i + 1; k < close; k++) inside[k] = true;
+    i = close;
+  }
+  return inside;
 }
 
 /** A line that opens a `data … {` block of an event modeling diagram, its lines on the lines after it. */

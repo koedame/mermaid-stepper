@@ -20,7 +20,7 @@ flowchart LR
 
 ## Lines
 
-- A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@` and a directive name, then a space and the rest of the line. Spaces around the rest are dropped. Anything other than a space right after the name is part of the name: `@step:Go` is the unknown directive `@step:Go`. In an agentflow, write a space between `%%` and `@` on a line that is not indented: Mermaid 12 cannot read a line that starts with `%%@` there, and does not draw the diagram.
+- A script line is a whole line of its own: optional indentation, `%%`, optional spaces, `@` and a directive name, then a space and the rest of the line. Spaces around the rest are dropped. Anything other than a space right after the name is part of the name: `@step:Go` is the unknown directive `@step:Go`. In an agentflow, write a space between `%%` and `@` on a line that is not indented: Mermaid 12 cannot read a line that starts with `%%@` there, and does not draw the diagram (`script-without-space`).
 - Lines that do not start with `%% @` are not part of the script: they are Mermaid, or ordinary comments.
 - A source with no `%% @` anywhere is not a scripted diagram. mermaid-stepper leaves it alone and reports nothing.
 - Directives and events name the parts of a diagram (nodes, and the other parts a type has) by their ID, by their text in quotes, or by their number: see [Naming parts](#naming-parts).
@@ -291,7 +291,7 @@ Any other second word is the node the item appears at. So when a node has the sa
 
 ## Lines that break Mermaid
 
-These five are reported, and a diagram that has any of them is left exactly as Mermaid drew it. They are looked for only in sources that have at least one `%% @`, before Mermaid draws, so they are reported even when Mermaid fails.
+These seven are reported, and a diagram that has any of them is left exactly as Mermaid drew it. They are looked for only in sources that have at least one `%% @`, before Mermaid draws, so they are reported even when Mermaid fails.
 
 1. A script after diagram code on the same line. Mermaid fails to read a flowchart written like this; a state diagram still draws, but the script is not read.
 
@@ -344,10 +344,30 @@ data ItemData {
 }
 ```
 
-These two are not reported:
+6. A script line inside a directive that has several lines, between the line with `%%{` and the line with `}%%`, indented or not. Mermaid then drops the whole directive without a word and draws the diagram without its settings. When the script line is the first line after `%%{`, Mermaid 11.16.1 and later also fail to draw most types (flowchart, sequence, state, class, ER, Gantt, agentflow), and a mindmap fails whichever line it is on. Write the script outside the directive. An ordinary comment (`%% memo`) in the directive breaks Mermaid in the same way, but it is not a script line, so it is not looked for, as in the front matter.
 
-- A script line inside a directive that has several lines, between the line with `%%{` and the line with `}%%`, indented or not. Mermaid then drops the whole directive without a word and draws the diagram without its settings, or does not draw it at all (an ordinary comment there does the same). Write the script after the directive.
-- In an agentflow, a line that starts with `%%@`, with no indentation and no space. Mermaid 12 cannot read it, and does not draw the diagram. Write `%% @`.
+<!-- invalid-example -->
+```mermaid
+flowchart LR
+  %%{
+    init: {"theme": "dark"}
+    %% @title A queue
+  }%%
+  a --> b
+```
+
+7. In an agentflow, a line that starts with `%%@`, with no indentation and no space, wherever it is in the diagram. Mermaid 12 (12.2.0 and 12.4.0 tested) cannot read it, and does not draw the diagram. Write `%% @`: with a space after `%%` the line is read, and so is an indented `%%@`.
+
+<!-- invalid-example -->
+```mermaid
+agentflow-beta TB
+  a["Write"]@{ shape: task }
+  b["Check"]@{ shape: decision }
+  a --> b
+%%@step Go
+```
+
+Only script lines are looked for in 6 and 7, as in 4 and 5. An ordinary comment (`%% memo`, `%%memo`) is not read by the library.
 
 ## Mistakes
 
@@ -376,6 +396,8 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `bare-comment` | A line with only `%%` | The diagram stays static | Yes |
 | `script-in-front-matter` | A script line at the start of a line inside the front matter (`---` … `---` at the top) | The diagram stays static | Yes |
 | `script-in-data` | A script line inside a `data … { … }` block of an event modeling diagram, which Mermaid 12 draws as text | The diagram stays static | Yes |
+| `script-in-directive` | A script line inside a directive that has several lines (`%%{` … `}%%`), which Mermaid drops without a word | The diagram stays static | Yes |
+| `script-without-space` | A line that starts with `%%@` in an agentflow, which Mermaid 12 cannot read | The diagram stays static | Yes |
 | `unsupported-diagram` | The diagram is not one of the types that can be animated (see Diagram types above), its front matter is not closed, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static | Yes, except a type the page's Mermaid does not have |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a step added with `push()` is not added. After 100 mistakes from `push()`, one entry says so and later ones are not listed | Yes, but for the parts named, which are counted once the diagram is drawn, and the mistakes from `push()` |
 | `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, the drawing says it is another type than the source starts (its `aria-roledescription`), or the Mermaid version is not supported; the message names these reasons. Or, in a type that is read with its source, what Mermaid drew does not match the source as mermaid-stepper reads it; the message then says what did not match (which line of the source, or which part of the drawing) | The diagram stays static | No |

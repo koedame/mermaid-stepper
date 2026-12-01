@@ -224,6 +224,65 @@ describe('lines that break Mermaid', () => {
     expect(errors.map((e) => [e.kind, e.line])).toEqual([['script-in-front-matter', 3], ['unsupported-diagram', null]]);
   });
 
+  test('when a script line is between the lines of a directive that has several lines, it is script-in-directive on its line, a mistake that keeps the diagram static', () => {
+    for (const inside of [['%%{', '  init: {"theme": "dark"}', '  %% @title Inside', '}%%'], ['%%{', '%% @title Inside', 'init: {"theme": "dark"}', '}%%'], ['%%{init: {', '%%@title Inside', '}}%%'], ['%%{ init: {"theme": "dark"},', '  %% @claim words', '  "flowchart": {} }%% %% x']]) {
+      const { errors } = parse(['flowchart LR', ...inside, '  a --> b', '  %% @step one'].join('\n'));
+      const at = inside.findIndex((l) => /^\s*%%\s*@/.test(l)) + 2;
+      expect(errors, inside.join(' / ')).toEqual([{ kind: 'script-in-directive', line: at, message: expect.stringContaining('directive') }]);
+    }
+    expect(FATAL_KINDS.has('script-in-directive')).toBe(true);
+  });
+
+  test('when a directive has several lines and a script line comes before it, after it, on its opening or closing line, or no "}%%" closes it, nothing is listed', () => {
+    const cases: [string, string[]][] = [
+      ['before and after', ['  %% @title Before', '%%{', '  init: {"theme": "dark"}', '}%%', '  %% @claim After']],
+      ['one line', ['%%{init: {"theme": "dark"}}%%', '  %% @claim After']],
+      ['an ordinary comment inside', ['%%{', '  %% memo', '  init: {"theme": "dark"}', '}%%']],
+      ['two directives, the script line between them', ['%%{', 'init: {}', '}%%', '  %% @claim Between', '%%{', 'init: {}', '}%%']],
+      ['no closing line', ['%%{ init: {"theme": "dark"}', '  %% @claim Unclosed']],
+    ];
+    for (const [name, lines] of cases) {
+      expect(parse(['flowchart LR', ...lines, '  a --> b', '  %% @step one'].join('\n')).errors, name).toEqual([]);
+    }
+  });
+
+  test('when a script line is inside the front matter and another inside a directive that has several lines, both are reported, each as what it is', () => {
+    const { errors } = parse([...FRONT, '%%{', '  %% @title Inside', '}%%', 'flowchart LR', '  a --> b', '  %% @step one'].join('\n'));
+    expect(errors.map((e) => [e.kind, e.line])).toEqual([['script-in-front-matter', 3], ['script-in-directive', 6]]);
+  });
+
+  const AGENT = ['agentflow-beta TB', '  a["A"]@{ shape: task }', '  b["B"]@{ shape: task }', '  a --> b'];
+
+  test('when an agentflow has a line that starts with "%%@", at the start of a line, it is script-without-space on its line, a mistake that keeps the diagram static', () => {
+    // Before the diagram's first line, after its first line, among its lines and after the last one.
+    for (const at of [0, 1, 2, AGENT.length]) {
+      for (const bad of ['%%@step Go', '%%@title A title']) {
+        const lines = [...AGENT.slice(0, at), bad, ...AGENT.slice(at), '  %% @step one'];
+        const { errors } = parse(lines.join('\n'));
+        expect(errors, `${bad} at ${at}`).toEqual([{ kind: 'script-without-space', line: at + 1, message: expect.stringContaining('%% @') }]);
+      }
+    }
+    // A word that is no directive is listed as such too: the line is a script line, and Mermaid cannot read it either.
+    const { errors } = parse([...AGENT, '%%@memo', '  %% @step one'].join('\n'));
+    expect(errors.map((e) => [e.kind, e.line])).toEqual([['script-without-space', 5], ['unknown-directive', 5]]);
+    expect(FATAL_KINDS.has('script-without-space')).toBe(true);
+  });
+
+  test('when an agentflow has "%% @", an indented "%%@" or a comment without "@", nothing is listed; and "%%@" at the start of a line in any other type is read as script', () => {
+    for (const ok of ['%% @step Go', '  %%@step Go', '\t%%@step Go', '%%memo', '%% memo']) {
+      const { errors } = parse([...AGENT, ok, '  %% @step one'].join('\n'));
+      expect(errors, ok).toEqual([]);
+    }
+    const flowchart = parse(['flowchart LR', '  a --> b', '%%@step Go', '%%@do A a -> b'].join('\n'));
+    expect(flowchart.errors).toEqual([]);
+    expect(flowchart.script?.steps.map((s) => s.name)).toEqual(['Go']);
+  });
+
+  test('when "%%@" starts a line of the front matter of an agentflow, it is a script-in-front-matter and nothing more', () => {
+    const { errors } = parse(['---', 'title: T', '%%@title x', '---', 'agentflow', '  a --> b', '  %% @step one'].join('\n'));
+    expect(errors.map((e) => [e.kind, e.line])).toEqual([['script-in-front-matter', 3]]);
+  });
+
   test('when the script lines come right after the front matter, nothing is listed', () => {
     expect(parse(['---', 'title: Queue', '---', '%% @title After the front matter', 'flowchart LR', '  a --> b', '  %% @step one'].join('\n')).errors).toEqual([]);
   });
