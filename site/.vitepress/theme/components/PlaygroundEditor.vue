@@ -13,7 +13,7 @@ import { data as examples } from '../../../examples/examples.data';
 import { draw, load, withoutScript } from '../mermaid';
 import { SourcePaint } from '../paint';
 import { around, countLines, covers, inView, type Lines, type Metrics } from '../window';
-import { decodeSource, encodeSource, MAX_SOURCE } from '../share';
+import { encodeSource, MAX_SOURCE, openLink } from '../share';
 
 interface Mistake {
   kind: string;
@@ -147,18 +147,14 @@ function pick(id: string): void {
 async function readHash(): Promise<void> {
   if (location.hash === lastHash && lastHash !== '') return;
   linkError.value = '';
-  try {
-    const text = await decodeSource(location.hash);
-    if (text === null) {
-      pick(START);
-      return;
-    }
-    source.value = text;
-    picked.value = examples.find((e) => e.source === text)?.id ?? '';
-  } catch (error) {
-    linkError.value = `This link could not be read (${error instanceof Error ? error.message : String(error)}), so an example is shown instead.`;
+  const { source: text, notice } = await openLink(location.hash);
+  linkError.value = notice;
+  if (text === null) {
     pick(START);
+    return;
   }
+  source.value = text;
+  picked.value = examples.find((e) => e.source === text)?.id ?? '';
 }
 
 function goToLine(line: number | null): void {

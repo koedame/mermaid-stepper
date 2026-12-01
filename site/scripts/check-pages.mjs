@@ -5,6 +5,7 @@
 // at a desktop and a phone width, light and dark; with --base <address>, checks that server instead.
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { deflateRawSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { DIST, serve } from './serve.mjs';
 
@@ -134,6 +135,20 @@ for (const address of pages) {
   await page.locator('.ms-playground-diagram [data-ms-part="stage"]').waitFor({ timeout: 30_000 });
   const source = 'flowchart LR\n  a[Start] --> b[End]\n  %% @step Go\n  %% @do A a -> c\n';
   if (await page.evaluate(() => location.hash !== '')) problems.push(`${where}: the address changed before anything was typed`);
+  // A link that cannot be read, and one that unpacks to far more than a source can be (20 MB from some
+  // 20 kB): the example of a plain visit is shown, under one line that says the link could not be read.
+  const example = await page.locator('textarea').inputValue();
+  for (const [what, hash] of [
+    ['a broken link', `#code=${Buffer.from('flowchart LR').toString('base64url')}`],
+    ['a link that unpacks to too much', `#code=${deflateRawSync(Buffer.alloc(20_000_000, 'a')).toString('base64url')}`],
+  ]) {
+    const { page: other } = await open(context, `${where}${hash}`);
+    await other.locator('textarea:not([disabled])').waitFor();
+    const alert = (await other.locator('.ms-playground-alert[role="alert"]').allTextContents()).join('\n');
+    if (!/^This link could not be read \(.*\), so an example is shown instead\.$/.test(alert)) problems.push(`${where}: ${what} does not say in one line that it could not be read (${alert.slice(0, 200)})`);
+    if ((await other.locator('textarea').inputValue()) !== example) problems.push(`${where}: ${what} does not show the example`);
+    await other.close();
+  }
   await page.locator('textarea').fill(source);
   await page.waitForFunction(() => document.querySelector('.ms-playground-mistakes')?.textContent?.includes('unknown-node'), null, { timeout: 10_000 }).catch(() => {
     problems.push(`${where}: a node the diagram does not have is not listed as a mistake`);
