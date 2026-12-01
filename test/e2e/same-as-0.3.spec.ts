@@ -29,6 +29,31 @@ const BASELINE = 'test/e2e/support/baseline/mermaid-stepper-0.3.0.min.js';
 /** The examples that 0.3.0 did not have. */
 /** The kinds Mermaid 11 does not have. */
 const MERMAID_12 = new Set(['usecase', 'agentflow']);
+/** The events that act on an item. */
+const ITEM_EVENTS = new Set<string>(['move', 'bounce', 'at', 'copy', 'end', 'lost', 'label', 'tone', 'mark']);
+/** Sequence diagrams that use what 0.3.0 had there besides the sample: a flag, a note, `busy` is not one of them. */
+const EXTRA_SEQUENCES: [string, string][] = [
+  [
+    'a sequence diagram with flags, notes and parts that come and go',
+    `sequenceDiagram
+  participant B as Browser
+  participant S as Server
+  B->>S: ask
+  S-->>B: answer
+  %% @title Ask and answer
+  %% @hide #2
+  %% @step Ask: the browser asks
+  %% @do focus #1
+  %% @do note #1 sent
+  %% @step Answer: the server answers
+  %% @do show #2
+  %% @do flag #2 ok
+  %% @do note #1 -
+  %% @step Done: both ends are lit
+  %% @do focus #1 #2
+  %% @do hide #1`,
+  ],
+];
 const NEW_EXAMPLES = new Set(['sequence-login', 'sequence-alt']);
 
 test('when the script file of 0.3.0 kept to compare with is hashed, it is the one the changelog gives the integrity of', () => {
@@ -44,14 +69,15 @@ function sources(): [string, string][] {
   const add = (where: string, source: string) => {
     const { script, errors } = parse(source);
     if (!script || errors.length > 0) return;
-    // In 0.3.0 a sequence diagram could not have items: a script that has them is new.
-    if (script.kind === 'sequenceDiagram' && (script.items.length > 0 || script.steps.some((s) => s.events.some((e) => e.type !== 'focus' && e.type !== 'show' && e.type !== 'hide')))) return;
+    // In 0.3.0 a sequence diagram could not have items: a script that has them (or an event that moves one) is new.
+    if (script.kind === 'sequenceDiagram' && (script.items.length > 0 || script.steps.some((s) => s.events.some((e) => ITEM_EVENTS.has(e.type))))) return;
     out.push([where, source]);
   };
   for (const file of readdirSync(path.join(ROOT, 'examples')).filter((f) => f.endsWith('.mmd')).sort()) {
     if (NEW_EXAMPLES.has(file.replace(/\.mmd$/, ''))) continue;
     add(`examples/${file}`, readFileSync(path.join(ROOT, 'examples', file), 'utf8').trimEnd());
   }
+  for (const [where, source] of EXTRA_SEQUENCES) add(where, source);
   const docs = ['README.md', 'docs/syntax.md', 'skills/mermaid-stepper/SKILL.md', ...readdirSync(path.join(ROOT, 'site/diagrams')).filter((f) => f.endsWith('.md')).map((f) => `site/diagrams/${f}`)];
   for (const file of docs) {
     for (const block of codeBlocks(readFileSync(path.join(ROOT, file), 'utf8'))) {
@@ -60,6 +86,14 @@ function sources(): [string, string][] {
   }
   return out;
 }
+
+test('when the scripts that 0.3.0 could animate are picked, the sequence diagrams among them are not left out', () => {
+  const picked = sources().map(([where]) => where);
+  expect(picked, 'the sample sequence diagram').toContain('examples/sequence.mmd');
+  for (const [where] of EXTRA_SEQUENCES) expect(picked, 'a script that is written here').toContain(where);
+  // The ones that ride items are new in 0.4.0, and are left out on purpose.
+  expect(picked).not.toContain('examples/sequence-login.mmd');
+});
 
 const NEEDS_LUMINANCE = `
   const lum = (rgb) => { const [r, g, b] = rgb.map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
