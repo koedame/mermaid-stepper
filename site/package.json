@@ -19,5 +19,8 @@
     "playwright": "1.65.1",
     "vitepress": "2.0.0-alpha.21",
     "wrangler": "4.168.0"
+  },
+  "overrides": {
+    "ws": "8.23.1"
   }
 }
