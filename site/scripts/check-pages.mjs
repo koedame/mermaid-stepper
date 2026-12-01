@@ -5,7 +5,7 @@
 // at a desktop and a phone width, light and dark; with --base <address>, checks that server instead.
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { chromium } from 'playwright';
 import { DIST, serve } from './serve.mjs';
 
@@ -21,9 +21,10 @@ const browser = await chromium.launch();
 const problems = [];
 let requests = 0;
 
-/** A page that records what goes wrong on it. */
-async function open(context, address, { missing = false } = {}) {
+/** A page that records what goes wrong on it. With `setup`, runs that in the page before its own scripts. */
+async function open(context, address, { missing = false, setup, until = 'networkidle' } = {}) {
   const page = await context.newPage();
+  if (setup) await page.addInitScript(setup);
   const where = address;
   page.on('console', (m) => {
     // The address with no page is answered with status 404, which the browser logs.
@@ -38,7 +39,7 @@ async function open(context, address, { missing = false } = {}) {
   await page.addInitScript(() => {
     document.addEventListener('securitypolicyviolation', (e) => console.error(`Content-Security-Policy: ${e.violatedDirective} blocked ${e.blockedURI}`));
   });
-  const response = await page.goto(base + address, { waitUntil: 'networkidle' });
+  const response = await page.goto(base + address, { waitUntil: until });
   return { page, response };
 }
 
@@ -220,6 +221,232 @@ for (const address of pages) {
   await readable.locator('textarea:not([disabled])').waitFor();
   if ((await readable.locator('textarea').inputValue()) !== source || (await readable.locator('.ms-playground-bar ~ [role="alert"]').count()) > 0) problems.push(`${where}: a link that can be read does not open its source without a notice`);
   await readable.close();
+}
+
+// The playground's address and its source: which of them follows the other, and when. Reading a link and
+// making one take a moment, which is made longer here, so that what comes meanwhile comes meanwhile. What
+// the page does in each order is also tried, order by order, by the Node tests of playground-state.ts.
+{
+  const where = '/playground (address and source)';
+  const link = (text) => `#code=${deflateRawSync(Buffer.from(text)).toString('base64url')}`;
+  const textOf = (hash) => {
+    try {
+      return inflateRawSync(Buffer.from(hash.slice('#code='.length), 'base64url')).toString('utf8');
+    } catch {
+      return null;
+    }
+  };
+  const A = 'flowchart LR\n  a --> b\n';
+  const MINE = 'flowchart LR\n  mine --> yours\n';
+  const BROKEN = '#code=abcde';
+  /** Makes reading a link (`read`) and making one (`write`) take as many milliseconds as `window.msSlow` says. */
+  const SLOW = () => {
+    window.msSlow = { read: 0, write: 0 };
+    for (const [proto, what] of [[Blob.prototype, 'read'], [Response.prototype, 'write']]) {
+      const own = proto.arrayBuffer;
+      proto.arrayBuffer = async function arrayBuffer() {
+        const bytes = await own.call(this);
+        if (window.msSlow[what] > 0) await new Promise((done) => setTimeout(done, window.msSlow[what]));
+        return bytes;
+      };
+    }
+  };
+  /** Opens the playground; with `until: 'load'`, while the page is still busy with its first drawing. */
+  const start = async (hash = '', ctx = context, until = 'networkidle') => {
+    const { page } = await open(ctx, `/playground${hash}`, { setup: SLOW, until });
+    await page.locator('textarea:not([disabled])').waitFor({ timeout: 30_000 });
+    return page;
+  };
+  const text = (page) => page.locator('textarea').inputValue();
+  const notices = (page) => page.locator('.ms-playground-bar ~ [role="alert"]').count();
+  const address = (page) => page.evaluate(() => location.hash);
+  const slow = (page, times) => page.evaluate((t) => Object.assign(window.msSlow, t), times);
+  const go = (page, hash) => page.evaluate((h) => { location.hash = h; }, hash);
+  /**
+   * Waits until `wanted` holds of the page, then a while longer (what was made slow comes after it) and looks again.
+   * Says what was seen when it does not hold.
+   */
+  const settles = async (page, wanted, after = 1500) => {
+    const seen = async () => ({ text: await text(page), notices: await notices(page), address: await address(page) });
+    const holds = (v) => wanted(v);
+    const until = Date.now() + 15_000;
+    let v = await seen();
+    while (!holds(v) && Date.now() < until) {
+      await page.waitForTimeout(100);
+      v = await seen();
+    }
+    if (holds(v)) {
+      await page.waitForTimeout(after);
+      v = await seen();
+    }
+    return holds(v) ? null : `${JSON.stringify(v.text.slice(0, 40))}, ${v.notices} notices, address ${v.address.slice(0, 30)}`;
+  };
+  const example = await (async () => {
+    const page = await start();
+    const shown = await text(page);
+    await page.close();
+    return shown;
+  })();
+
+  // A link that cannot be read, and a fragment that is no link: the example is shown, and the address stays
+  // as it is (until a person changes the source), so that the page opened again says the same.
+  for (const [what, hash, told] of [['a link that cannot be read', BROKEN, 1], ['a fragment that is no link', '#x%E3%81%82', 0]]) {
+    const page = await start(hash);
+    const problem = await settles(page, (v) => v.text === example && v.notices === told && v.address === hash, 1500);
+    if (problem) problems.push(`${where}: with ${what}, the example is not shown with ${told} notices, or the address is written over (${problem})`);
+    if (told === 1) {
+      await page.reload({ waitUntil: 'networkidle' });
+      await page.locator('textarea:not([disabled])').waitFor();
+      if ((await notices(page)) !== 1) problems.push(`${where}: when the page is opened again with a link that cannot be read, it is not told again`);
+      await page.locator('textarea').fill(MINE);
+      if ((await notices(page)) !== 0) problems.push(`${where}: after a link that cannot be read, a source that is written does not take the notice away`);
+      const written = await settles(page, (v) => textOf(v.address) === MINE, 0);
+      if (written) problems.push(`${where}: after a link that cannot be read, the address is not given the source that is written (${written})`);
+    }
+    await page.close();
+  }
+
+  // Gone to a heading of the page, or to the page without a fragment: a source a person wrote, or that
+  // came with a link, stays; the one a person wrote is in the address again.
+  const GO = {
+    'the link that skips to the content': async (page) => { await page.locator('.VPSkipLink').focus(); await page.keyboard.press('Enter'); },
+    'the address of a heading': (page) => go(page, '#top'),
+    'the address without a fragment': (page) => go(page, ''),
+    'the link to the playground': (page) => page.locator('.VPNavBar a', { hasText: 'Playground' }).first().click(),
+  };
+  for (const [how, leave] of Object.entries(GO)) {
+    for (const [what, hash, shown] of [['a source that is written', '', MINE], ['the source of a link', link(A), A]]) {
+      const page = await start(hash);
+      if (hash === '') {
+        await page.locator('textarea').fill(MINE);
+        await settles(page, (v) => textOf(v.address) === MINE, 0);
+      }
+      await leave(page);
+      const problem = await settles(page, (v) => v.text === shown && (hash === '' ? textOf(v.address) === shown : true), 1000);
+      if (problem) problems.push(`${where}: with ${what}, ${how} does not leave it as it is (${problem})`);
+      await page.close();
+    }
+    const page = await start();
+    await leave(page);
+    const problem = await settles(page, (v) => v.text === example && !v.address.startsWith('#code='), 1000);
+    if (problem) problems.push(`${where}: on a plain visit, ${how} changes the source or puts one into the address (${problem})`);
+    await page.close();
+  }
+
+  // The notice goes with the address it is about.
+  for (const [what, leave] of [
+    ['a source is written', (page) => page.locator('textarea').fill(MINE)],
+    ['an example is chosen', (page) => page.getByLabel('Example').selectOption('cache')],
+    ['the address changes to a heading', (page) => go(page, '#top')],
+    ['the address changes to a link that can be read', (page) => go(page, link(A))],
+  ]) {
+    const page = await start(BROKEN);
+    if ((await notices(page)) !== 1) problems.push(`${where}: a link that cannot be read is not told`);
+    await leave(page);
+    await page.locator('.ms-playground-bar ~ [role="alert"]').waitFor({ state: 'detached', timeout: 10_000 }).catch(() => problems.push(`${where}: when ${what}, the notice about the link that cannot be read stays`));
+    await page.close();
+  }
+
+  // Two changes of the address, the first of which takes longer to read: the page shows what the last says.
+  for (const [what, first, second, shown, told] of [
+    ['a link that can be read, then one that cannot', link(A), BROKEN, example, 1],
+    ['a link that cannot be read, then one that can', BROKEN, link(A), A, 0],
+    ['a link that can be read, then another', link(A), link(MINE), MINE, 0],
+    ['a link that can be read, then a heading', link(A), '#top', example, 0],
+  ]) {
+    const page = await start();
+    await slow(page, { read: 1000 });
+    await go(page, first);
+    await page.waitForTimeout(100);
+    await slow(page, { read: 0 });
+    await go(page, second);
+    const problem = await settles(page, (v) => v.text === shown && v.notices === told, 1500);
+    if (problem) problems.push(`${where}: after ${what}, the page does not show what the last says (${problem})`);
+    await page.close();
+  }
+
+  // The address changes while the address the page was opened at is read.
+  {
+    const { page } = await open(context, `/playground${link(A)}`, { setup: `(${SLOW})(); window.msSlow.read = 1500;` });
+    await page.waitForFunction(() => document.querySelector('textarea') !== null);
+    await slow(page, { read: 0 });
+    await go(page, link(MINE));
+    await page.locator('textarea:not([disabled])').waitFor({ timeout: 30_000 });
+    const problem = await settles(page, (v) => v.text === MINE, 2000);
+    if (problem) problems.push(`${where}: when the address changes while the first is read, the page does not show what it then says (${problem})`);
+    await page.close();
+  }
+
+  // The address changes while a link is made for what a person wrote: the link made is not put over it.
+  {
+    const page = await start();
+    await slow(page, { write: 1500 });
+    await page.locator('textarea').fill(MINE);
+    await page.waitForTimeout(800);
+    await slow(page, { write: 0 });
+    await go(page, link(A));
+    const problem = await settles(page, (v) => v.text === A && textOf(v.address) === A, 2500);
+    if (problem) problems.push(`${where}: when the address changes while a link is made, the link of the source before is put over it (${problem})`);
+    await page.close();
+  }
+
+  // A link is made, and the page is left: nothing is put into the address of the page that is now shown.
+  {
+    const page = await start();
+    await slow(page, { write: 1500 });
+    await page.locator('textarea').fill(MINE);
+    await page.waitForTimeout(800);
+    await page.locator('.VPNavBar a', { hasText: 'Guide' }).first().click();
+    await page.waitForFunction(() => location.pathname.includes('/guide/'), null, { timeout: 15_000 });
+    await page.waitForTimeout(2500);
+    if ((await address(page)).startsWith('#code=')) problems.push(`${where}: a link made before the page was left is put into the address of the page that is shown`);
+    await page.close();
+  }
+
+  // A source is written, and the address changes to a link that can be read a moment later: at the time the
+  // link for the source is made (about half a second after the last key), while the page is still busy with
+  // its first drawing. A slow machine is slower here.
+  for (const [rate, times] of [[1, [490, 510]], [6, [470, 480, 490, 500, 510, 520]]]) {
+    let differ = 0;
+    for (const wait of times) {
+      const page = await start('', context, 'load');
+      const cdp = await page.context().newCDPSession(page);
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate });
+      await page.evaluate(({ t, wait, hash }) => new Promise((done) => {
+        const area = document.querySelector('textarea');
+        area.value = t;
+        area.dispatchEvent(new Event('input', { bubbles: true }));
+        setTimeout(() => { location.hash = hash; done(); }, wait);
+      }), { t: MINE, wait, hash: link(A) });
+      const problem = await settles(page, (v) => textOf(v.address) === v.text, 1500);
+      if (problem) differ++;
+      await page.close();
+    }
+    if (differ > 0) problems.push(`${where}: with the processor ${rate} times slower, the source and the address differ in ${differ} of ${times.length} tries, when the address changes about when the link is made`);
+  }
+
+  // The link that is copied, and the address, are those of the source on show.
+  {
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+    const page = await start('', ctx);
+    const copied = () => page.evaluate(() => navigator.clipboard.readText());
+    await page.getByRole('button', { name: 'Copy link' }).click();
+    await page.getByText('Link copied').waitFor({ timeout: 10_000 }).catch(() => problems.push(`${where}: the link is not copied`));
+    if (textOf(new URL(await copied()).hash) !== example || textOf(await address(page)) !== example) problems.push(`${where}: on a plain visit, the link that is copied, or the address, is not of the example`);
+    await slow(page, { write: 600 });
+    await page.locator('textarea').fill(MINE);
+    await page.getByRole('button', { name: 'Copy link' }).click();
+    await page.waitForTimeout(200);
+    await page.locator('textarea').fill(A);
+    const problem = await settles(page, (v) => textOf(v.address) === A, 1500);
+    let copiedText = null;
+    for (let k = 0; k < 100 && copiedText !== A; k++) {
+      copiedText = textOf(new URL(await copied()).hash);
+      if (copiedText !== A) await page.waitForTimeout(100);
+    }
+    if (problem || copiedText !== A) problems.push(`${where}: when the source changes while the link is made, the link that is copied, or the address, is not of the source then on show (${problem})`);
+    await ctx.close();
+  }
 }
 
 // Addresses whose fragment cannot be decoded: each page is shown as without it, at once and when the address changes to one.
