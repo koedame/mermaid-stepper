@@ -1,10 +1,6 @@
 # Changelog
 
-## Unreleased
-
-- Fixed: the step name in the caption and the current step button took their colours from the drawing, not from the page they are on. A drawing that keeps light colours on a dark page (a C4 diagram does, in every theme) showed the name in a tone made for a light surface, at a contrast of 3.2:1; the caption, the step buttons and the focus outlines now take the tones made for the page they are on.
-
-## 0.4.0 (2026-11-30)
+## 0.4.0 (2026-12-01)
 
 - Items ride the messages of a sequence diagram. `A -> #3` sends an item along the third message, from the life line of the participant that sends it to the one that gets it, where it waits beside the life line at the height of the arrow's end. An item that is not on the diagram appears at the sender. `A -> #3 not #4` leaves message 4, sent by the same participant, dashed with an × (it may stay hidden), `A ~> #3` rides a message and comes back, `A copy B -> #3` sends a copy, and a participant is a place (`A at Browser`, `A -> Browser`). There are two new examples, `examples/sequence-login.mmd` and `examples/sequence-alt.mmd`.
 - A message that is ridden is lit, and shown if it was hidden (a hidden participant at either end is a `hidden-part`). The frame it is in (`loop`, `alt`, `opt`…), the title of its branch and the activation bar its arrow ends at are lit with it. They are still not parts: a script cannot name or hide them.
@@ -17,8 +13,9 @@
 - `push()` takes time in proportion to the step it adds, not to all the steps before it. Calling it 499 times on a pie chart of 2,000 slices took 14 seconds (46 to 54 in other measures), because each call played all the steps again, planned them again and made the list of steps again; now only the new step is played, planned and listed, so the same calls take 3.5 to 4 seconds, no call over 21 milliseconds. Where items wait is still chosen again from all the steps, as before, but only for the nodes that items can wait at.
 - On a dark page, what the add-on draws over a C4 diagram can be read: C4 draws its elements in blues of its own and nothing behind them, but the colours of the add-on were taken from the blue most elements have, so the text of a note was white on a mid blue (3.5:1) and the outline of a lit relation or boundary was a dark shade of its tone on the dark page (2.7:1 to 3.2:1). They are now taken from the page, as for any part that sits on the page: the text of a note reads 4.5:1 or more on the page and on the line around it, and an outline 3:1 or more on a dark page, in all six tones.
 - A radar chart with no legend (`showLegend false`) whose curves have values that are all 0 and that sets no `max` stays static as before, but says why: Mermaid then draws every curve with NaN for coordinates, so there is nothing to light, hide or tell apart, and the mistake asks for a `max` above 0 or a legend. With a `max` above 0 the curves are drawn at the middle and are read in the order of the source.
+- Fixed: the step name in the caption and the current step button took their colours from the drawing, not from the page they are on. A drawing that keeps light colours on a dark page (a C4 diagram does, in every theme) showed the name in a tone made for a light surface, at a contrast of 3.2:1; the caption, the step buttons and the focus outlines now take the tones made for the page they are on.
 
-Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-Pt7VIYPU7oOxwi6bCicA9VhTl6sMC05F3trv0zPV4f3vC1Su5lILe4ar/Qfd/73d`
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-ptnKYqjSQuYN9rr+BTK1gHcxcMgwRSVDiembQnfFTUg8WvsnAq9E0p9z/6d4luZt`
 
 ## 0.3.0 (2026-11-30)
 
