@@ -37,7 +37,7 @@ A diagram is animated when its first line starts with one of the words below (af
 | Swimlane | `swimlane-beta` | Yes (beta) | Node IDs, not lanes | Arrows |
 | Use case diagram | `usecase-beta` | Mermaid 12 only (beta) | Actor and use case IDs, not system boundaries | Arrows |
 | Agentflow | `agentflow-beta` `agentflow` | Mermaid 12 only (`agentflow` from 12.4.0) | Node IDs, not flows | Arrows |
-| Sequence diagram | `sequenceDiagram` | Yes | None yet: items cannot be used; participants, messages and notes can be lit, shown and hidden | None yet |
+| Sequence diagram | `sequenceDiagram` | Yes | Participants, and the messages (`A -> #2`: A rides the message); not notes, activations or frames, which are lit with the message they belong to | Along the message it rides |
 | Gantt | `gantt` | Yes | Tasks (milestones too) | None: straight lines |
 | User journey | `journey` | Yes | Tasks | None: straight lines |
 | Pie chart | `pie` | Yes | None: items cannot be used; slices can be lit, shown and hidden | None |
@@ -106,7 +106,7 @@ Go through these five before writing a line. When the motion does not match what
 
    | Type | Good for | What the steps show |
    |---|---|---|
-   | Sequence diagram | A protocol, a request and its answers | One message at a time: `@hide #2..`, then `show #2`, `show #3`… (items cannot be used yet) |
+   | Sequence diagram | A protocol, a request and its answers | One message at a time: `@hide #2..`, then `show #2`, `show #3`… (items can ride the messages: `A -> #2`) |
    | Gantt | A plan, and what a delay does to it | The planned tasks lit, then a second section of late tasks shown one by one |
    | User journey | How a customer feels at each step | The low points lit by number or text, with a `note` on each |
    | Timeline | A history | One time point at a time, with its events |
@@ -201,6 +201,7 @@ Any other second word is the node the item appears at. If a node's ID is one of 
 - `A x -> y`: `x` is only where A appears. Once A is on the diagram, write `A -> y`; a node written before `->` is then skipped.
 - `A ~> y`: A goes to y and comes back to the node it left, in the same place in its queue; it is never on y. `A ~> y -> z` goes to y, turns back there and goes straight to z. Both follow the edge to y when there is one, and go in a straight line when there is none.
 - `A -> y not z`: z must be a node. The edge from A's node to z is dashed with an ×; with no such edge, a dashed straight line is drawn instead.
+- Sequence diagram: an item rides a message, `A -> #3` (`#n` counts messages in the order written, whatever `autonumber` draws). It appears at the sender, goes along the arrow and waits beside the receiver's life line; the next `A -> #4` must be sent by that participant (`wrong-sender` otherwise). `A -> #3 not #4` leaves message 4, which the same participant sends, dashed with an ×; `A ~> #3` rides and comes back; `A copy B -> #3` sends a copy; `A at <participant>` puts A at a participant. The frame, the branch title and the activation bar of a message ride with it, lit. `@cap` and `busy` are `unsupported-event`. Examples: `examples/sequence-login.mmd`, `examples/sequence-alt.mmd`.
 - `flag x ok` (or `ng`, `wait`) shows during that one step; write it again in the next step to keep it. A mark on an item (`A ok`, `A ng`, `A wait`) stays on A, also while it moves, until `A clear` or another mark; a copy does not take it.
 - Tones: 1 blue, 2 teal, 3 orange, 4 purple, 5 crimson, 6 slate grey (lighter shades on a dark diagram). An item without `tone=` is tone 1, so give `tone=` to each item that must be told apart. The nodes lit in a step take the tone of the first item the step names; each path taken, the tone of its item.
 - `@option mode play`: the diagram plays through its steps by itself when it opens (not when the system asks for reduced motion), and starts again with `loop on`; the reader can always pause it. A step moves for `stepMs × @dur ÷ speed`, then pauses for `holdMs ÷ speed` (together at least 0.2 seconds).
@@ -259,7 +260,7 @@ Pin every URL to an exact version. Pick one of three ways:
      ...
    </pre>
    <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-   <script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.3.0/dist/mermaid-stepper.min.js" integrity="sha384-cHh1ueSbvVNQ2iEWmWADLCndxcCbjz5/Ijq9pkNrrXjzvVsVVy/ivtQzE584KOsM" crossorigin="anonymous"></script>
+   <script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.4.0/dist/mermaid-stepper.min.js" integrity="sha384-Pt7VIYPU7oOxwi6bCicA9VhTl6sMC05F3trv0zPV4f3vC1Su5lILe4ar/Qfd/73d" crossorigin="anonymous"></script>
    ```
 
    Inside HTML, write `<` as `&lt;` and `&` as `&amp;`. The second line must load before Mermaid draws the page.
@@ -293,7 +294,7 @@ process.exitCode = script && errors.length === 0 ? 0 : 1;
 
 It exits with 0 only when there is a script with no mistakes. Line numbers count from the first line of the file.
 
-`parse()` does not see the drawing, so it cannot find `unknown-node` (a node ID the diagram does not have), `unknown-text`, `ambiguous-text`, `ambiguous-id`, `unknown-number`, `number-unavailable` in a Gantt chart and most of `hidden-part`, nor any `unknown-item` that follows from them. Check every node ID in the script against the Mermaid code, then open the page (or ask the person to): mistakes are listed under each diagram. On a page that uses the `<script>` file, `mermaidStepper.players.flatMap((p) => p.errors)` in the console lists those of every diagram that plays; with npm, import `players` from `mermaid-stepper`.
+`parse()` does not see the drawing, so it cannot find `unknown-node` (a node ID the diagram does not have), `unknown-text`, `ambiguous-text`, `ambiguous-id`, `unknown-number`, `number-unavailable` in a Gantt chart, `wrong-sender` (it does not know who sends a message) and most of `hidden-part`, nor any `unknown-item` that follows from them. Check every node ID in the script against the Mermaid code, then open the page (or ask the person to): mistakes are listed under each diagram. On a page that uses the `<script>` file, `mermaidStepper.players.flatMap((p) => p.errors)` in the console lists those of every diagram that plays; with npm, import `players` from `mermaid-stepper`.
 
 <!-- list: error-kinds -->
 | Kind | How to fix it |
@@ -309,9 +310,10 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `unknown-number` | Count the parts the type numbers (messages, tasks, time points, commits, cards) in the order written |
 | `number-unavailable` | Name the part by its ID or its text in quotes: `#n` cannot be used in a timeline with time points before its first section, nor in a Gantt chart whose tasks share rows (`displayMode: compact`) or whose drawing does not match its source, nor in a Wardley map whose source does not give the components drawn, nor in a quadrant chart whose points are not drawn where its source puts them |
 | `unsupported-name` | Name parts of a type without IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a pie chart…) in quotes or by number, and the parts of a Wardley map in quotes |
-| `unsupported-event` | Items, `@item`, `@cap` and `busy` cannot be used in a sequence diagram yet, nor in an Ishikawa, pie, XY, radar, packet or treemap chart; use `focus`, `show` and `hide`. A quadrant of a quadrant chart and a Cynefin domain are the background: light them, but do not show or hide them; nor a column of an XY chart that has nothing of its own (a line over numbers on both axes) |
+| `unsupported-event` | Items cannot be used in an Ishikawa, pie, XY, radar, packet or treemap chart; use `focus`, `show` and `hide`. `@cap` and `busy` cannot be used in a sequence diagram. A quadrant of a quadrant chart and a Cynefin domain are the background: light them, but do not show or hide them; nor a column of an XY chart that has nothing of its own (a line over numbers on both axes) |
 | `hidden-part` | `show` the part first (in that step or before), and move items off a part before hiding it |
 | `unknown-item` | The item is not on the diagram at that step. Bring it in first with `A x -> y` or `A at x`; do not use it after `end` or `lost` |
+| `wrong-sender` | In a sequence diagram, the item rides a message that is sent by a participant it is not at. Ride the message that leaves the participant the item is at (a message it rode ends at the participant that receives it), or start the item at the sender with `A at <participant>` |
 | `trailing-script` | Move the `%% @` part to a line of its own |
 | `directive-in-script` | Remove `%%{` from the script line |
 | `bare-comment` | Remove the line with only `%%`, or write text after it |

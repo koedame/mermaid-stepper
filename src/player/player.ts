@@ -470,9 +470,10 @@ export class Player {
 
   /** Plays the script through and keeps the result; adds any `unknown-item` it finds. */
   private replay(script: Script): Script {
-    const timeline = new TimelinePlayer(script, structureOf(this.map));
+    const structure = structureOf(this.map);
+    const timeline = new TimelinePlayer(script, structure);
     this.timeline = timeline;
-    this.planner = new Planner();
+    this.planner = new Planner((part) => structure.ride?.(part) ?? null);
     this.worlds = timeline.worlds;
     this.notes = timeline.notes;
     this.plans = this.planner.plans;

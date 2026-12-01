@@ -1,4 +1,5 @@
 import type { Box, DiagramEdge, DiagramMap, Part, Point } from '../diagram/read.js';
+import type { Rides } from '../diagram/kinds/common.js';
 import { ownElements } from '../diagram/read.js';
 import type { Direction, Mark, Script } from '../script/types.js';
 import type { ItemState, Notes, Parts, World } from '../script/timeline.js';
@@ -176,6 +177,10 @@ export class Overlay {
   private readonly edges: DiagramEdge[];
   private readonly caps = new Map<string, number>();
   private readonly direction: Direction;
+  /** The messages items ride (a sequence diagram's), where items wait on them, and the parts lit with each ride. */
+  private readonly rides: Rides | null;
+  private readonly rests = new Map<string, Box>();
+  private readonly litKeys = new WeakMap<StepPlan, readonly string[]>();
   /**
    * Where the items of each node wait (only nodes that items ever wait at, or that have places):
    * a place for each number of places the node shows at some step (its items, or its free places
@@ -234,10 +239,22 @@ export class Overlay {
     this.scene = scene;
     this.boxes = new Map([...scene.map.nodes].map(([id, n]) => [id, n as Box]));
     this.edges = scene.map.edges;
-    this.direction = scene.script.direction;
+    this.rides = scene.map.rides ?? null;
+    // Items wait to the side of a life line, the way they do beside the nodes of a top-down diagram.
+    this.direction = this.rides ? 'TB' : scene.script.direction;
     this.texts = [...scene.map.labels, ...scene.map.titles];
-    this.lines = scene.map.edges;
-    this.parts = new Map(scene.map.parts.map((p) => [p.key, p]));
+    const lines = [...scene.map.edges];
+    this.lines = lines;
+    this.parts = new Map([...scene.map.parts, ...(this.rides?.extras ?? [])].map((p) => [p.key, p]));
+    if (this.rides) {
+      // An item waits on the receiver's life line, at the height the arrow ends; the messages' lines are what it should not cover.
+      for (const [key, r] of this.rides.messages) {
+        const [x, y] = r.rest;
+        this.rests.set(key, { x0: x, y0: y, x1: x, y1: y });
+        const part = this.parts.get(key) as Part;
+        lines.push({ from: key, to: key, get points() { return r.points(); }, box: part.box, element: part.element as SVGPathElement, markerStart: null, markerEnd: null });
+      }
+    }
     this.structure = structureOf(scene.map);
     if (scene.map.notation) for (const e of scene.map.edges) this.widths.set(e, parseFloat(getComputedStyle(e.element).strokeWidth) || 1);
     for (const c of scene.script.caps) this.caps.set(c.node, c.value);
@@ -628,7 +645,7 @@ export class Overlay {
 
   /** The centre of the item `off` places ahead of the middle of a node's row or column. */
   private slotAt(node: string, place: Place, off: number): Point {
-    const box = this.boxes.get(node) as Box;
+    const box = (this.rests.get(node) ?? this.boxes.get(node)) as Box;
     const [cx, cy] = centre(box);
     const w = this.pitchOf(node) * place.scale;
     const h = ITEM_HEIGHT * place.scale;
@@ -652,7 +669,25 @@ export class Overlay {
   }
 
   private path(a: string, b: string): Point[] {
-    return pathBetween(this.edges, this.boxes, a, b);
+    const ride = this.rides?.messages.get(b);
+    if (!this.rides || !ride) return pathBetween(this.edges, this.boxes, a, b);
+    // Down the life line of the sender to where the message starts, then along the message.
+    const along = ride.points();
+    const here = this.rides.messages.get(a)?.rest ?? this.restOfParticipant(a);
+    const live = this.rides.lives.get(ride.from) ?? (along[0] as Point)[0];
+    const start: Point = [live, (along[0] as Point)[1]];
+    return [here, start, ...along];
+  }
+
+  /** The point of a participant an item leaves from: the life line, just under the box. */
+  private restOfParticipant(node: string): Point {
+    const box = this.boxes.get(node) as Box;
+    return [this.rides?.lives.get(node) ?? centre(box)[0], box.y1];
+  }
+
+  /** What is lit and drawn for an item that goes to `b`: the message itself when it rides one. */
+  private way(a: string, b: string): Point[] {
+    return this.rides?.messages.get(b)?.points() ?? this.path(a, b);
   }
 
   /**
@@ -857,9 +892,11 @@ export class Overlay {
         const itemTone = (after.items.get(m.item) ?? before.items.get(m.item))?.tone ?? 1;
         const target = m.via ?? m.to;
         const consider = m.not.length > 0 && !decided;
-        const lit = this.lightEdge(rules, m.from, target, itemTone, consider ? 'consider' : 'on', !m.via);
+        const rides = this.rides?.messages.has(target) === true;
+        // The message an item rides is lit as a part, by its own outline: only the paths not taken are drawn here.
+        const lit = (rides && !consider) || this.lightEdge(rules, m.from, target, itemTone, consider ? 'consider' : 'on', !m.via);
         if (!lit) {
-          const way = this.path(m.from, target);
+          const way = this.way(m.from, target);
           if (consider) {
             const el = this.take('alt');
             el.setAttribute('d', pathData(way));
@@ -886,7 +923,7 @@ export class Overlay {
     if (this.hides) this.mark(shownAt, fadeIn, fadeOut, shownAt ? { before, after, phase } : null);
     this.setHighlight(rules.join('\n'));
     // A part hidden at this point is not outlined; one that fades in or out is, as much as it is drawn.
-    this.lightParts(plan ? plan.active : NONE_LIT, tone, (key) => (shownAt === null ? 'shown' : shownAt(key)), { before, after, phase: shownAt === null ? 'all' : phase });
+    this.lightParts(plan ? this.litWith(plan) : NONE_LIT, tone, (key) => (shownAt === null ? 'shown' : shownAt(key)), { before, after, phase: shownAt === null ? 'all' : phase });
 
     this.drawCells(before, after, e);
     if (this.hides) for (const [id, cells] of this.cells) for (const r of cells.rects) show(r, shows(id));
@@ -916,7 +953,9 @@ export class Overlay {
           look = via && touched.get(via) !== true ? declaredLook(script, id) : now;
           const copyOf = touch?.copyOf ? before.items.get(touch.copyOf) : undefined;
           if (touch?.copyOf && copyOf) {
-            pos = pointAt([this.itemPos(before, touch.copyOf), p1], e);
+            // A copy put on a message the original's participant sends goes along that message.
+            const along = this.rides?.messages.has(now.node) === true;
+            pos = pointAt(along ? this.route(copyOf.node, now.node, null, this.itemPos(before, touch.copyOf), p1, this.placeFor(copyOf.node, 1).side).points : [this.itemPos(before, touch.copyOf), p1], e);
             opacity = clamp01(t / 0.08);
           } else if (touch?.spawnAt && (touch.spawnAt !== now.node || via)) {
             pos = pointAt(this.route(touch.spawnAt, now.node, via, this.slot(touch.spawnAt, 0, 1), p1, this.placeFor(touch.spawnAt, 1).side).points, e);
@@ -952,6 +991,18 @@ export class Overlay {
 
     this.layers.badges.replaceChildren();
     if (overview !== null) this.drawBadges(overview);
+  }
+
+  /** The parts lit during a step: those it takes part in, and the frames and bars round the messages items ride in it. */
+  private litWith(plan: StepPlan): readonly string[] {
+    if (!this.rides) return plan.active;
+    let keys = this.litKeys.get(plan);
+    if (!keys) {
+      const extra = plan.moves.flatMap((m) => this.rides?.messages.get(m.via ?? m.to)?.extras() ?? []);
+      keys = extra.length === 0 ? plan.active : [...new Set([...plan.active, ...extra])];
+      this.litKeys.set(plan, keys);
+    }
+    return keys;
   }
 
   /**
@@ -1196,7 +1247,7 @@ export class Overlay {
   private drawUntaken(rules: string[], m: Move, tone: number, decided: boolean): void {
     for (const x of m.not) {
       if (!this.boxes.has(x)) continue;
-      const way = this.path(m.from, x);
+      const way = this.way(m.from, x);
       if (!this.lightEdge(rules, m.from, x, tone, decided ? 'alt' : 'consider', false)) {
         const el = this.take('alt');
         el.setAttribute('d', pathData(way));
@@ -1246,11 +1297,15 @@ export class Overlay {
         return;
       }
       for (const m of moves) {
-        const ends = [m.from, m.via ?? m.to].sort() as [string, string];
-        const key = ends.join('\u0000');
+        const target = m.via ?? m.to;
+        // A message keeps the way it goes; the ends of anything else are put in order, so that going one way or the other is one path.
+        const ridden = this.rides?.messages.has(target) === true;
+        const ends = (ridden ? [m.from, target] : [m.from, target].sort()) as [string, string];
+        // A message is one path whoever rides it, from wherever the rider was.
+        const key = ridden ? target : ends.join('\u0000');
         let entry = byPath.get(key);
         if (!entry) {
-          entry = { points: this.path(ends[0], ends[1]), numbers: [] };
+          entry = { points: this.way(ends[0], ends[1]), numbers: [] };
           byPath.set(key, entry);
         }
         entry.numbers.push(number);

@@ -54,6 +54,10 @@ export function structureOf(map: DiagramMap): Parts {
       return p ? partName(p) : shownName(key);
     },
     byName: false,
+    ride: (key) => {
+      const r = map.rides?.messages.get(key);
+      return r ? { from: r.from, to: r.to } : null;
+    },
   };
 }
 
@@ -216,6 +220,7 @@ export function tooManyNamed(n: number): ScriptError {
  */
 export function resolveParts(script: Script, map: DiagramMap, errors: ScriptError[]): Script {
   const r = new Resolver(map, script, errors);
+  const parts = new Map(map.parts.map((p) => [p.key, p]));
   const place = (name: PartName, line: number | null, what = 'Node') => r.one(name, line, what, 'place');
   const mark = (name: PartName, line: number | null, what = 'Node') => r.one(name, line, what, 'mark');
   const event = (e: ScriptEvent): ScriptEvent | null => {
@@ -240,6 +245,10 @@ export function resolveParts(script: Script, map: DiagramMap, errors: ScriptErro
         if (via === null) return null;
         const to = e.to === null ? null : place(e.to, e.line);
         if (e.to !== null && to === null) return null;
+        if (to !== null && map.rides?.messages.has(via)) {
+          errors.push({ kind: 'bad-do', line: e.line, message: `@do ${e.item} ~> ${partName(parts.get(via) as Part)} -> …: an item that rides a message and comes back stays where it was; it cannot go on to another part` });
+          return null;
+        }
         return { ...e, from, via, to };
       }
       case 'at':

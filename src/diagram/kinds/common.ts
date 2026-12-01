@@ -74,6 +74,27 @@ export interface Link {
   with: SVGGraphicsElement[];
 }
 
+/** A message an item can ride (a sequence diagram's): where it goes from and to, and where items wait once they have come. */
+export interface Ride {
+  /** The keys of the participants it goes from and to. */
+  from: string;
+  to: string;
+  /** Points along it, from the sender's life line to the receiver's; read when first asked for. */
+  points: () => Point[];
+  /** Where an item waits once it has come: on the receiver's life line, at the height the arrow ends. */
+  rest: Point;
+  /** The keys of the parts lit while an item rides it (the frames round it, the activation bar it ends at): they are not named by a script. */
+  extras: () => string[];
+}
+
+export interface Rides {
+  messages: Map<string, Ride>;
+  /** The x of the life line of each participant, by its key. */
+  lives: Map<string, number>;
+  /** The parts that are lit with a ride: not parts a script can name. */
+  extras: Part[];
+}
+
 export interface DiagramMap {
   /** The parts the overlay draws at: where items wait, and where notes, flags and bars go. */
   nodes: Map<string, DiagramNode>;
@@ -101,6 +122,8 @@ export interface DiagramMap {
    * parts in, or `null` when they can (or the kind has none).
    */
   doubt: string | null;
+  /** The messages items ride, in a sequence diagram. */
+  rides?: Rides;
   /** The shape Mermaid paints behind the whole diagram, when it paints one: what the overlay draws on, rather than the page. */
   background?: SVGGraphicsElement;
   /**
@@ -313,7 +336,7 @@ export const quoted = (text: string): string => `"${text.length > 40 ? `${text.s
  * the places and the parts that are not in another (`containers` are left out: their boxes hold
  * other parts, and items beside a part would always cover them).
  */
-export function partsMap(parts: Part[], options: { edges?: DiagramEdge[]; links?: Link[]; titles?: Box[]; labels?: Box[]; containers?: Set<string>; doubt?: string | null; paint?: DiagramMap['paint']; background?: SVGGraphicsElement; onPage?: boolean } = {}): DiagramMap {
+export function partsMap(parts: Part[], options: { rides?: Rides; edges?: DiagramEdge[]; links?: Link[]; titles?: Box[]; labels?: Box[]; containers?: Set<string>; doubt?: string | null; paint?: DiagramMap['paint']; background?: SVGGraphicsElement; onPage?: boolean } = {}): DiagramMap {
   const nodes = new Map<string, DiagramNode>();
   for (const p of parts) {
     if (options.containers?.has(p.role) && !p.place) continue;
@@ -332,5 +355,6 @@ export function partsMap(parts: Part[], options: { edges?: DiagramEdge[]; links?
     doubt: options.doubt ?? null,
     ...(options.background ? { background: options.background } : {}),
     ...(options.onPage ? { onPage: true } : {}),
+    ...(options.rides ? { rides: options.rides } : {}),
   };
 }

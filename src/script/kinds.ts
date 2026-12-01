@@ -25,10 +25,14 @@ export interface KindSyntax {
   numbered: { one: string; many: string } | null;
   /** Whether the source gives the parts IDs a script can name them by; without, they are named by their text or number. */
   ids: boolean;
-  /** Whether items can be used: in a sequence diagram they cannot yet. */
+  /** Whether items can be used. */
   items: boolean;
-  /** Where items cannot be used: whether a later version lets them, and why `busy` cannot be used. */
-  without?: { later: boolean; busy: string };
+  /**
+   * What cannot be used: where items cannot, whether a later version lets them and why `busy`
+   * cannot be used; where items can (a sequence diagram), `busy` and `@cap` are the only things
+   * left out, and `cap` says why `@cap` cannot be used.
+   */
+  without?: { later: boolean; busy: string; cap?: string };
 }
 
 const graph = (kind: DiagramKind, words: string[], direction: KindSyntax['direction'], fallback: Direction, name: string): KindSyntax => ({
@@ -45,7 +49,7 @@ export const KINDS: readonly KindSyntax[] = [
   graph('swimlane', ['swimlane-beta'], 'header', 'TB', 'a swimlane'),
   graph('usecase', ['usecase-beta'], 'lines', 'LR', 'a use case diagram'),
   graph('agentflow', ['agentflow-beta', 'agentflow'], 'header', 'TB', 'an agentflow'),
-  { kind: 'sequenceDiagram', words: ['sequenceDiagram'], direction: 'none', fallback: 'LR', name: 'a sequence diagram', numbered: { one: 'message', many: 'messages' }, ids: true, items: false, without: { later: true, busy: 'an activation bar shows that a participant is working' } },
+  { kind: 'sequenceDiagram', words: ['sequenceDiagram'], direction: 'none', fallback: 'LR', name: 'a sequence diagram', numbered: { one: 'message', many: 'messages' }, ids: true, items: true, without: { later: false, busy: 'an activation bar shows that a participant is working', cap: 'items wait at the end of a message, and a participant\'s box is at the top and bottom of the diagram, away from where things happen' } },
   { kind: 'gantt', words: ['gantt'], direction: 'none', fallback: 'TB', name: 'a Gantt chart', numbered: { one: 'task', many: 'tasks' }, ids: true, items: true },
   { kind: 'journey', words: ['journey'], direction: 'none', fallback: 'LR', name: 'a user journey', numbered: { one: 'task', many: 'tasks' }, ids: false, items: true },
   { kind: 'timeline', words: ['timeline'], direction: 'none', fallback: 'LR', name: 'a timeline', numbered: { one: 'time point', many: 'time points' }, ids: false, items: true },

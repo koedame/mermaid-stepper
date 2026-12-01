@@ -28,7 +28,7 @@ A diagram is animated when its first line starts with one of the words below (af
 | Swimlane | `swimlane-beta` | Yes (beta) | Node IDs, not lanes | Arrows |
 | Use case diagram | `usecase-beta` | Mermaid 12 only (beta) | Actor and use case IDs, not system boundaries | Arrows |
 | Agentflow | `agentflow-beta` `agentflow` | Mermaid 12 only (`agentflow` from 12.4.0) | Node IDs, not flows | Arrows |
-| Sequence diagram | `sequenceDiagram` | Yes | None yet: items cannot be used; participants, messages and notes can be lit, shown and hidden | None yet |
+| Sequence diagram | `sequenceDiagram` | Yes | Participants, and the messages (`A -> #2`: A rides the message); not notes, activations or frames, which are lit with the message they belong to | Along the message it rides |
 | Gantt | `gantt` | Yes | Tasks (milestones too) | None: straight lines |
 | User journey | `journey` | Yes | Tasks | None: straight lines |
 | Pie chart | `pie` | Yes | None: items cannot be used; slices can be lit, shown and hidden | None |
@@ -68,6 +68,8 @@ A diagram is animated when its first line starts with one of the words below (af
 - [Use case](examples/usecase.mmd): a customer browses and checks out (use case diagram, Mermaid 12)
 - [Agentflow](examples/agentflow.mmd): a draft goes back to the writer until it is accurate (agentflow, Mermaid 12)
 - [Sequence](examples/sequence.mmd): logging in and using the session, one message at a time (sequence diagram)
+- [Sequence, items on messages](examples/sequence-login.mmd): a password and a session id ride the messages of a login (sequence diagram)
+- [Sequence, one of two answers](examples/sequence-alt.mmd): a charge rides to the provider and one answer goes back; the other branch is left dashed (sequence diagram)
 - [Gantt](examples/gantt.mmd): what a two-day slip in design does to the release (Gantt chart)
 - [Journey](examples/journey.mmd): where buying a sofa feels worst (user journey)
 - [Timeline](examples/timeline.mmd): four years of a small company, one year at a time (timeline)

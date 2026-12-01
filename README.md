@@ -63,7 +63,7 @@ More examples are in [`examples/`](./examples/).
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.3.0/dist/mermaid-stepper.min.js" integrity="sha384-cHh1ueSbvVNQ2iEWmWADLCndxcCbjz5/Ijq9pkNrrXjzvVsVVy/ivtQzE584KOsM" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.4.0/dist/mermaid-stepper.min.js" integrity="sha384-Pt7VIYPU7oOxwi6bCicA9VhTl6sMC05F3trv0zPV4f3vC1Su5lILe4ar/Qfd/73d" crossorigin="anonymous"></script>
 ```
 
 The second line may be plain, `async` or `defer`, as long as it comes after Mermaid. It attaches to `window.mermaid` when it loads, so diagrams Mermaid draws from then on (on page load, or when the page calls `mermaid.run()` or `mermaid.init()`) get the controls. If it loads after Mermaid has already drawn the page, it says so in the console and those diagrams stay static.
@@ -129,7 +129,7 @@ A diagram is animated when its first line starts with one of the words below (af
 | Swimlane | `swimlane-beta` | Yes (beta) | Node IDs, not lanes | Arrows |
 | Use case diagram | `usecase-beta` | Mermaid 12 only (beta) | Actor and use case IDs, not system boundaries | Arrows |
 | Agentflow | `agentflow-beta` `agentflow` | Mermaid 12 only (`agentflow` from 12.4.0) | Node IDs, not flows | Arrows |
-| Sequence diagram | `sequenceDiagram` | Yes | None yet: items cannot be used; participants, messages and notes can be lit, shown and hidden | None yet |
+| Sequence diagram | `sequenceDiagram` | Yes | Participants, and the messages (`A -> #2`: A rides the message); not notes, activations or frames, which are lit with the message they belong to | Along the message it rides |
 | Gantt | `gantt` | Yes | Tasks (milestones too) | None: straight lines |
 | User journey | `journey` | Yes | Tasks | None: straight lines |
 | Pie chart | `pie` | Yes | None: items cannot be used; slices can be lit, shown and hidden | None |
@@ -234,6 +234,8 @@ Hiding takes a part out of the picture (it is not read out, and Tab does not rea
 
 Items follow Mermaid's edge between two nodes, in either direction; without an edge they go in a straight line. They wait above a node in a left-to-right diagram and to its right in a top-down one, or, where that would cover another node, another node's items, the text on an edge, a title or the text under another node, on another side or smaller; at each size they keep off the edges where a side allows it, but an edge alone never makes them smaller.
 
+In a sequence diagram an item rides a message: `A -> #3` sends A along the third message (`#n` counts the messages in the order written), `A -> #3 not #4` leaves message 4 dashed with an ×, `A ~> #3` rides it and comes back, `A copy B -> #3` sends a copy, and `A at <participant>` puts A at a participant. An item can ride a message only from the participant it is at (`wrong-sender` otherwise); `@cap` and `busy` cannot be used. See [the sequence diagram page](https://mermaid-stepper.koeda.me/diagrams/sequence).
+
 <!-- list: node-event-words -->
 The words `busy`, `flag`, `note`, `focus`, `show` and `hide` start events about parts, so they cannot be item IDs.
 
@@ -267,9 +269,10 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `unknown-number` | A number past the last part | The directive or event is ignored |
 | `number-unavailable` | `#n` where the drawing does not keep the order written (a timeline with time points before its first section, a Gantt chart whose tasks share rows with `displayMode: compact` or whose drawing does not match its source, a Wardley map whose source does not give the components drawn, a quadrant chart whose points are not drawn where its source puts them) | The directive or event is ignored |
 | `unsupported-name` | A part of a type whose parts have no IDs (a user journey, a timeline, a tree view, an Ishikawa diagram, an event model, a Wardley map, a pie chart…) named without quotes | The directive or event is ignored |
-| `unsupported-event` | Items, `@item`, `@cap` or `busy` in a sequence, Ishikawa, pie, XY, radar, packet or treemap chart; showing or hiding a quadrant of a quadrant chart or a Cynefin domain (the background), or a column of an XY chart that has nothing of its own (a line over numbers on both axes) | The directive or event is ignored |
+| `unsupported-event` | Items, `@item`, `@cap` or `busy` in an Ishikawa, pie, XY, radar, packet or treemap chart; `@cap` or `busy` in a sequence diagram; showing or hiding a quadrant of a quadrant chart or a Cynefin domain (the background), or a column of an XY chart that has nothing of its own (a line over numbers on both axes) | The directive or event is ignored |
 | `hidden-part` | An event that touches a hidden part; hiding a part an item is on | The event is ignored |
 | `unknown-item` | An event moves, changes or removes an item that is not on the diagram | The event is ignored |
+| `wrong-sender` | In a sequence diagram, an item rides a message from a participant it is not at | The event is ignored |
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static |
 | `directive-in-script` | `%%{` in a script line | The diagram stays static |
 | `bare-comment` | A bare `%%` line | The diagram stays static |

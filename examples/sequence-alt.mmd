@@ -1,0 +1,28 @@
+sequenceDiagram
+  participant C as Checkout
+  participant P as Payment provider
+  participant S as Shop database
+  C->>P: charge 80 EUR
+  alt card accepted
+    P-->>C: approved
+    C->>S: mark the order paid
+  else card declined
+    P-->>C: declined
+    C->>S: mark the order failed
+  end
+  C->>C: show the result
+
+  %% @title One charge, two possible answers
+  %% @claim The provider sends back one answer, and only the branch for that answer runs
+  %% @item R charge w=70
+  %% @item A approved tone=2 w=80
+  %% @step Charge: the shop asks the provider to charge the card
+  %% @do R -> #1
+  %% @step Answer: this time the card is accepted, so the declined branch does not run
+  %% @do R end
+  %% @do A -> #2 not #4
+  %% @step Record: the order is marked paid
+  %% @do A copy W -> #3
+  %% @step Show: the customer sees that the payment went through
+  %% @do W end
+  %% @do A -> #6

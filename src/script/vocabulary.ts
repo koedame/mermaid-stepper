@@ -43,6 +43,7 @@ export const ERROR_KINDS = [
   'unsupported-event',
   'hidden-part',
   'unknown-item',
+  'wrong-sender',
   'trailing-script',
   'directive-in-script',
   'bare-comment',

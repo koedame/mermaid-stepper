@@ -88,7 +88,7 @@ export function partList(words: Words, report: (m: NameMistake) => ScriptError, 
 function nodeEvent(head: NodeEventWord, words: Words, shown: string, line: number | null, kind: KindSyntax): Parsed {
   switch (head) {
     case 'busy': {
-      if (!kind.items) return { kind: 'unsupported-event', line, message: `@do ${shown}: "busy" cannot be used in ${kind.name}: ${kind.without?.busy ?? ''}` };
+      if (kind.without) return { kind: 'unsupported-event', line, message: `@do ${shown}: "busy" cannot be used in ${kind.name}: ${kind.without?.busy ?? ''}` };
       const node = onePart(words, shown, line, 'write "busy <node> [steps] [label]"');
       if (isErr(node)) return node;
       const [count, ...label] = words.rest();
