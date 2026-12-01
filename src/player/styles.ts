@@ -6,23 +6,29 @@ import { TONES } from './colors.js';
  * text colour. Colours inside the diagram come from what Mermaid drew (set per diagram as
  * --ms-surface, --ms-ink, --ms-line and --ms-muted), plus six tones for items.
  */
+const pageTones = (list: readonly string[]) => list.map((c, k) => `--ms-pt${k + 1}: ${c};`).join(' ');
 const tones = (list: readonly string[]) => list.map((c, k) => `--ms-t${k + 1}: ${c};`).join(' ');
 
 const CSS = `
 :where(pre:has(> .ms-player, > .ms-errors)) { font-family: inherit; }
 :where(.ms-player) {
   ${tones(TONES.light)}
-  --ms-ok: #1a7f4e; --ms-bad: #b3261e; --ms-on-tone: #ffffff;
+  ${pageTones(TONES.light)}
+  --ms-ok: #1a7f4e; --ms-bad: #b3261e; --ms-on-tone: #ffffff; --ms-page-on-tone: #ffffff;
   display: block; white-space: normal; text-align: start; line-height: 1.4;
 }
 :where(.ms-player.ms-dark) {
   ${tones(TONES.dark)}
   --ms-ok: #62c592; --ms-bad: #f08a80; --ms-on-tone: #12161c;
 }
+:where(.ms-player.ms-page-dark) {
+  ${pageTones(TONES.dark)}
+  --ms-page-on-tone: #12161c;
+}
 :where(.ms-player [data-ms-part="title"]) { font-size: 1.15em; font-weight: 600; }
 :where(.ms-player [data-ms-part="claim"]) { margin: 0.2em 0 0; color: color-mix(in srgb, currentColor 72%, transparent); }
 :where(.ms-player [data-ms-part="stage"]) { display: block; margin-top: 0.5em; border-radius: 6px; }
-:where(.ms-player [data-ms-part="stage"]:focus-visible) { outline: 2px solid var(--ms-t1); outline-offset: 2px; }
+:where(.ms-player [data-ms-part="stage"]:focus-visible) { outline: 2px solid var(--ms-pt1); outline-offset: 2px; }
 :where(.ms-player [data-ms-part="steps"]) { display: flex; flex-wrap: wrap; gap: 0.375em; align-items: center; list-style: none; margin: 0.75em 0 0; padding: 0; }
 :where(.ms-player [data-ms-part="steps"] .ms-group) { font-size: 0.75em; color: color-mix(in srgb, currentColor 70%, transparent); margin-inline: 0.5em 0.1em; }
 :where(.ms-player [data-ms-part="steps"] .ms-group:first-child) { margin-inline-start: 0; }
@@ -31,7 +37,7 @@ const CSS = `
   border: 1px solid color-mix(in srgb, currentColor 22%, transparent); border-radius: 999px; padding: 0.2em 0.7em;
 }
 :where(.ms-player [data-ms-part="steps"] .ms-done button) { border-color: color-mix(in srgb, currentColor 55%, transparent); }
-:where(.ms-player [data-ms-part="steps"] button[aria-current="step"]) { background: var(--ms-tone, var(--ms-t1)); border-color: var(--ms-tone, var(--ms-t1)); color: var(--ms-on-tone); }
+:where(.ms-player [data-ms-part="steps"] button[aria-current="step"]) { background: var(--ms-tone, var(--ms-pt1)); border-color: var(--ms-tone, var(--ms-pt1)); color: var(--ms-page-on-tone); }
 :where(.ms-player [data-ms-part="steps"] .ms-n) { font-variant-numeric: tabular-nums; margin-inline-end: 0.35em; }
 :where(.ms-player [data-ms-part="caption"]) { margin-top: 0.5em; min-height: 2.8em; }
 :where(.ms-player [data-ms-part="caption"] .ms-count) { font-variant-numeric: tabular-nums; color: color-mix(in srgb, currentColor 70%, transparent); margin-inline-end: 0.6em; }
@@ -55,7 +61,7 @@ const CSS = `
 }
 :where(.ms-player [data-ms-part="legend"] li) { display: flex; gap: 0.6em; align-items: center; }
 :where(.ms-player [data-ms-part="legend"] svg) { flex: none; width: 36px; height: 16px; }
-:where(.ms-player :is(button, select, summary, input):focus-visible) { outline: 2px solid var(--ms-t1); outline-offset: 2px; }
+:where(.ms-player :is(button, select, summary, input):focus-visible) { outline: 2px solid var(--ms-pt1); outline-offset: 2px; }
 :where(.ms-errors) {
   margin-top: 0.75em; padding: 0.5em 0.9em; border: 1px solid var(--ms-bad, #b3261e); border-radius: 6px;
   color: var(--ms-bad, #b3261e); font-size: 0.9em; white-space: normal;

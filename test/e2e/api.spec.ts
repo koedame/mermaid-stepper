@@ -260,6 +260,33 @@ test('when the page uses Mermaid\'s dark theme, the parts take the lighter tones
   expect(r).toEqual({ dark: true, tone: '#7fb2ea', fill: 'rgb(127, 178, 234)' });
 });
 
+test('when a drawing keeps light colours on a dark page, the step name and the current step button can still be read on the page', async ({ page, site }) => {
+  // Mermaid's default theme draws light nodes whatever the page is, as a C4 diagram does in every theme.
+  const source = 'flowchart LR\n  a --> b\n  %% @item X at=a\n  %% @step one\n  %% @do X -> b';
+  await site.open(scriptPage({ diagrams: [source], before: '<style>body { background: #1b1b1f; color: #eee; }</style>' }));
+  await waitForDiagrams(page);
+  await page.locator('#d1 [data-ms-part="steps"] button').first().click();
+  const r = await page.evaluate(() => {
+    const root = document.querySelector('#d1 .ms-player') as HTMLElement;
+    const channels = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+    const lum = (c: string) => {
+      const [r, g, b] = channels(c).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+    const ratio = (a: string, b: string) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x) as [number, number]; return (hi + 0.05) / (lo + 0.05); };
+    const page = getComputedStyle(document.body).backgroundColor;
+    const name = getComputedStyle(root.querySelector('.ms-name') as Element).color;
+    const current = getComputedStyle(root.querySelector('[data-ms-part="steps"] button[aria-current="step"]') as Element);
+    return {
+      drawingDark: root.classList.contains('ms-dark'),
+      pageDark: root.classList.contains('ms-page-dark'),
+      nameOnPage: ratio(name, page) >= 4.5,
+      labelOnButton: ratio(current.color, current.backgroundColor) >= 4.5,
+    };
+  });
+  expect(r).toEqual({ drawingDark: false, pageDark: true, nameOnPage: true, labelOnButton: true });
+});
+
 test('when push is given a name or an event that cannot be turned into text, the step is not added, a bad-value error is added, and the player keeps working', async ({ page, site }) => {
   const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b';
   await site.open(scriptPage({ diagrams: [source] }));

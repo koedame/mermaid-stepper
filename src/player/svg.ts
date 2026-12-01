@@ -40,3 +40,6 @@ export function setText(el: Element, text: string): void {
 }
 
 export const toneVar = (tone: number): string => `var(--ms-t${tone})`;
+
+/** The tone for a part that is on the page (the step buttons and the caption), not on the drawing. */
+export const pageToneVar = (tone: number): string => `var(--ms-pt${tone})`;
