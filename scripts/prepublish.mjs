@@ -18,7 +18,9 @@ function npm(...args) {
 // While the release notes have an Unreleased section, the package checks do not compare the integrity in them with the
 // built file (the source is newer than the release they name), so a file published then would not match the integrity
 // that the pages give, and browsers would refuse it. The section is dated, with the new integrity, before publishing.
-if (process.env.npm_command === 'publish' && /^## Unreleased\s*$/m.test(readFileSync(`${root}CHANGELOG.md`, 'utf8'))) {
+// Only `npm run` (as in CI; "run" in npm 11, "run-script" before) goes on with it: every other way to start this, such
+// as `npm publish` and `npm stage publish`, publishes.
+if (!['run', 'run-script'].includes(process.env.npm_command) && /^## Unreleased\s*$/m.test(readFileSync(`${root}CHANGELOG.md`, 'utf8'))) {
   console.error('prepublish: CHANGELOG.md has an Unreleased section. Move it into the section of the version to publish, and update the integrity there and in the pages that give it.');
   process.exit(1);
 }

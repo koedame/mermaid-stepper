@@ -23,7 +23,7 @@ export const ACCEPTED = [
     id: 'GHSA-ghv9-86vm-4v8m',
     package: 'cross-spawn',
     versions: ['7.0.6'],
-    reason: 'Only on Windows, and only for arguments from an untrusted source. Only ESLint uses it, to start npm and npx for `--init`, `--mcp`, `--inspect-config` and `--env-info`, none of which the checks use; the published package has no dependencies. The fixed 7.1.0 is newer than .npmrc lets in; update to it when it is old enough.',
+    reason: 'Only on Windows, and only for arguments from an untrusted source. In the dependency tree only ESLint uses it, to start npm and npx for `--init`, `--mcp`, `--inspect-config` and `--env-info`, none of which the checks use; the published package has no dependencies. The fix is in 7.1.0, and 7.1.2 has the later ones too; update to 7.1.2 once min-release-age in .npmrc lets it in.',
   },
 ];
 

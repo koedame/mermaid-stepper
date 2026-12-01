@@ -30,22 +30,26 @@ function prepublish(changelog: string, npmCommand: string) {
 }
 
 describe('the checks before publishing', () => {
-  test('when the release notes have an Unreleased section, npm publish stops before any check and says to date it', () => {
-    const { code, out } = prepublish(UNRELEASED, 'publish');
-    expect(code).not.toBe(0);
-    expect(out).toContain('CHANGELOG.md has an Unreleased section');
-    expect(out).not.toContain('started:');
-  });
+  for (const command of ['publish', 'stage']) {
+    test(`when the release notes have an Unreleased section, npm ${command} stops before any check and says to date it`, () => {
+      const { code, out } = prepublish(UNRELEASED, command);
+      expect(code).not.toBe(0);
+      expect(out).toContain('CHANGELOG.md has an Unreleased section');
+      expect(out).not.toContain('started:');
+    });
 
-  test('when every section of the release notes is dated, npm publish goes on to the checks', () => {
-    const { out } = prepublish(DATED, 'publish');
-    expect(out).toContain('started: run audit');
-    expect(out).not.toContain('Unreleased section');
-  });
+    test(`when every section of the release notes is dated, npm ${command} goes on to the checks`, () => {
+      const { out } = prepublish(DATED, command);
+      expect(out).toContain('started: run audit');
+      expect(out).not.toContain('Unreleased section');
+    });
+  }
 
-  test('when the release notes have an Unreleased section but nothing is being published (as in CI), the checks run', () => {
-    const { out } = prepublish(UNRELEASED, 'run-script');
-    expect(out).toContain('started: run audit');
-    expect(out).not.toContain('Unreleased section');
-  });
+  for (const command of ['run', 'run-script']) {
+    test(`when the release notes have an Unreleased section but nothing is being published (as in CI, where npm_command is ${command}), the checks run`, () => {
+      const { out } = prepublish(UNRELEASED, command);
+      expect(out).toContain('started: run audit');
+      expect(out).not.toContain('Unreleased section');
+    });
+  }
 });
