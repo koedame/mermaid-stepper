@@ -11,13 +11,13 @@ import { cut, namedParts, partName, resolveParts, structureOf, tooManyNamed } fr
 import { dropUnavailableNumbers, sortErrors } from '../script/parse.js';
 import { Budget } from '../script/budget.js';
 import { toNumber } from '../script/options.js';
-import { diagramColors, type NodeColors } from './colors.js';
+import { diagramColors, pageIsDark, type NodeColors } from './colors.js';
 import { ACTIVE_PARTS, fillLegend } from './legend.js';
 import { Overlay, type Scene } from './overlay.js';
 import type { Busy, StepPlan } from './plan.js';
 import { addEffects, Planner, usedEffects } from './plan.js';
 import { edgeBetween } from './geometry.js';
-import { htmlEl, toneVar } from './svg.js';
+import { htmlEl, pageToneVar } from './svg.js';
 import { ensureStyles } from './styles.js';
 import { internalError, listMistakes, showStaticErrors, unreadableDiagram, type Phase } from '../report.js';
 
@@ -514,6 +514,7 @@ export class Player {
     const colors = diagramColors(this.svg, this.map);
     this.colors = { nodes: colors.nodes, dark: colors.dark };
     this.root.classList.toggle('ms-dark', colors.dark);
+    this.root.classList.toggle('ms-page-dark', pageIsDark(this.root));
     this.root.style.setProperty('--ms-surface', colors.surface);
     this.root.style.setProperty('--ms-ink', colors.ink);
     this.root.style.setProperty('--ms-line', colors.line);
@@ -919,7 +920,7 @@ export class Player {
     const p = this.parts;
     const anim = this.currentView === 'anim';
     const plan = this.stepNo > 0 ? this.plans[this.stepNo - 1] : undefined;
-    const tone = toneVar(plan?.tone ?? 1);
+    const tone = pageToneVar(plan?.tone ?? 1);
     if (p.play) p.play.textContent = this.playing ? 'Pause' : 'Play';
     for (const b of [p.prev, p.next, p.play]) if (b) b.disabled = !anim;
     if (p.view) {

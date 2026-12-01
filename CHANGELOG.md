@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the step name in the caption and the current step button took their colours from the drawing, not from the page they are on. A drawing that keeps light colours on a dark page (a C4 diagram does, in every theme) showed the name in a tone made for a light surface, at a contrast of 3.2:1; the caption, the step buttons and the focus outlines now take the tones made for the page they are on.
+
 ## 0.4.0 (2026-11-30)
 
 - Items ride the messages of a sequence diagram. `A -> #3` sends an item along the third message, from the life line of the participant that sends it to the one that gets it, where it waits beside the life line at the height of the arrow's end. An item that is not on the diagram appears at the sender. `A -> #3 not #4` leaves message 4, sent by the same participant, dashed with an × (it may stay hidden), `A ~> #3` rides a message and comes back, `A copy B -> #3` sends a copy, and a participant is a place (`A at Browser`, `A -> Browser`). There are two new examples, `examples/sequence-login.mmd` and `examples/sequence-alt.mmd`.

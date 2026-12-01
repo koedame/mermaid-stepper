@@ -39,7 +39,7 @@ function luminance([r, g, b]: Rgba): number {
 }
 
 /** The background the diagram is shown on: the first ancestor with an opaque background. */
-function pageBackground(from: Element): string {
+export function pageBackground(from: Element): string {
   for (let el: Element | null = from; el; el = el.parentElement) {
     const c = parse(getComputedStyle(el).backgroundColor);
     if (c && c[3] > 0.5) return `rgb(${c[0]}, ${c[1]}, ${c[2]})`;
@@ -127,6 +127,16 @@ function placesWithText(map: DiagramMap): { node: DiagramNode; label: Element }[
     if (label && (label.textContent ?? '').trim() !== '') out.push({ node, label });
   }
   return out;
+}
+
+/**
+ * Whether the page the player stands on is dark. The step buttons and the caption are on the page,
+ * not on the drawing, so their tones follow this and not `DiagramColors.dark`: a drawing that keeps
+ * its own light colours (a C4 diagram does) can be on a dark page.
+ */
+export function pageIsDark(from: Element): boolean {
+  const bg = parse(pageBackground(from));
+  return !!bg && luminance(bg) < 0.25;
 }
 
 /**
