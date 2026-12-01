@@ -13,6 +13,7 @@ import { data as examples } from '../../../examples/examples.data';
 import { draw, load, withoutScript } from '../mermaid';
 import { SourcePaint } from '../paint';
 import { around, countLines, covers, inView, type Lines, type Metrics } from '../window';
+import { initial, step, type Effect, type Input, type State } from '../playground-state';
 import { encodeSource, MAX_SOURCE, openLink } from '../share';
 
 interface Mistake {
@@ -61,9 +62,11 @@ const mistakeLines = computed(() => new Set(mistakes.value.flatMap((m) => (m.lin
 let latest = 0;
 let drawTimer: ReturnType<typeof setTimeout> | undefined;
 let hashTimer: ReturnType<typeof setTimeout> | undefined;
-let lastHash = '';
-/** The source the page opened with. */
-let opened = '';
+/** What the source and the address do to each other is decided in playground-state.ts; this page does what it asks. */
+let state: State = initial(examples.find((e) => e.id === START)?.source ?? '');
+/** The page the playground is on. While another page is loaded, the address is already that of the other. */
+let home = '';
+const here = (): string => location.pathname.replace(/\.html$/, '');
 let stepperModule: Awaited<ReturnType<typeof load>>['stepper'] | undefined;
 let paint: SourcePaint | undefined;
 let resizing: ResizeObserver | undefined;
@@ -127,14 +130,38 @@ function scheduleDraw(delay = 300): void {
   drawTimer = setTimeout(() => void render(), delay);
 }
 
-function scheduleHash(): void {
-  clearTimeout(hashTimer);
-  hashTimer = setTimeout(async () => {
-    // The example shown on a plain visit leaves the address as it is, until something changes.
-    if (tooLong.value || (location.hash === '' && source.value === opened)) return;
-    lastHash = await encodeSource(source.value);
-    history.replaceState(history.state, '', `${location.pathname}${location.search}${lastHash}`);
-  }, 500);
+/** Tells the state of the source and the address what happened, and does what it asks in return. */
+function send(input: Input): void {
+  const out = step(state, input);
+  const wasReady = state.phase === 'ready';
+  state = out.state;
+  if (source.value !== state.text) source.value = state.text;
+  linkError.value = state.notice;
+  ready.value = state.phase === 'ready';
+  if (state.phase === 'ready' && !wasReady) void nextTick().then(() => scheduleDraw(0));
+  for (const effect of out.effects) perform(effect);
+}
+
+function perform(effect: Effect): void {
+  switch (effect.kind) {
+    case 'read':
+      void openLink(effect.hash).then((opening) => {
+        if (opening.source !== null) picked.value = examples.find((e) => e.source === opening.source)?.id ?? '';
+        else picked.value = START;
+        send({ kind: 'read', epoch: effect.epoch, opening });
+      });
+      break;
+    case 'wait':
+      clearTimeout(hashTimer);
+      hashTimer = setTimeout(() => send({ kind: 'settle', epoch: effect.epoch }), 500);
+      break;
+    case 'encode':
+      void encodeSource(effect.text).then((hash) => send({ kind: 'encoded', epoch: effect.epoch, hash }), () => {});
+      break;
+    case 'replace':
+      if (here() === home) history.replaceState(history.state, '', `${location.pathname}${location.search}${effect.hash}`);
+      break;
+  }
 }
 
 function pick(id: string): void {
@@ -142,19 +169,6 @@ function pick(id: string): void {
   if (!example) return;
   source.value = example.source;
   picked.value = id;
-}
-
-async function readHash(): Promise<void> {
-  if (location.hash === lastHash && lastHash !== '') return;
-  linkError.value = '';
-  const { source: text, notice } = await openLink(location.hash);
-  linkError.value = notice;
-  if (text === null) {
-    pick(START);
-    return;
-  }
-  source.value = text;
-  picked.value = examples.find((e) => e.source === text)?.id ?? '';
 }
 
 function goToLine(line: number | null): void {
@@ -219,11 +233,21 @@ function onComposition(event: CompositionEvent): void {
 
 async function copyLink(): Promise<void> {
   try {
+    let link = location.href;
     if (!tooLong.value) {
-      lastHash = await encodeSource(source.value);
-      history.replaceState(history.state, '', `${location.pathname}${location.search}${lastHash}`);
+      // The link of the source on show: made again if the source changes (or an address is read) while it is made.
+      let made: { epoch: number; hash: string };
+      do {
+        const epoch = state.epoch;
+        made = { epoch, hash: await encodeSource(state.text) };
+      } while (made.epoch !== state.epoch);
+      // While an address is read, it is the address that is the link to copy, and the source on show is not yet its source.
+      if (!state.reading) {
+        send({ kind: 'encoded', ...made });
+        link = `${location.origin}${location.pathname}${location.search}${made.hash}`;
+      }
     }
-    await navigator.clipboard.writeText(location.href);
+    await navigator.clipboard.writeText(link);
     copied.value = 'Link copied';
   } catch {
     copied.value = 'The link could not be copied. Copy the address from the address bar instead.';
@@ -232,7 +256,7 @@ async function copyLink(): Promise<void> {
 }
 
 function onHashChange(): void {
-  void readHash();
+  if (here() === home) send({ kind: 'address', hash: location.hash });
 }
 
 watch(source, (text) => {
@@ -243,7 +267,8 @@ watch(source, (text) => {
     void nextTick(syncScroll);
   }
   scheduleDraw();
-  scheduleHash();
+  // A source that is not the one the state has was written by a person, or picked as an example.
+  if (text !== state.text) send({ kind: 'person', text });
 });
 // The gutter's own scrolling follows once its numbers and the space around them are made.
 watch([numbered, lineCount], syncGutter, { flush: 'post' });
@@ -253,7 +278,8 @@ watch(picked, (id) => {
   if (id && examples.find((e) => e.id === id)?.source !== source.value) pick(id);
 });
 
-onMounted(async () => {
+onMounted(() => {
+  home = here();
   // A player tells when it is ready and when mistakes are added later (from push(), say).
   host.value?.addEventListener('mermaid-stepper:ready', updateMistakes);
   host.value?.addEventListener('mermaid-stepper:error', updateMistakes);
@@ -263,16 +289,13 @@ onMounted(async () => {
     resizing.observe(editor.value);
   }
   measure();
-  await readHash();
-  opened = source.value;
-  ready.value = true;
-  await nextTick();
-  scheduleDraw(0);
   window.addEventListener('hashchange', onHashChange);
+  send({ kind: 'address', hash: location.hash });
 });
 onBeforeUnmount(() => {
   clearTimeout(drawTimer);
   clearTimeout(hashTimer);
+  send({ kind: 'left' });
   window.removeEventListener('hashchange', onHashChange);
   resizing?.disconnect();
   latest++;
@@ -294,7 +317,7 @@ onBeforeUnmount(() => {
         <label><input v-model="view" type="radio" value="script"> With the script</label>
         <label><input v-model="view" type="radio" value="plain"> Mermaid alone</label>
       </fieldset>
-      <button type="button" class="ms-button" @click="copyLink">Copy link</button>
+      <button type="button" class="ms-button" :disabled="!ready" @click="copyLink">Copy link</button>
       <span class="ms-playground-copied" role="status">{{ copied }}</span>
     </div>
     <p v-if="linkError" class="ms-playground-alert" role="alert">{{ linkError }}</p>
