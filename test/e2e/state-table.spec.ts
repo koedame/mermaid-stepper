@@ -214,6 +214,57 @@ for (const [name, source] of FAST) {
       });
     }
 
+    for (const view of ['mermaid', 'overview'] as const) {
+      test(`when goto, reset or push is called in the ${view} view, only the step shown (and the list of steps) changes and a step event is sent, the picture stays, playback does not start, and the animated diagram comes back at the step set (${name})`, async ({ page }) => {
+        const { total } = await state(page);
+        const picture = () => page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML);
+        // Where each node and line is on screen: x, y, width and height.
+        const places = () => page.evaluate(() => Array.from(document.querySelectorAll('#d1 svg[role="img"] g.node, #d1 svg[role="img"] path.flowchart-link, #d1 svg[role="img"] path.transition')).filter((e) => !e.closest('.ms-overlay')).map((e) => { const r = e.getBoundingClientRect(); return [r.x, r.y, r.width, r.height]; }));
+        const names = () => page.locator('#d1 button[data-ms-step]').count();
+        // The animated diagram at the last step, to compare with what comes back.
+        await api(page, `goto(${total}, 1)`);
+        const atLast = await picture();
+        await api(page, 'goto(1, 1)');
+        await viewButton(page, view).click();
+        const shown = await picture();
+        await page.evaluate(() => {
+          window.seen = [] as number[];
+          document.getElementById('wrap')?.addEventListener('mermaid-stepper:step', (e) => (window.seen as number[]).push((e as CustomEvent).detail.step));
+        });
+
+        await api(page, `goto(${total}, 1)`);
+        expect(await state(page), 'goto').toMatchObject({ step: total, t: 1, total, playing: false, view });
+        await api(page, 'reset()');
+        expect(await state(page), 'reset').toMatchObject({ step: 0, t: 1, playing: false, view });
+        await api(page, 'goto(2, 0.5)');
+        expect(await state(page), 'goto with a point').toMatchObject({ step: 2, t: 0.5, playing: false, view });
+        expect(await page.evaluate(() => window.seen), 'a step event for each').toEqual([total, 0, 2]);
+        expect(await picture(), `the picture of the ${view} view does not change`).toBe(shown);
+
+        // Back to the animated diagram: the step set in the meantime, shown at its end.
+        await api(page, `goto(${total}, 1)`);
+        await viewButton(page, 'anim').click();
+        expect(await state(page)).toMatchObject({ view: 'anim', step: total, t: 1 });
+        expect(await picture(), 'the step set while away is drawn').toBe(atLast);
+
+        // A step pushed while away only makes the list longer.
+        await viewButton(page, view).click();
+        const awayPlaces = await places();
+        expect(awayPlaces.length, 'nodes and lines are found').toBeGreaterThan(0);
+        const listed = await names();
+        await api(page, "push({ name: 'Extra', do: [] })");
+        expect(await state(page), 'push').toMatchObject({ step: total, t: 1, total: total + 1, playing: false, view });
+        expect(await names(), 'the list has the step').toBe(listed + 1);
+        // Longer than a step and the pause after it: a pushed step that played would have moved the state.
+        await page.waitForTimeout(600);
+        expect(await state(page), 'the pushed step does not play').toMatchObject({ step: total, t: 1, total: total + 1, playing: false, view });
+        // The viewBox is measured again when a step is added, a fraction of a pixel (the drawing does not move by more).
+        const placesNow = await places();
+        expect(placesNow.length, `the ${view} view shows the same parts`).toBe(awayPlaces.length);
+        placesNow.forEach((r, k) => r.forEach((v, i) => expect(Math.abs(v - awayPlaces[k]![i]!), `part ${k + 1} of the ${view} view, in px`).toBeLessThan(0.5)));
+      });
+    }
+
     for (const loop of [false, true]) {
       test(`when playing reaches the last step with loop ${loop ? 'on' : 'off'}, it ${loop ? 'carries on from before the start' : 'stops at the end'} (${name})`, async ({ page }) => {
         const { total } = await state(page);

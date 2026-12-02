@@ -580,6 +580,74 @@ test('when a node with a note, a flag and free places is hidden, they are not dr
   expect(await marks()).toEqual({ note: '', flag: false, places: 0 });
 });
 
+test('when a node with a busy bar is hidden, the bar and what it has filled are not drawn either', async ({ page, site }) => {
+  // The bar runs for three steps; the node is hidden in the second.
+  const source = ['flowchart LR', '  a[One] --> b[Two] --> c[Three]', '  %% @step One', '  %% @do busy b 3 working', '  %% @step Two', '  %% @do hide b', '  %% @step Three', '  %% @do focus a'].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+  const bar = () => page.evaluate(() => {
+    const drawn = (e: Element | null) => !!e && !e.closest('[display="none"]') && (e as SVGGraphicsElement).getBBox().width > 0;
+    // Each node has a bar: its own is the second, after the one of the node written first.
+    return { track: drawn(document.querySelectorAll('#d1 .ms-track')[1] ?? null), fill: drawn(document.querySelectorAll('#d1 .ms-fill')[1] ?? null) };
+  });
+  await at(page, 0);
+  expect(await bar(), 'before the bar starts').toEqual({ track: false, fill: false });
+  await at(page, 1);
+  expect(await bar(), 'the node is shown').toEqual({ track: true, fill: true });
+  await at(page, 2);
+  expect(await bar(), 'the node is hidden while the bar still runs').toEqual({ track: false, fill: false });
+  await at(page, 3, 0.5);
+  expect(await bar(), 'the node stays hidden').toEqual({ track: false, fill: false });
+  await at(page, 1);
+  expect(await bar(), 'going back to the step before it is hidden').toEqual({ track: true, fill: true });
+});
+
+/**
+ * Where Mermaid draws a part of each kind lit in 0.3.0 for the first time: its lines, the script that
+ * lights it, and a selector for the shapes it draws itself (the lines it has when nothing is lit).
+ */
+const OUTLINED: { kind: string; lines: string[]; own: string }[] = [
+  { kind: 'a wedge of a pie chart', lines: ['pie', '  "A" : 30', '  "B" : 70', '  %% @step s', '  %% @do focus #1'], own: 'path.pieCircle' },
+  { kind: 'a curve of a radar chart', lines: ['radar-beta', '  axis a, b, c', '  curve x{1, 2, 3}', '  %% @step s', '  %% @do focus x'], own: '[class^="radarCurve"]' },
+  { kind: 'the lens of an overlap', lines: ['venn-beta', '  set A', '  set B', '  union A,B["Both"]', '  %% @step s', '  %% @do focus "Both"'], own: 'path' },
+  { kind: 'a field of a packet diagram', lines: ['packet-beta', '  0-23: "Head"', '  24-47: "Across"', '  %% @step s', '  %% @do focus #2'], own: 'rect.packetBlock' },
+  { kind: 'a leaf of a treemap', lines: ['treemap-beta', '"S"', '    "a": 1', '    "b": 2', '  %% @step s', '  %% @do focus "a"'], own: 'rect.treemapLeaf' },
+  { kind: 'a point of a quadrant chart', lines: ['quadrantChart', '  x-axis L --> R', '  y-axis D --> U', '  A: [0.3, 0.6]', '  %% @step s', '  %% @do focus "A"'], own: 'circle' },
+];
+
+for (const { kind, lines, own } of OUTLINED) {
+  test(`when ${kind} is lit, its outline is drawn with a line thicker than the one the part has when nothing is lit, not by colour alone`, async ({ page, site }) => {
+    await open(page, site, lines.join('\n'));
+    expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+    // How thick each line is on screen: the width it is given, times how much the drawing is scaled.
+    const widths = (own: string) => page.evaluate((sel) => {
+      const onScreen = (e: Element) => {
+        const m = (e as SVGGraphicsElement).getScreenCTM()!;
+        return parseFloat(getComputedStyle(e).strokeWidth) * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c));
+      };
+      const outline = Array.from(document.querySelectorAll('#d1 .ms-outline:not([display="none"])'));
+      return {
+        outlines: outline.length,
+        // The line in the colour of the part, and the wider line under it that sets it off from what is behind.
+        trace: outline.flatMap((o) => Array.from(o.querySelectorAll('.ms-trace')).map(onScreen)),
+        halo: outline.flatMap((o) => Array.from(o.querySelectorAll('.ms-halo')).map(onScreen)),
+        own: Array.from(document.querySelectorAll(`#d1 svg ${sel}`)).filter((e) => !e.closest('.ms-overlay')).map(onScreen),
+      };
+    }, own);
+    await at(page, 0);
+    expect((await widths(own)).outlines, 'nothing is lit before the step').toBe(0);
+    await at(page, 1);
+    const lit = await widths(own);
+    expect(lit.outlines, 'the part is outlined').toBeGreaterThan(0);
+    expect(lit.own.length, `the shapes ${own} are found`).toBeGreaterThan(0);
+    expect(lit.trace.length).toBeGreaterThan(0);
+    for (const w of lit.trace) expect(w, 'the line of the outline, in px').toBeCloseTo(2.5, 1);
+    // The outline as a whole, the line under the one in colour included, is wider than any line the part has by itself
+    // (the leaves of a treemap have a line of 3px, wider than the 2.5px one in colour but not than the 4.5px under it).
+    for (const w of lit.halo) expect(w, 'the outline with the line under it').toBeGreaterThan(Math.max(...lit.own));
+  });
+}
+
 /** What a Gantt chart shows, read from the page, not by the library: each bar (by the ID of its task) and each text, and whether it can be seen. */
 const drawnGantt = (page: Page) => page.evaluate(() => {
   const svg = document.querySelector('#d1 svg') as SVGSVGElement;
