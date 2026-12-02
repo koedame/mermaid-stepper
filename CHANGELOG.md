@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-02)
 
 - Two more ways of writing a script that Mermaid cannot read are reported, as mistakes that keep the diagram static: before, the library said nothing, and the person who wrote them could not tell why the diagram did not move or was not drawn. `script-in-directive`: a script line inside a directive that has several lines (`%%{` … `}%%`), which Mermaid drops without a word (the diagram is drawn without its settings, and Mermaid 11.16.1 and later fail to draw most types when the line is the first one after `%%{`). `script-without-space`: a line that starts with `%%@`, with no indentation, in an agentflow, which Mermaid 12.2.0 and 12.4.0 cannot parse. Only script lines are looked for, as in the front matter: an ordinary comment in the same place breaks Mermaid the same way, but it is not a script line.
+
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-hvIov+VTouHOUizZFTN1SRZxLtyUToVBMwPNRBcxlu8+N7vX3pkb3dA6ElIa9jwY`
 
 ## 0.4.0 (2026-12-01)
 

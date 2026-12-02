@@ -200,7 +200,9 @@ function directiveLines(lines: string[], from: number): boolean[] {
   for (let i = from; i < lines.length; i++) {
     const open = (lines[i] ?? '').indexOf('%%{');
     if (open < 0 || (lines[i] ?? '').indexOf('}%%', open) >= 0) continue;
-    const close = lines.findIndex((l, k) => k > i && l.includes('}%%'));
+    // From the next line on, not from the top: a search from the top for each directive takes time with the square of the source.
+    let close = -1;
+    for (let k = i + 1; k < lines.length && close < 0; k++) if ((lines[k] ?? '').includes('}%%')) close = k;
     if (close < 0) break;
     for (let k = i + 1; k < close; k++) inside[k] = true;
     i = close;

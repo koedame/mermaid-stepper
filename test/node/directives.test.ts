@@ -3,6 +3,7 @@ import { parse } from '../../src/script/parse.js';
 import { resolveOptions } from '../../src/script/options.js';
 import { FATAL_KINDS, type Script } from '../../src/script/types.js';
 import { KIND_WORDS } from '../../src/script/kinds.js';
+import { cpuMs, growth } from '../support/growth.js';
 
 const flow = (...lines: string[]) => ['flowchart LR', '  a --> b --> c', ...lines].join('\n');
 
@@ -244,6 +245,15 @@ describe('lines that break Mermaid', () => {
     for (const [name, lines] of cases) {
       expect(parse(['flowchart LR', ...lines, '  a --> b', '  %% @step one'].join('\n')).errors, name).toEqual([]);
     }
+  });
+
+  test('when a source of 48,000 characters is made of directives of two lines each, it is read in time in proportion to its length', () => {
+    // Looking for the line that closes each directive from the top of the source makes the time grow with the square of the length.
+    const g = growth((n) => {
+      const source = ['flowchart LR', '  a --> b', ...Array.from({ length: n }, () => '%%{\n}%%'), '  %% @step one'].join('\n');
+      return cpuMs(() => { for (let k = 0; k < 4; k++) expect(parse(source).errors).toEqual([]); }, 5);
+    }, 750, 6_000);
+    expect(g.ratio, g.said).toBeLessThanOrEqual(g.limit);
   });
 
   test('when a script line is inside the front matter and another inside a directive that has several lines, both are reported, each as what it is', () => {
