@@ -35,6 +35,12 @@ const open = async (page: Page, site: { open(html: string): Promise<void> }, sou
   await site.open(scriptPage({ diagrams: [source], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true, handDrawnSeed: 1 }, script: 'mermaid.run().then(() => { window.done = true; });' }));
   await waitForDone(page);
 };
+/**
+ * Makes the page's clock stand still (timers and animation frames still run). A Gantt chart draws a
+ * line at "today", placed by the time of day, so two drawings of one source made a moment apart
+ * differ by a pixel now and then, and a test that compares them would be flaky.
+ */
+const stopClock = (page: Page) => page.clock.setFixedTime(new Date('2026-06-15T12:00:00Z'));
 const seen = (page: Page) => page.evaluate(() => window.__T.partsSeen('#d1'));
 const at = (page: Page, step: number, t = 1) => page.evaluate(([s, p]) => window.mermaidStepper.players[0]!.goto(s!, p), [step, t]);
 const shownKeys = (parts: Record<string, PartSeen>, test: (p: PartSeen) => boolean) => Object.values(parts).filter(test).map((p) => p.key).sort();
@@ -80,6 +86,7 @@ test('when a diagram that hides parts is shown in the Mermaid view or the overvi
 });
 
 test('when a diagram that hides and lights parts is destroyed, its SVG is again the one Mermaid drew', async ({ page, site }) => {
+  await stopClock(page);
   for (const source of [CACHE, kindExample('gantt'), kindExample('gitgraph'), kindExample('sequence'), kindExample('timeline'), kindExample('kanban'), kindExample('journey')]) {
     await open(page, site, source, 'none');
     const drawn = await page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML);
@@ -92,6 +99,17 @@ test('when a diagram that hides and lights parts is destroyed, its SVG is again 
     });
     expect(await page.evaluate(() => (document.querySelector('#d1 svg') as SVGSVGElement).outerHTML), source.split('\n')[0]).toBe(drawn);
   }
+});
+
+test('when a Gantt chart is drawn again a moment later, the line at today is where it was, as the page clock stands still', async ({ page, site }) => {
+  await stopClock(page);
+  const gantt = ['gantt', '  dateFormat YYYY-MM-DD', '  One :a, 2024-01-01, 1d'].join('\n');
+  await open(page, site, gantt, 'none');
+  const first = await page.evaluate(() => [Date.now(), (document.querySelector('#d1 svg .today line') as SVGLineElement).getAttribute('x1')]);
+  await page.waitForTimeout(1500);
+  await open(page, site, gantt, 'none');
+  const second = await page.evaluate(() => [Date.now(), (document.querySelector('#d1 svg .today line') as SVGLineElement).getAttribute('x1')]);
+  expect(second).toEqual(first);
 });
 
 test('when a hidden node holds a link, Tab does not reach it, and nothing in it can be seen or read out', async ({ page, site }) => {
