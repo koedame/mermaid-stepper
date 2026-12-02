@@ -63,7 +63,7 @@ More examples are in [`examples/`](./examples/).
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.4.0/dist/mermaid-stepper.min.js" integrity="sha384-ptnKYqjSQuYN9rr+BTK1gHcxcMgwRSVDiembQnfFTUg8WvsnAq9E0p9z/6d4luZt" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.5.0/dist/mermaid-stepper.min.js" integrity="sha384-hvIov+VTouHOUizZFTN1SRZxLtyUToVBMwPNRBcxlu8+N7vX3pkb3dA6ElIa9jwY" crossorigin="anonymous"></script>
 ```
 
 The second line may be plain, `async` or `defer`, as long as it comes after Mermaid. It attaches to `window.mermaid` when it loads, so diagrams Mermaid draws from then on (on page load, or when the page calls `mermaid.run()` or `mermaid.init()`) get the controls. If it loads after Mermaid has already drawn the page, it says so in the console and those diagrams stay static.
