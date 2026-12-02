@@ -19,12 +19,6 @@ export const ACCEPTED = [
     versions: ['0.16.47'],
     reason: 'Every Mermaid 10 and 11 release depends on KaTeX 0.16, below the fixed 0.18.2; only the copies of Mermaid 10.9.8 (to check a version outside the supported ones) and Mermaid 11 that the browser tests run use it. The tests draw no math, and the published package has no dependencies.',
   },
-  {
-    id: 'GHSA-ghv9-86vm-4v8m',
-    package: 'cross-spawn',
-    versions: ['7.0.6'],
-    reason: 'Only on Windows, and only for arguments from an untrusted source. In the dependency tree only ESLint uses it, to start npm and npx for `--init`, `--mcp`, `--inspect-config` and `--env-info`, none of which the checks use; the published package has no dependencies. The fix is in 7.1.0, and 7.1.2 has the later ones too; update to 7.1.2 once min-release-age in .npmrc lets it in.',
-  },
 ];
 
 /**
