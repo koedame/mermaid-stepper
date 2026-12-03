@@ -73,7 +73,7 @@ const CSS = `
 /* What is drawn over the diagram never takes a click or a hover meant for Mermaid's nodes. */
 .ms-overlay { pointer-events: none; }
 .ms-overlay .ms-line-on { fill: none; stroke: var(--ms-tone); stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
-.ms-overlay .ms-arrow { fill: var(--ms-tone); stroke: none; }
+.ms-overlay .ms-arrow { fill: var(--ms-tone); stroke: var(--ms-surface); stroke-width: 2; stroke-linejoin: round; paint-order: stroke; stroke-dasharray: 0 2 10.31 11 10.31 2; }
 .ms-overlay .ms-line-alt { fill: none; stroke: var(--ms-muted); stroke-width: 2; stroke-dasharray: 5 5; }
 .ms-overlay .ms-line-alt.ms-consider { stroke: var(--ms-tone); stroke-width: 2.5; }
 .ms-overlay .ms-x { font-size: 17px; font-weight: 700; fill: var(--ms-muted); paint-order: stroke; stroke: var(--ms-surface); stroke-width: 5px; }

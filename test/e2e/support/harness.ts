@@ -579,3 +579,153 @@ export function readWhy(svg: SVGSVGElement, source: string, said: string[]): boo
     return null;
   }) !== null;
 }
+
+/** A line of a drawing that is drawn (on screen, in the units of the screen). */
+export interface LineSeen {
+  /** Where it comes in the order things are painted (a later number is painted over an earlier one). */
+  order: number;
+  overlay: boolean;
+  from: Point;
+  to: Point;
+  stroke: string;
+  width: number;
+}
+
+/** An arrowhead (an end mark, as the browser draws it) of a line that is drawn. */
+export interface HeadSeen {
+  /** The order of the line it is drawn by. */
+  order: number;
+  overlay: boolean;
+  /** Which end of the line it is at, and where the line ends there (on screen). */
+  end: 'start' | 'end';
+  vertex: Point;
+  /** The way out of the line at that end, as a unit vector on screen. */
+  out: Point;
+  /** How far the head reaches out of the vertex along `out` (its tip), and how far back it reaches into the line (its base). */
+  tip: number;
+  base: number;
+  /** What its shapes are painted with: the fill and the stroke of each that has one. */
+  paints: { fill: string; stroke: string }[];
+  /** The stroke of the line it is on. */
+  stroke: string;
+}
+
+/** What is drawn as a line, or as the head of one the overlay draws itself; both are counted in the order the browser paints them. */
+const DRAWN = 'path, line, polyline, polygon.ms-arrow';
+const NOT_DRAWN = 'marker, defs, clipPath, mask, symbol, pattern, linearGradient, radialGradient, filter, style, title, desc';
+
+/** The lines, with their ends in the units of the screen, in the order they are painted. */
+export function linesSeen(target: Element | string): LineSeen[] {
+  const svg = svgIn(target);
+  const found: LineSeen[] = [];
+  Array.from(svg.querySelectorAll<SVGGeometryElement>(DRAWN)).forEach((el, order) => {
+    if (el.closest(NOT_DRAWN) || !isSeen(el) || el instanceof SVGPolygonElement) return;
+    const ctm = el.getScreenCTM();
+    if (!ctm) return;
+    const length = el.getTotalLength();
+    const at = (l: number): Point => {
+      const p = el.getPointAtLength(l);
+      const q = new DOMPoint(p.x, p.y).matrixTransform(ctm);
+      return [q.x, q.y];
+    };
+    const style = getComputedStyle(el);
+    const scale = Math.hypot(ctm.a, ctm.b);
+    found.push({ order, overlay: el.closest('.ms-overlay') !== null, from: at(0), to: at(length), stroke: style.stroke, width: (parseFloat(style.strokeWidth) || 0) * scale });
+  });
+  return found;
+}
+
+/**
+ * The arrowheads of the lines that are drawn, where the browser puts them: each marker is placed at its
+ * end of the line the way the SVG specification says (the point it is anchored by on the line's end,
+ * turned along the line, sized by the line's width when its units say so), and its shapes' boxes give how far the head
+ * reaches. The painting order is that of the lines in the document, so a head on a line painted later is over one painted earlier.
+ */
+export function headsSeen(target: Element | string): HeadSeen[] {
+  const svg = svgIn(target);
+  const found: HeadSeen[] = [];
+  Array.from(svg.querySelectorAll<SVGGeometryElement>(DRAWN)).forEach((el, order) => {
+    if (el.closest(NOT_DRAWN) || !isSeen(el)) return;
+    const ctm = el.getScreenCTM();
+    if (!ctm) return;
+    const style = getComputedStyle(el);
+    if (el instanceof SVGPolygonElement) {
+      // The overlay's own head: its tip is where its shape starts, and it points the way the line it is drawn with goes.
+      const tipAt = new DOMPoint(0, 0).matrixTransform(ctm);
+      const ahead = new DOMPoint(1, 0).matrixTransform(ctm);
+      const out = norm([ahead.x - tipAt.x, ahead.y - tipAt.y]);
+      const scale = Math.hypot(ctm.a, ctm.b);
+      const back = Math.min(...Array.from({ length: el.points.numberOfItems }, (_, i) => el.points.getItem(i).x)) * scale;
+      found.push({ order, overlay: true, end: 'end', vertex: [tipAt.x, tipAt.y], out, tip: 0, base: back, paints: [{ fill: style.fill, stroke: 'none' }], stroke: style.fill });
+      return;
+    }
+    const length = el.getTotalLength();
+    for (const end of ['start', 'end'] as const) {
+      const ref = end === 'start' ? style.markerStart : style.markerEnd;
+      const id = /url\(["']?#([^"')]+)["']?\)/.exec(ref)?.[1];
+      if (!id) continue;
+      const marker = svg.ownerDocument.getElementById(id) as Element | null;
+      if (!(marker instanceof SVGMarkerElement)) continue;
+      const at = (l: number) => el.getPointAtLength(Math.min(length, Math.max(0, l)));
+      const here = at(end === 'start' ? 0 : length);
+      const next = at(end === 'start' ? Math.min(0.01, length) : length - Math.min(0.01, length));
+      // Along the line, away from the end, in the line's own units.
+      const inward = norm([next.x - here.x, next.y - here.y]);
+      const outward: Point = [-inward[0], -inward[1]];
+      const orient = marker.getAttribute('orient') ?? '0';
+      // The marker's x axis: along the line's direction, which at the start end points into the line unless it is reversed.
+      const along: Point = end === 'start' ? (orient === 'auto-start-reverse' ? outward : inward) : outward;
+      const across: Point = [-along[1], along[0]];
+      const units = marker.getAttribute('markerUnits') === 'userSpaceOnUse' ? 1 : parseFloat(style.strokeWidth) || 1;
+      const vb = (marker.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
+      const mw = Number(marker.getAttribute('markerWidth') ?? 3);
+      const mh = Number(marker.getAttribute('markerHeight') ?? 3);
+      const s = (vb.length === 4 && vb.every(Number.isFinite) && (vb[2] as number) > 0 && (vb[3] as number) > 0 ? Math.min(mw / (vb[2] as number), mh / (vb[3] as number)) : 1) * units;
+      const refX = Number(marker.getAttribute('refX') ?? 0);
+      const refY = Number(marker.getAttribute('refY') ?? 0);
+      const toScreen = (p: [number, number]): Point => {
+        const q = new DOMPoint(p[0], p[1]).matrixTransform(ctm);
+        return [q.x, q.y];
+      };
+      const vertex = toScreen([here.x, here.y]);
+      const out = norm([toScreen([here.x + outward[0], here.y + outward[1]])[0] - vertex[0], toScreen([here.x + outward[0], here.y + outward[1]])[1] - vertex[1]]);
+      let tip = -Infinity;
+      let base = Infinity;
+      const paints: { fill: string; stroke: string }[] = [];
+      for (const shape of Array.from(marker.querySelectorAll<SVGGraphicsElement>('path, line, polyline, polygon, rect, circle, ellipse'))) {
+        const b = shape.getBBox();
+        for (const [x, y] of [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]] as [number, number][]) {
+          const dx = (x - refX) * s;
+          const dy = (y - refY) * s;
+          const q = toScreen([here.x + along[0] * dx + across[0] * dy, here.y + along[1] * dx + across[1] * dy]);
+          const proj = (q[0] - vertex[0]) * out[0] + (q[1] - vertex[1]) * out[1];
+          tip = Math.max(tip, proj);
+          base = Math.min(base, proj);
+        }
+        const look = getComputedStyle(shape);
+        paints.push({ fill: look.fill, stroke: look.strokeWidth === '0px' ? 'none' : look.stroke });
+      }
+      if (paints.length === 0) continue;
+      found.push({ order, overlay: el.closest('.ms-overlay') !== null, end, vertex, out, tip, base, paints, stroke: style.stroke });
+    }
+  });
+  return found;
+}
+
+function norm(p: Point): Point {
+  const l = Math.hypot(p[0], p[1]) || 1;
+  return [p[0] / l, p[1] / l];
+}
+
+/** The six colours an item (and what it lights) can have, as the browser makes of them: `rgb(...)`. */
+export function tonesOf(target: Element | string): string[] {
+  const svg = svgIn(target);
+  const probe = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+  svg.appendChild(probe);
+  const tones = [1, 2, 3, 4, 5, 6].map((n) => {
+    probe.setAttribute('style', `fill: var(--ms-t${n})`);
+    return getComputedStyle(probe).fill;
+  });
+  probe.remove();
+  return tones;
+}

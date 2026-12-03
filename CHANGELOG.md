@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: the arrowhead of a message or a relation that is lit by an outline. A sequence diagram message (and a C4 relation) is lit by a thick line in the item's colour drawn over the line, and that line ran across the arrowhead Mermaid had drawn, which stayed dark grey: the head looked cut by a blue bar. The outline now has heads of its own, in the colour of the lit line, with a ring of the colour of the page round them that covers Mermaid's head, so every message arrow of a sequence diagram (`->>`, `-->>`, `-x`, `--x`, `-)`, `--)`, `<<->>`, `<<-->>`, both ways, to the participant itself, with or without activation bars and numbers) and every relation of a C4 diagram is lit with a head that reaches as far as the one before it is lit. The head an item's own line draws over a line of Mermaid's (where no edge can be lit by its rules) has the same ring, so the head under it no longer shows at its edge. Nothing is drawn differently while nothing is lit.
+
 ## 0.5.0 (2026-12-02)
 
 - Two more ways of writing a script that Mermaid cannot read are reported, as mistakes that keep the diagram static: before, the library said nothing, and the person who wrote them could not tell why the diagram did not move or was not drawn. `script-in-directive`: a script line inside a directive that has several lines (`%%{` … `}%%`), which Mermaid drops without a word (the diagram is drawn without its settings, and Mermaid 11.16.1 and later fail to draw most types when the line is the first one after `%%{`). `script-without-space`: a line that starts with `%%@`, with no indentation, in an agentflow, which Mermaid 12.2.0 and 12.4.0 cannot parse. Only script lines are looked for, as in the front matter: an ordinary comment in the same place breaks Mermaid the same way, but it is not a script line.
