@@ -288,3 +288,71 @@ test('when play() is called again while the diagram is playing, each call change
   // The same frame is allowed in how far the step has gone: 20 ms of the 1000 ms step.
   expect(Math.abs(repeated.state.t - once.state.t), 'how far into the step it differs').toBeLessThan(20 / 1000);
 });
+
+/**
+ * A looping diagram of two steps, each 300 ms and then a 600 ms pause: step one starts at 0, step
+ * two at 900, the diagram goes back to before the start at 1800, and step one starts again at 2400.
+ * So the time from 1800 to 2400 is the pause after going back to the start.
+ */
+const LOOPING = 'flowchart LR\n  a --> b --> c\n  %% @option stepMs 300\n  %% @option holdMs 600\n  %% @option loop on\n  %% @item X at=a\n  %% @step one\n  %% @do X -> b\n  %% @step two\n  %% @do X -> c';
+
+/** Starts LOOPING playing from the start on the page's clock (stopped at 1 s), recording each step that shows, and when. */
+const playLooping = async (page: import('@playwright/test').Page, site: { open(html: string): Promise<void> }) => {
+  await site.open(scriptPage({ diagrams: [LOOPING], script: RECORD }));
+  await waitForDiagrams(page);
+  await page.clock.install();
+  await page.clock.pauseAt(Date.now() + 1000);
+  await page.evaluate(() => {
+    window.steps = [] as number[];
+    window.shownAt = [];
+    document.getElementById('wrap')!.addEventListener('mermaid-stepper:step', (e) => (window.steps as number[]).push((e as CustomEvent).detail.step));
+    window.mermaidStepper.players[0]!.play();
+  });
+};
+const recorded = (page: import('@playwright/test').Page) => page.evaluate(() => ({ steps: window.steps as number[], at: window.shownAt as number[], state: { ...window.mermaidStepper.players[0]!.state } }));
+
+test('when play() is called again, again and again during the pause after a looping diagram goes back to the start, each call changes nothing: step one starts when the pause ends, once, and the steps go on in turn', async ({ page, site }) => {
+  await playLooping(page, site);
+  await page.clock.runFor(2000);
+  expect((await recorded(page)).steps, 'shown by 2000 ms, the last of them the way back to the start').toEqual([1, 2, 0]);
+  // The pause is from 1800 to 2400: two calls each at 2000, 2100, 2200 and 2300.
+  for (let k = 0; k < 4; k++) {
+    await page.evaluate(() => { const p = window.mermaidStepper.players[0]!; p.play(); p.play(); });
+    await page.clock.runFor(100);
+  }
+  // 2400 ms: step one starts. Half way through it at 2550.
+  await page.clock.runFor(150);
+  const early = await recorded(page);
+  expect(early.steps, 'shown by 2550 ms').toEqual([1, 2, 0, 1]);
+  expect(early.state.t, 'how far step one has gone').toBeGreaterThan(0.3);
+  expect(early.state.t).toBeLessThan(0.7);
+  // The same each time round: two more rounds, and no step comes twice, comes early or is missed.
+  await page.clock.runFor(4650);
+  const later = await recorded(page);
+  expect(later.steps, 'shown by 7200 ms').toEqual([1, 2, 0, 1, 2, 0, 1, 2, 0]);
+  const pauses = later.at.slice(1).map((t, k) => t - (later.at[k] as number));
+  // Step one to step two 900 ms, step two to the way back 900 ms, the way back to step one 600 ms.
+  pauses.forEach((gap, k) => expect(Math.abs(gap - [900, 900, 600][k % 3]!), `the gap before step event ${k + 1}`).toBeLessThan(40));
+});
+
+test('when pause() is called during the pause after a looping diagram goes back to the start, it stops there at the start: no step starts after it, and play() then starts step one at once', async ({ page, site }) => {
+  await playLooping(page, site);
+  await page.clock.runFor(2000);
+  expect((await recorded(page)).steps).toEqual([1, 2, 0]);
+  await page.evaluate(() => window.mermaidStepper.players[0]!.pause());
+  expect(await page.evaluate(() => ({ ...window.mermaidStepper.players[0]!.state }))).toMatchObject({ step: 0, playing: false });
+  // Well past the end of the pause, and past the next steps: nothing has moved.
+  await page.clock.runFor(5000);
+  const stopped = await recorded(page);
+  expect(stopped.steps, 'steps shown after the pause was called').toEqual([1, 2, 0]);
+  expect(stopped.state).toMatchObject({ step: 0, playing: false });
+  // It can be played again from where it stopped: step one starts at once, and the loop carries on.
+  await page.evaluate(() => window.mermaidStepper.players[0]!.play());
+  await page.clock.runFor(150);
+  const again = await recorded(page);
+  expect(again.steps).toEqual([1, 2, 0, 1]);
+  expect(again.state).toMatchObject({ step: 1, playing: true });
+  await page.clock.runFor(1000);
+  expect((await recorded(page)).steps, 'step two follows step one').toEqual([1, 2, 0, 1, 2]);
+  expect(site.problems).toEqual([]);
+});
