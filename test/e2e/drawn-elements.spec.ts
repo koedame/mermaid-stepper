@@ -628,3 +628,62 @@ test('when a drawing is given a source with as many parts of the same names in t
   }), cases.map((c) => c.read));
   expect(read).toEqual(cases.map((c) => ({ own: true, other: false, said: c.why })));
 });
+
+/*
+ * What the add-on draws over each of the types 0.3.0 added, read on the page it is on, whatever the
+ * drawing is made in: the outline of a lit part against the page behind it (3:1), and the text of a
+ * note against the page and against the line drawn around its letters (4.5:1). Each example gets a last
+ * step that lights a part and puts a note on it, so the type has a note even when its example has none.
+ */
+const TYPES_OF_0_3 = [
+  ['sequence', '#1'], ['gantt', '#1'], ['journey', '#1'], ['timeline', '#1'], ['gitgraph', '#1'], ['kanban', '#1'],
+  ['mindmap', '#1'], ['treeview', '#1'], ['ishikawa', '#1'], ['architecture', 'api'], ['c4', '#1'], ['eventmodeling', '#1'],
+  ['wardley', '#1'], ['pie', '#1'], ['xychart', '#1'], ['quadrant', '#1'], ['radar', '#1'], ['packet', '#1'],
+  ['venn', 'D'], ['cynefin', '"Restore the service"'], ['sankey', '#1'], ['treemap', '"Framework"'],
+] as const;
+
+for (const [file, part] of TYPES_OF_0_3) {
+  test(`when a step of the ${file} example lights a part and a note is put on it, on a light page and on a dark one (with Mermaid's dark theme or its default one), the outline keeps a contrast of at least 3:1 on the page and the text of the note at least 4.5:1 on the page and on the line around it`, async ({ page, site }) => {
+    const source = lines(kindExample(file), '%% @step a note', `%% @note ${part} hello note`, `%% @do focus ${part}`);
+    // A drawing in Mermaid's dark theme on a light page is not measured: its own lines and text are light on that page, whatever the add-on draws.
+    // On a dark page a drawing in the default theme is made for a light one: the text of a note is read on the line around it, and on the page only
+    // where the drawing paints a ground of its own (a Wardley map does), because the page itself is not what is behind a drawing that is dark on it.
+    for (const [pageName, ground, text, theme] of [['light', '#ffffff', '#111111', 'default'], ['dark', '#1b1b1f', '#e8e8e8', 'dark'], ['dark', '#1b1b1f', '#e8e8e8', 'default']] as const) {
+      {
+        const where = `${file}, ${pageName} page, ${theme} theme`;
+        await site.open(scriptPage({ diagrams: [source], harness: true, before: `<style>body{background:${ground};color:${text}}</style>`, init: { startOnLoad: false, deterministicIds: true, theme }, script: RUN }));
+        await waitForDone(page);
+        expect(await errors(page), where).toEqual([]);
+        const seen = await page.evaluate((theme) => {
+          const lum = (c: string) => {
+            const v = (c.match(/[\d.]+/g) ?? []).slice(0, 3).map((x) => Number(x) / 255).map((x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4));
+            return 0.2126 * v[0]! + 0.7152 * v[1]! + 0.0722 * v[2]!;
+          };
+          const contrast = (a: string, b: string) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x) as [number, number]; return (hi + 0.05) / (lo + 0.05); };
+          const pageColour = getComputedStyle(document.body).backgroundColor;
+          const svg = document.querySelector('#d1 svg') as SVGSVGElement;
+          const player = window.mermaidStepper.players[0]!;
+          // What is behind the add-on: the ground the drawing paints for itself, or else the page.
+          const own = svg.querySelector('rect.wardley-background');
+          const ground = own ? getComputedStyle(own).fill : pageColour;
+          const out: { what: string; ratio: number; need: number; note: boolean }[] = [];
+          for (let step = 1; step <= player.state.total; step++) {
+            player.goto(step);
+            for (const g of Array.from(svg.querySelectorAll('[data-ms-outline]:not([display="none"])'))) {
+              out.push({ what: `step ${step}: the outline of ${g.getAttribute('data-ms-outline')} on the page`, ratio: contrast(getComputedStyle(g.querySelector('.ms-trace')!).stroke, ground), need: 3, note: false });
+            }
+            for (const note of Array.from(svg.querySelectorAll('.ms-overlay .ms-note')).filter((e) => (e.textContent ?? '') !== '')) {
+              const c = getComputedStyle(note);
+              if (own || theme === 'dark' || pageColour === 'rgb(255, 255, 255)') out.push({ what: `step ${step}: the text of a note on the page`, ratio: contrast(c.fill, ground), need: 4.5, note: true });
+              out.push({ what: `step ${step}: the text of a note on the line around it`, ratio: contrast(c.fill, c.stroke), need: 4.5, note: true });
+            }
+          }
+          return out;
+        }, theme);
+        expect(seen.filter((s) => !s.note).length, `${where}: outlines seen`).toBeGreaterThan(0);
+        expect(seen.filter((s) => s.note).length, `${where}: notes seen`).toBeGreaterThan(0);
+        for (const s of seen) expect(s.ratio, `${where}, ${s.what}`).toBeGreaterThanOrEqual(s.need);
+      }
+    }
+  });
+}

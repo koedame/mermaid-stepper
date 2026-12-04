@@ -25,4 +25,23 @@ describe('the versions the README names', () => {
     const lowest = pkg.peerDependencies.mermaid.split(' || ').map((r) => r.replace(/^\^/, ''));
     expect(MERMAID_VERSIONS.filter((v) => v.endsWith('-min')).map(versionOf)).toEqual(lowest);
   });
+
+  test('when the newest tested version of each series is read, it is inside the range the peer dependency allows for that series', () => {
+    const above = (v: number[], base: number[]) => { for (const [i, n] of base.entries()) if (v[i]! !== n) return v[i]! > n; return true; };
+    const parse = (v: string) => v.split('.').map(Number);
+    // A caret range of a version from 1.0 on is that version up to, not including, the next major.
+    const allows = (range: string, version: string) => {
+      const base = parse(range.replace(/^\^/, ''));
+      const v = parse(version);
+      return v[0] === base[0] && above(v, base);
+    };
+    const ranges = pkg.peerDependencies.mermaid.split(' || ');
+    const newest = MERMAID_VERSIONS.filter((v) => !v.endsWith('-min')).map((v) => versionOf(v)!);
+    expect(newest.length).toBe(ranges.length);
+    for (const [i, version] of newest.entries()) expect(allows(ranges[i]!, version), `${version} in ${ranges[i]}`).toBe(true);
+    // The rule above is the rule of a caret range: a version of another series, or below the lowest, is outside.
+    expect(allows('^11.16.1', '12.4.0')).toBe(false);
+    expect(allows('^11.16.1', '11.16.0')).toBe(false);
+    expect(allows('^12.2.0', '12.4.0')).toBe(true);
+  });
 });
