@@ -328,6 +328,52 @@ for (const [name, theme, pageStyle, pageDark, drawingDark, pageTone] of [
   });
 }
 
+// What the page's tones are read on is the page: the step name and the focus ring on the page behind them, the label of the
+// current step button on the button's own fill. A drawing that keeps its own brightness on the other kind of page, and each of
+// the six tones a step may take, are all measured, as the browser works the colours out.
+for (const [name, theme, pageStyle] of [
+  ['a drawing that keeps its dark colours on a light page', 'dark', 'body { background: #ffffff; color: #111111; }'],
+  ['a drawing that keeps its light colours on a light page', 'default', 'body { background: #ffffff; color: #111111; }'],
+  ['a drawing that keeps its light colours on a dark page', 'default', 'body { background: #1b1b1f; color: #eeeeee; }'],
+  ['a drawing that keeps its dark colours on a dark page', 'dark', 'body { background: #1b1b1f; color: #eeeeee; }'],
+] as const) {
+  test(`when the page has ${name}, in each of the six tones the step name and the label of the current step button keep a contrast of at least 4.5:1, and the focus ring at least 3:1, on what is behind them`, async ({ page, site }) => {
+    const source = ['flowchart LR', '  a --> b', '  %% @item X at=a', ...[1, 2, 3, 4, 5, 6].flatMap((k) => [`  %% @step step ${k}`, `  %% @do X tone ${k}`, '  %% @do X -> b', '  %% @do X -> a'])].join('\n');
+    await site.open(scriptPage({ diagrams: [source], before: `<style>${pageStyle}</style>`, init: { theme } }));
+    await waitForDiagrams(page);
+    const measured: { tone: number; name: number; label: number; ring: number | null }[] = [];
+    for (let tone = 1; tone <= 6; tone++) {
+      await page.locator('#d1 [data-ms-part="steps"] button').nth(tone - 1).click();
+      // The next part the keyboard reaches has the ring.
+      await page.keyboard.press('Tab');
+      measured.push(await page.evaluate((k) => {
+        const root = document.querySelector('#d1 .ms-player') as HTMLElement;
+        const channels = (c: string) => (c.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+        const lum = (c: string) => {
+          const [r, g, b] = channels(c).map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
+          return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+        };
+        const ratio = (a: string, b: string) => { const [hi, lo] = [lum(a), lum(b)].sort((x, y) => y - x) as [number, number]; return (hi + 0.05) / (lo + 0.05); };
+        const ground = getComputedStyle(document.body).backgroundColor;
+        const current = getComputedStyle(root.querySelector('[data-ms-part="steps"] button[aria-current="step"]') as Element);
+        const ring = getComputedStyle(document.activeElement as Element);
+        return {
+          tone: k,
+          name: ratio(getComputedStyle(root.querySelector('.ms-name') as Element).color, ground),
+          label: ratio(current.color, current.backgroundColor),
+          ring: ring.outlineStyle === 'none' ? null : ratio(ring.outlineColor, ground),
+        };
+      }, tone));
+    }
+    for (const m of measured) {
+      expect(m.name, `tone ${m.tone}: the step name on the page`).toBeGreaterThanOrEqual(4.5);
+      expect(m.label, `tone ${m.tone}: the label of the current step button on the button`).toBeGreaterThanOrEqual(4.5);
+      expect(m.ring, `tone ${m.tone}: the focus ring on the page`).not.toBeNull();
+      expect(m.ring!, `tone ${m.tone}: the focus ring on the page`).toBeGreaterThanOrEqual(3);
+    }
+  });
+}
+
 test('when push is given a name or an event that cannot be turned into text, the step is not added, a bad-value error is added, and the player keeps working', async ({ page, site }) => {
   const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b';
   await site.open(scriptPage({ diagrams: [source] }));
