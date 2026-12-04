@@ -1,6 +1,6 @@
-import { test, expect, waitForDiagrams, waitForDone } from './support/fixtures';
+import { test, expect, waitForDiagrams, waitForDone, waitForProcessed } from './support/fixtures';
 import { scriptPage, type AddOn } from './support/pages';
-import { PAIR, kindExample } from './support/examples';
+import { KIND_EXAMPLES, PAIR, kindExample } from './support/examples';
 
 const FIRST_MOVE: Record<string, [string, string, string]> = {
   'queue (flowchart)': ['A', 'src', 'q'],
@@ -41,7 +41,10 @@ test('when an info diagram has a script, it is drawn exactly as Mermaid draws it
   const without = await drawn('none');
   expect(without).not.toBeNull();
   expect(await drawn('sync')).toBe(without);
-  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['unsupported-diagram']);
+  const shown = await page.evaluate(() => window.__T.shownErrors('d1'));
+  expect(shown.map((e) => e.kind)).toEqual(['unsupported-diagram']);
+  // The mistake says which kinds can be animated.
+  expect(shown[0]!.text).toMatch(/"info" diagrams cannot be animated; only flowchart/);
   expect(await page.locator('#d1 > svg').count()).toBe(1);
   expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
   expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
@@ -103,15 +106,38 @@ test('when mermaid.run({ suppressErrors: true }) names no elements, a ZenUML dia
   expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
 });
 
-const HAND_DRAWN: [string, string][] = [
+const HAND_DRAWN_LOOK = '---\nconfig:\n  look: handDrawn\n---\n';
+const seriesOf = (alias: string) => Number(/^mermaid-(\d+)/.exec(alias)?.[1]);
+
+/** Each entry: the name, the source, and the first Mermaid series that knows the kind (an older Mermaid cannot draw it, so it is not drawn, and one unsupported-diagram mistake says so). */
+const HAND_DRAWN: [string, string, number?][] = [
   ['flowchart', '---\nconfig:\n  look: handDrawn\n---\nflowchart LR\n  a[One] --> b[Two]\n  %% @step Go\n  %% @do A a -> b'],
   ['state diagram', '---\nconfig:\n  look: handDrawn\n---\nstateDiagram-v2\n  A --> B\n  %% @step Go\n  %% @do X A -> B'],
   ['state diagram with a composite state', '---\nconfig:\n  look: handDrawn\n---\nstateDiagram-v2\n  [*] --> Outer\n  state Outer {\n    Inner --> Done\n  }\n  %% @step Go\n  %% @do focus Outer'],
   ['kanban board', '---\nconfig:\n  look: handDrawn\n---\nkanban\n  todo[To do]\n    t1[Review the API]\n  doing[Doing]\n    t2[Set up CI]\n  %% @step Go\n  %% @do focus todo'],
+  ...KIND_EXAMPLES.map((k): [string, string, number] => [k.name, `${HAND_DRAWN_LOOK}${kindExample(k.file)}`, k.since]),
 ];
 
-for (const [name, source] of HAND_DRAWN) {
-  test(`when a ${name} with a script uses the hand-drawn look, it stays exactly as Mermaid draws it, and one unreadable-diagram mistake is listed that names the hand-drawn look`, async ({ page, site }) => {
+for (const [name, source, since = 11] of HAND_DRAWN) {
+  test(`when a ${name} with a script uses the hand-drawn look, it stays exactly as Mermaid draws it, and one unreadable-diagram mistake is listed that names the hand-drawn look`, async ({ page, site, mermaid }) => {
+    if (seriesOf(mermaid) < since) {
+      // A Mermaid without the kind does not draw it, with the hand-drawn look or without.
+      await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false, deterministicIds: true, handDrawnSeed: 1 }, script: 'mermaid.run().then(() => { window.done = true; }, () => { window.done = true; });' }));
+      await waitForDone(page);
+      await waitForProcessed(page);
+      const shown = await page.evaluate(() => window.__T.shownErrors('d1'));
+      expect(shown.map((e) => [e.kind, e.line])).toEqual([['unsupported-diagram', null]]);
+      expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
+      return;
+    }
+    if (name === 'block diagram' && seriesOf(mermaid) < 12) {
+      // Mermaid 11 does not use the hand-drawn look for a block diagram: it is drawn as usual, so it is animated as usual.
+      await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false, deterministicIds: true, handDrawnSeed: 1 }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+      await waitForDone(page);
+      expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
+      expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
+      return;
+    }
     const drawn = async (addOn: AddOn) => {
       await site.open(scriptPage({ diagrams: [source], addOn, harness: true, init: { startOnLoad: false, deterministicIds: true, handDrawnSeed: 1 }, script: 'mermaid.run().then(() => { window.done = true; });' }));
       await waitForDone(page);

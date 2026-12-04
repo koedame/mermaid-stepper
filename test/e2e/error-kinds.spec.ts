@@ -1,6 +1,7 @@
 import { test, expect, waitForProcessed } from './support/fixtures';
 import { scriptPage, type AddOn } from './support/pages';
 import { afterFirstLine, PAIR, withLines } from './support/examples';
+import { after, agentflow } from './support/script-misplaced';
 
 interface Case {
   kind: string;
@@ -30,6 +31,9 @@ const CASES: Case[] = [
   { kind: 'directive-in-script', animated: false, make: (s) => second(s, '  %% @title %%{init: {"theme": "dark"}}%%') },
   { kind: 'bare-comment', animated: false, make: (s) => second(s, '%%') },
   { kind: 'script-in-front-matter', animated: false, make: (s) => ({ source: `---\ntitle: In front\n%% @title Inside the front matter\n---\n${s}`, line: 3 }) },
+  { kind: 'script-in-directive', animated: false, make: (s) => ({ source: afterFirstLine(s, '%%{', '  init: {"theme": "dark"}', '  %% @title Inside the directive', '}%%'), line: 4 }) },
+  // An agentflow is the only diagram where Mermaid cannot read "%%@" at the start of a line; the source is the same for both examples.
+  { kind: 'script-without-space', animated: false, make: () => ({ source: after(agentflow(), ['%%@step Go']), line: 2 }) },
   { kind: 'unsupported-diagram', animated: false, make: () => ({ source: 'info\n  %% @step Ask\n  %% @do focus "Dogs"', line: null }) },
   { kind: 'over-limit', animated: false, make: (s) => { const lines = Array.from({ length: 501 }, (_, i) => `  %% @step extra ${i}`); const out = withLines(s, ...lines); return { source: out, line: out.split('\n').length - (501 - 1 - (500 - (s.match(/@step/g) ?? []).length)) }; } },
   { kind: 'unreadable-diagram', animated: false, console: [/^warning: mermaid-stepper: could not find the nodes/], make: (_s, d) => ({ source: d === 'flowchart' ? 'flowchart LR\n  %% @step Nothing' : 'stateDiagram-v2\n  %% @step Nothing', line: null }) },

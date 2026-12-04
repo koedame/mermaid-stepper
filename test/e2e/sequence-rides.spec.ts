@@ -115,3 +115,78 @@ test('when a script rides a message in a sequence diagram, @cap and busy are uns
   const kinds = await page.evaluate(() => window.mermaidStepper.players[0]!.errors.map((e) => e.kind));
   expect(kinds).toEqual(['unsupported-event', 'unsupported-event']);
 });
+
+for (const to of ['#2', 'D']) {
+  test(`when an item rides a message and comes back and then goes on to ${to === 'D' ? 'a participant' : 'another message'} in one event, the mistake is bad-do on the line, and it stays where it was`, async ({ page, site }) => {
+    const source = LOGIN.replace('  %% @do P -> #1', `  %% @do P ~> #1 -> ${to}`);
+    await open(page, site, source);
+    const line = source.split('\n').findIndex((l) => l.includes(`P ~> #1 -> ${to}`)) + 1;
+    const errors = await page.evaluate(() => window.mermaidStepper.players[0]!.errors.map((e) => [e.kind, e.line, e.message]));
+    expect(errors).toEqual([['bad-do', line, expect.stringContaining('it cannot go on to another part')]]);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line]))).toEqual([['bad-do', line]]);
+    // The event is dropped, so the item is not on the diagram after the first step.
+    await go(page, 1);
+    expect(await page.evaluate(() => window.__T.items('#d1')['P']?.visible ?? false)).toBe(false);
+  });
+
+  test(`when a pushed step has an item ride a message and come back and then go on to ${to === 'D' ? 'a participant' : 'another message'}, the mistake is bad-do, and the step is added without the event`, async ({ page, site }) => {
+    await open(page, site, LOGIN);
+    const result = await page.evaluate((target) => {
+      const p = window.mermaidStepper.players[0]!;
+      const before = p.state.total;
+      p.push({ name: 'Back and on', do: [`Z ~> #5 -> ${target}`] });
+      return { added: p.state.total - before, errors: p.errors.map((e) => [e.kind, e.line, e.message]) };
+    }, to);
+    expect(result.added).toBe(1);
+    expect(result.errors).toEqual([['bad-do', null, expect.stringContaining('it cannot go on to another part')]]);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['bad-do']);
+    await go(page, 8);
+    expect(await page.evaluate(() => window.__T.items('#d1')['Z']?.visible ?? false)).toBe(false);
+  });
+}
+
+test('when items are put at the participants of a sequence diagram, each waits beside the box of its participant (to the right, or to the left where the next participant is too near), or above it where neither side has room, and none waits under the box', async ({ page, site }) => {
+  const source = [
+    'sequenceDiagram',
+    '  participant B as Browser',
+    '  participant A as App server',
+    '  participant D as Database',
+    '  B->>A: ask',
+    '  A->>D: look up',
+    '  D-->>A: answer',
+    '  A-->>B: reply',
+    '  %% @item X at=B w=60',
+    '  %% @item Y at=A w=60',
+    '  %% @item W at=D w=60',
+    '  %% @step one',
+    '  %% @do focus #1',
+  ].join('\n');
+  await open(page, site, source);
+  expect(await page.evaluate(() => window.mermaidStepper.players[0]!.errors)).toEqual([]);
+  await go(page, 0);
+  const at = await page.evaluate(() => {
+    const boxes = window.__T.nodes('#d1');
+    const items = window.__T.items('#d1');
+    const ids = Object.keys(boxes).filter((id) => id.startsWith('@participant:')).sort();
+    // The participants in the order written (B, A, D) and the item put at each.
+    return ['X', 'Y', 'W'].map((item, k) => {
+      const box = boxes[ids[k] as string]!;
+      const it = items[item]!;
+      return { item, visible: it.visible, right: it.x - box.x1, left: box.x0 - it.x, above: box.y0 - it.y, below: it.y - box.y1, off: it.y - (box.y0 + box.y1) / 2, across: it.x - (box.x0 + box.x1) / 2 };
+    });
+  });
+  const [x, y, w] = at as [typeof at[0], typeof at[0], typeof at[0]];
+  for (const a of at) {
+    expect(a.visible, `${a.item} is on the diagram`).toBe(true);
+    expect(a.below, `${a.item} is not under the box`).toBeLessThan(0);
+  }
+  // D has room on its right: beside the box, at its middle height.
+  expect(w.right, 'W is beside the box of D, on its right').toBeGreaterThan(0);
+  expect(Math.abs(w.off), 'W is at the middle height of the box').toBeLessThan(10);
+  // B has App server too near on its right: on its left, at its middle height.
+  expect(x.left, 'X is beside the box of B, on its left').toBeGreaterThan(0);
+  expect(Math.abs(x.off), 'X is at the middle height of the box').toBeLessThan(10);
+  // A has a neighbour too near on each side: above its box, in line with it.
+  expect(y.above, 'Y is above the box of A').toBeGreaterThan(0);
+  expect(Math.abs(y.across), 'Y is in line with the box').toBeLessThan(10);
+});

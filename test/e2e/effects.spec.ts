@@ -88,6 +88,32 @@ test('when a script uses every effect, each one is drawn on the diagram at its s
   expect(site.problems).toEqual([]);
 });
 
+test('when a step flags a node, the result shows on that node during that step only: the step after it shows its own result or none, and going back to the step shows it again', async ({ page, site }) => {
+  const source = [
+    'flowchart LR',
+    '  a[Start] --> b[Check] --> c[Done]',
+    '  %% @step one',
+    '  %% @do flag b ok',
+    '  %% @step two',
+    '  %% @do flag c',
+    '  %% @step three',
+    '  %% @do focus a',
+  ].join('\n');
+  await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  await waitForDone(page);
+  /** The results seen on the diagram at a step (the end of it): the node and the result, as ok or ng. */
+  const flagsAt = (step: number) => page.evaluate((s) => {
+    window.mermaidStepper.players[0]!.goto(s, 1);
+    return Array.from(document.querySelectorAll('#d1 .ms-flag')).filter((f) => window.__T.isSeen(f)).map((f) => [f.getAttribute('data-ms-flag'), f.classList.contains('ms-ok') ? 'ok' : f.classList.contains('ms-ng') ? 'ng' : '?']).sort();
+  }, step);
+  expect(await flagsAt(0), 'before the first step').toEqual([]);
+  expect(await flagsAt(1), 'at the step that flags b').toEqual([['b', 'ok']]);
+  expect(await flagsAt(2), 'the step after: b is not flagged any more, c is, with the result a flag has when none is given').toEqual([['c', 'ng']]);
+  expect(await flagsAt(3), 'the step after that flags nothing').toEqual([]);
+  expect(await flagsAt(1), 'going back to the first step').toEqual([['b', 'ok']]);
+  expect(site.problems).toEqual([]);
+});
+
 test('when a step moves nothing along a line, its number in the overview is put at the bottom left corner of the box of the first part it lights, and a second such step on that part is put next to it', async ({ page, site }) => {
   const source = [
     'flowchart LR',
