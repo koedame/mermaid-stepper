@@ -347,3 +347,46 @@ test('when the page changes the text of a drawing from a string before the libra
   await waitForDone(page);
   expect(await page.evaluate(() => window.mermaidStepper.players.map((p) => ({ title: p.element.querySelector('[data-ms-part="title"]')?.textContent, total: p.state.total })))).toEqual([{ title: 'Source B', total: 2 }]);
 });
+
+for (const [name, source] of PAIR) {
+  test(`when the element that holds a scripted diagram (${name}) rendered from a string is taken out of the page and put back later, the diagram is still drawn, gets one set of controls again, and plays`, async ({ page, site }) => {
+    await site.open(scriptPage({
+      diagrams: [],
+      before: '<div id="other"></div><div id="box"></div>',
+      init: { startOnLoad: false },
+      script: `
+        (async () => {
+          const { svg, bindFunctions } = await mermaid.render('r1', ${JSON.stringify(source)});
+          const box = document.getElementById('box');
+          box.innerHTML = svg;
+          if (bindFunctions) bindFunctions(box);
+          window.done = true;
+        })();`,
+    }));
+    await waitForDone(page);
+    await expect.poll(() => page.evaluate(() => document.querySelectorAll('#box [data-ms-part="next"]').length)).toBe(1);
+    const nodes = await page.evaluate(() => document.querySelectorAll('#box g.node').length);
+    expect(nodes, 'nodes drawn').toBeGreaterThan(0);
+    await page.evaluate(async () => {
+      const host = document.getElementById('box') as HTMLElement;
+      const place = { parent: host.parentNode as Node, next: host.nextSibling };
+      host.remove();
+      // Something else on the page changes while the diagram is out.
+      await new Promise((r) => setTimeout(r, 50));
+      window.mermaidStepper.get('nothing');
+      document.getElementById('other')?.remove();
+      await new Promise((r) => setTimeout(r, 50));
+      place.parent.insertBefore(host, place.next);
+    });
+    await expect.poll(() => page.evaluate(() => document.querySelectorAll('#box [data-ms-part="next"]').length)).toBe(1);
+    expect(await page.evaluate(() => document.querySelectorAll('#box g.node').length)).toBe(nodes);
+    expect(await page.evaluate(() => document.querySelectorAll('#box [data-ms-part="stage"] > svg').length)).toBe(1);
+    expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
+    await page.locator('#box [data-ms-part="next"]').click();
+    expect(await page.evaluate(() => window.mermaidStepper.players[0]!.state.step)).toBe(1);
+    // The layer of the player is drawn on the diagram and moves with the step.
+    expect(await page.evaluate(() => document.querySelectorAll('#box .ms-overlay').length)).toBe(1);
+    expect(await page.evaluate(() => { const p = window.mermaidStepper.players[0]!; p.goto(1, 0.5); return p.errors.length; })).toBe(0);
+    expect(site.problems).toEqual([]);
+  });
+}

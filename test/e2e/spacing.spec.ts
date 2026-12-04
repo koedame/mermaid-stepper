@@ -1,6 +1,6 @@
 import { test, expect, waitForDone } from './support/fixtures';
 import { scriptPage, type AddOn } from './support/pages';
-import { PAIR, withOptions } from './support/examples';
+import { PAIR, kindExample, withOptions } from './support/examples';
 
 /** The gap between the first two nodes along the flow of a left-to-right diagram. */
 function gap(nodes: Record<string, { x0: number; x1: number }>, a: string, b: string): number {
@@ -141,3 +141,38 @@ test('when a second run reaches a "spacing wide" diagram before Mermaid has draw
   expect(await page.evaluate(() => window.__T.shownErrors('d2').map((e) => [e.kind, e.line]))).toEqual([['unknown-node', lines]]);
   expect(await page.evaluate(() => window.mermaidStepper.get(document.getElementById('d2'))?.state.total)).toBeGreaterThan(0);
 });
+
+// The types where `spacing wide` changes nothing: the diagram keeps Mermaid's spacing, with no mistake for the option.
+const KEEP_SPACING = ['pie', 'xychart', 'quadrant', 'radar', 'packet', 'venn', 'sankey', 'treemap', 'cynefin', 'mindmap', 'treeview', 'ishikawa', 'architecture', 'c4', 'eventmodeling', 'wardley', 'sequence', 'sequence-login', 'sequence-alt'];
+
+for (const file of KEEP_SPACING) {
+  test(`when the ${file} example writes "spacing wide", it is drawn as without the option (the same SVG, drawn with fixed IDs), no mistake is listed and the diagram is animated`, async ({ page, site }) => {
+    const source = kindExample(file);
+    const draw = async (text: string) => {
+      await site.open(scriptPage({
+        diagrams: [text],
+        harness: true,
+        init: { startOnLoad: false, deterministicIds: true },
+        script: 'mermaid.run().then(() => { window.done = true; });',
+      }));
+      await waitForDone(page);
+      return page.evaluate(() => ({
+        // The marks the player puts on the parts carry a name (16 hexadecimal digits) made from the source it was given, which differs by the option line; the icons of an architecture diagram get a new random ID each time Mermaid draws, with the option or without it.
+        svg: document.querySelector('#d1 [data-ms-part="stage"] > svg')?.outerHTML.replace(/\b[0-9a-f]{16}(-(in|out))?\b/g, 'name$1').replace(/IconifyId[0-9a-f]+/g, 'IconifyId') ?? null,
+        shown: window.__T.shownErrors('d1'),
+        errors: window.mermaidStepper.players[0]?.errors ?? null,
+        players: window.mermaidStepper.players.length,
+        controls: document.querySelectorAll('#d1 [data-ms-part="next"]').length,
+      }));
+    };
+    const without = await draw(source);
+    const wide = await draw(withOptions(source, 'spacing wide'));
+    expect(without.svg, `${file} is drawn`).not.toBeNull();
+    expect(wide.svg).toBe(without.svg);
+    expect(wide.shown).toEqual([]);
+    expect(wide.errors).toEqual([]);
+    expect(wide.players).toBe(1);
+    expect(wide.controls).toBe(1);
+    expect(site.problems).toEqual([]);
+  });
+}
