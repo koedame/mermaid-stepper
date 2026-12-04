@@ -23,13 +23,17 @@ const TYPES = {
   '.png': 'image/png',
 };
 
-/** The rules of a _headers file: a path pattern (`/*` or an exact path) and its headers. */
+/** The rules of a _headers file: a path pattern (`/*` or an exact path) and its headers. A line `! Name` takes off the header an earlier rule set. */
 export function readHeaders(text) {
   const rules = [];
   for (const line of text.split('\n')) {
     if (line.trim() === '' || line.trimStart().startsWith('#')) continue;
     if (!/^\s/.test(line)) rules.push({ pattern: line.trim(), headers: [] });
     else {
+      if (line.trim().startsWith('!')) {
+        rules.at(-1)?.headers.push([line.trim().slice(1).trim(), null]);
+        continue;
+      }
       const at = line.indexOf(':');
       rules.at(-1)?.headers.push([line.slice(0, at).trim(), line.slice(at + 1).trim()]);
     }
@@ -66,7 +70,10 @@ export function serve(port = 0) {
       status = 404;
     }
     const headers = { 'Content-Type': TYPES[path.extname(file)] ?? 'application/octet-stream' };
-    for (const rule of rules) if (matches(rule.pattern, url)) for (const [k, v] of rule.headers) headers[k] = v;
+    for (const rule of rules) if (matches(rule.pattern, url)) for (const [k, v] of rule.headers) {
+      if (v === null) for (const name of Object.keys(headers)) { if (name.toLowerCase() === k.toLowerCase()) delete headers[name]; }
+      else headers[k] = v;
+    }
     res.writeHead(status, headers);
     res.end(readFileSync(file));
   });

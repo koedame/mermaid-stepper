@@ -15,6 +15,10 @@
 # Cache-Control: no-transform keeps Cloudflare from changing the pages on their way out. It would otherwise add an inline
 # script of its own (bot detection), which the policy above blocks and reports on every page. The rest is Cloudflare's
 # default for these files (always check with the server before using a stored copy).
+# But no-transform also keeps Cloudflare from compressing: with it, the stylesheet and the scripts of a page were sent as they
+# are (about 600 kB), and on a slow connection they held back the first paint (the largest paint of a page is its first paragraph,
+# which waits for the stylesheet). The files of /assets are the stylesheet and the scripts only; Cloudflare adds its script to
+# the pages, never to them, so the line is taken off them and they are compressed.
 /*
   Cache-Control: public, max-age=0, must-revalidate, no-transform
   Content-Security-Policy: default-src 'none'; script-src 'self' __SCRIPT_HASHES__; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'
@@ -22,6 +26,8 @@
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: accelerometer=(), camera=(), display-capture=(), geolocation=(), gyroscope=(), hid=(), magnetometer=(), microphone=(), midi=(), payment=(), serial=(), usb=()
+/assets/*
+  ! Cache-Control
 # The licence texts of the packages in the site's scripts (site/.vitepress/third-party.ts) are UTF-8 text too.
 /third-party-notices.txt
   Content-Type: text/plain; charset=utf-8
