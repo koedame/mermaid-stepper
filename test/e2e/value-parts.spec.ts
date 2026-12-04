@@ -228,6 +228,12 @@ test('when a column of an XY chart has nothing drawn of its own (a line over num
     ['unsupported-event', 5, 'Line 5: @hide: #2 cannot be shown or hidden: Mermaid draws nothing for it alone: it has no bar, its point is on a line drawn through every column, and its axis names no category there'],
   ]);
   expect(await errors(page, 'd2')).toEqual([]);
+  // The bar of the second column is hidden from the start and shown at the step that shows it; the others stay as they are.
+  const bars = () => page.evaluate(() => Array.from(document.querySelectorAll('#d2 svg .bar-plot-0 rect')).map((r) => getComputedStyle(r).visibility));
+  await page.evaluate(() => window.mermaidStepper.players[1]!.goto(0, 1));
+  expect(await bars()).toEqual(['visible', 'hidden', 'visible']);
+  await page.evaluate(() => window.mermaidStepper.players[1]!.goto(1, 1));
+  expect(await bars()).toEqual(['visible', 'visible', 'visible']);
 });
 
 test('when an item goes along a flow of a Sankey diagram, it follows the flow, and the path it takes is drawn on it', async ({ page, site }) => {
@@ -292,6 +298,10 @@ test('when the points of a quadrant chart are not drawn where its source puts th
   const drawn = ['quadrantChart', '  A: [0.2, 0.2]', '  B: [0.8, 0.8]', '  %% @step s', '  %% @do focus #1', '  %% @do focus "B"'].join('\n');
   const said = drawn.replace('A: [0.2, 0.2]', 'A: [0.8, 0.8]').replace('B: [0.8, 0.8]', 'B: [0.2, 0.2]');
   expect(await attachOther(page, site, drawn, said)).toEqual({ player: true, errors: [['number-unavailable', 5]] });
+  // The mistake says why, and names the other way to name a point (a quadrant chart has no IDs: its text in quotes).
+  expect(await page.evaluate(() => window.__T.shownErrors('host').map((e) => e.text))).toEqual([
+    'Line 5: @do focus: "#1" cannot be used: the points Mermaid drew could not be matched with those the source writes, so their order is not known; name the point by its text in quotes',
+  ]);
   await at(page, 1);
   expect(Object.values(await page.evaluate(() => window.__T.partsSeen('#host'))).filter((p) => p.outlined).map((p) => p.text)).toEqual(['B']);
 });

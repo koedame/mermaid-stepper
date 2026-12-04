@@ -3,8 +3,13 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterAll, describe, expect, test } from 'vitest';
-import { bundledPackages, noticesText, packageRootOf, withoutLicenceText } from '../../site/.vitepress/third-party.js';
+import { bundledPackages, NOTICES_FILE, noticesText, packageRootOf, thirdPartyNotices, withoutLicenceText } from '../../site/.vitepress/third-party.js';
+
+/** The step that finishes a build of the site (site/.vitepress/build-end.ts). It is loaded when the test runs, not imported: it names the site's own packages, which the library's checks do not have. */
+const BUILD_END = fileURLToPath(new URL('../../site/.vitepress/build-end.ts', import.meta.url));
+type FinishBuild = (config: { outDir: string }) => Promise<void>;
 
 const root = mkdtempSync(path.join(tmpdir(), 'third-party-'));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -63,5 +68,71 @@ describe('the third-party notices of the website', () => {
     expect(text).toContain('This site uses it under the Apache-2.0 licence');
     expect(text).toContain('this site uses it under the Eclipse Public License 2.0');
     expect(text).toContain('https://github.com/kieler/elkjs');
+  });
+});
+
+describe('the build of the website stops without its third-party notices', () => {
+  /** What the plugin does once the bundle is made, with the parts of a build it uses: the environment, `error` (which stops the build) and `emitFile`. */
+  function bundle(files: string[], environment: string | undefined = 'client') {
+    const emitted: { fileName: string; source: string }[] = [];
+    const context = {
+      environment: environment === undefined ? undefined : { name: environment },
+      error(message: string): never {
+        throw new Error(message);
+      },
+      emitFile(file: { fileName: string; source: string }) {
+        emitted.push(file);
+      },
+    };
+    const chunk = { type: 'chunk', modules: Object.fromEntries(files.map((f) => [f, { renderedLength: 10 }])) };
+    const run = () => (thirdPartyNotices().generateBundle as unknown as (this: unknown, options: unknown, bundle: unknown) => void).call(context, {}, { 'index.js': chunk });
+    return { run, emitted };
+  }
+
+  test('when a package in the bundle has no licence file, the build stops with an error that names the package, and no notices file is written', () => {
+    const { run, emitted } = bundle([alpha, bare]);
+    expect(run).toThrow(/bare@0\.1\.0 \(MIT\)/);
+    expect(run).toThrow(new RegExp(`no licence file to copy into ${NOTICES_FILE.replace('.', '\\.')}`));
+    expect(emitted).toEqual([]);
+  });
+
+  test('when every package in the bundle has a licence file, the notices file is written once, with the packages in it', () => {
+    const { run, emitted } = bundle([alpha, betaOld]);
+    run();
+    expect(emitted.map((f) => f.fileName)).toEqual([NOTICES_FILE]);
+    expect(emitted[0]?.source).toContain('@scope/alpha 1.2.0\nLicense: MIT');
+    expect(emitted[0]?.source).toContain('beta 1.0.0\nLicense: ISC');
+  });
+
+  test('when the bundle is the one made for the server, nothing is checked or written', () => {
+    const { run, emitted } = bundle([bare], 'ssr');
+    run();
+    expect(emitted).toEqual([]);
+  });
+
+  /** A built site with only what the check of the notices looks at: a 404 page. */
+  function site(notices: string | null): { stopped: () => Promise<string> } {
+    const out = mkdtempSync(path.join(root, 'out-'));
+    writeFileSync(path.join(out, '404.html'), '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Not found</title><meta name="description" content="No page"></head><body></body></html>');
+    if (notices !== null) writeFileSync(path.join(out, NOTICES_FILE), notices);
+    return {
+      stopped: async () => {
+        const { finishBuild } = (await import(/* @vite-ignore */ BUILD_END)) as { finishBuild: FinishBuild };
+        return finishBuild({ outDir: out }).then(() => '', (e: Error) => e.message);
+      },
+    };
+  }
+
+  test('when the finished build has no notices file, it stops and says so', async () => {
+    expect(await site(null).stopped()).toContain(`no ${NOTICES_FILE}`);
+  });
+
+  test('when the notices file does not list Mermaid, the finished build stops and says so', async () => {
+    expect(await site('Third-party notices\n\nbare 0.1.0  MIT\n').stopped()).toContain(`${NOTICES_FILE} does not list Mermaid`);
+  });
+
+  test('when the notices file lists Mermaid, the finished build does not stop for the notices', async () => {
+    const message = await site('Third-party notices\n\nmermaid 12.4.0  MIT\n').stopped();
+    expect(message).not.toContain(NOTICES_FILE);
   });
 });

@@ -64,21 +64,48 @@ test('when the page shows one drawing in two places (so two SVGs share their ids
 for (const [what, strip] of [
   ['its edges have no ids', "for (const p of svg.querySelectorAll('.edgePaths path, path[data-edge]')) p.removeAttribute('id');"],
 ] as const) {
-  test(`when ${what}, a moving item still shows the way it takes`, async ({ page, site }) => {
-    const source = 'flowchart LR\n  a --> b --> c\n  %% @step one\n  %% @do X a -> b';
-    await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+  test(`when ${what}, a moving item still shows the way it takes, and it moves along the edge (which bends round b), as it does when the edges have ids, not in a straight line from a to c`, async ({ page, site }) => {
+    const source = 'flowchart LR\n  a --> b --> c\n  a --> c\n  %% @step one\n  %% @do X a -> c';
+    await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; });' }));
     await page.waitForFunction(() => window.done === true);
     const shown = await page.evaluate(([src, code]) => {
       const host = document.getElementById('d1') as HTMLElement;
-      window.mermaidStepper.get(host)!.destroy();
       const svg = host.querySelector('svg') as SVGSVGElement;
+      const T = window.__T;
+      const TIMES = [0.25, 0.5, 0.75];
+      /** Where the item is at some moments of the step, and how far from the edge and from the straight line between the nodes. */
+      const travel = () => {
+        window.mermaidStepper.get(host)?.destroy();
+        const player = window.mermaidStepper.attach(host, src)!;
+        const edge = T.edges('#d1').find((e) => e.from === 'a' && e.to === 'c')!;
+        const boxes = T.nodes('#d1');
+        // The item rests above its node and keeps that height while it travels.
+        player.goto(1, 1);
+        const rise = T.items('#d1')['X']!.y - (boxes['c']!.y0 + boxes['c']!.y1) / 2;
+        const way = TIMES.map((t) => {
+          player.goto(1, t);
+          const it = T.items('#d1')['X']!;
+          return { x: it.x, y: it.y, onEdge: T.routeDistance([it.x, it.y], rise, boxes['a']!, boxes['c']!, edge.points), onLine: T.routeDistance([it.x, it.y], rise, boxes['a']!, boxes['c']!, []) };
+        });
+        player.goto(1, 0.5);
+        const lit = Array.from(svg.querySelectorAll('.edgePaths path, path[data-edge]')).some((p) => parseFloat(getComputedStyle(p).strokeWidth) >= 2.5);
+        const own = Array.from(svg.querySelectorAll('.ms-overlay .ms-line-on')).filter((p) => p.getAttribute('display') !== 'none').length;
+        return { way, lit: lit || own > 0, edges: edge.points.length, ids: svg.querySelectorAll('.edgePaths path[id]').length };
+      };
+      const withIds = travel();
       new Function('svg', code)(svg);
-      window.mermaidStepper.attach(host, src)!.goto(1, 0.5);
-      const lit = Array.from(svg.querySelectorAll('.edgePaths path, path[data-edge]')).some((p) => parseFloat(getComputedStyle(p).strokeWidth) >= 2.5);
-      const own = Array.from(svg.querySelectorAll('.ms-overlay .ms-line-on')).filter((p) => p.getAttribute('display') !== 'none').length;
-      return lit || own > 0;
+      return { withIds, without: travel() };
     }, [source, strip] as const);
-    expect(shown).toBe(true);
+    expect(shown.withIds.ids, 'the edges have ids at first').toBeGreaterThan(0);
+    expect(shown.without.ids, 'the edges have no ids').toBe(0);
+    expect(shown.without.lit).toBe(true);
+    // The way the item takes is the same as with ids; it is within 30 of the edge (the item rests above its node), and it is not the straight line between the nodes, which the edge bends away from.
+    shown.without.way.forEach((at, k) => {
+      expect(at.x, `x at ${k}`).toBeCloseTo(shown.withIds.way[k]!.x, 1);
+      expect(at.y, `y at ${k}`).toBeCloseTo(shown.withIds.way[k]!.y, 1);
+      expect(at.onEdge, `distance from the edge at ${k}`).toBeLessThanOrEqual(30);
+    });
+    expect(Math.max(...shown.without.way.map((at) => at.onLine)), 'distance from the straight line').toBeGreaterThan(5);
   });
 }
 

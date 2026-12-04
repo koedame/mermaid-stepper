@@ -41,7 +41,10 @@ test('when an info diagram has a script, it is drawn exactly as Mermaid draws it
   const without = await drawn('none');
   expect(without).not.toBeNull();
   expect(await drawn('sync')).toBe(without);
-  expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['unsupported-diagram']);
+  const shown = await page.evaluate(() => window.__T.shownErrors('d1'));
+  expect(shown.map((e) => e.kind)).toEqual(['unsupported-diagram']);
+  // The mistake says which kinds can be animated.
+  expect(shown[0]!.text).toMatch(/"info" diagrams cannot be animated; only flowchart/);
   expect(await page.locator('#d1 > svg').count()).toBe(1);
   expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
   expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);

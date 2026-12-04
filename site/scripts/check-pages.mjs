@@ -1,7 +1,8 @@
 // Opens every page of the built site in Chromium, served with the headers of _headers, and fails when
 // a page logs an error, breaks the Content-Security-Policy, asks for anything from another site, or has
 // a diagram that is not drawn or lists a mistake it should not, or has no card for a shared link (title,
-// description, a 1200x630 picture that is served). Then uses the playground and the switch between light and dark. With --screenshots <folder>, also saves pictures of the main pages
+// description, a 1200x630 picture that is served), or has no footer link to the Third-party notices page and no link on that page
+// to the file of notices. Then uses the playground and the switch between light and dark. With --screenshots <folder>, also saves pictures of the main pages
 // at a desktop and a phone width, light and dark; with --base <address>, checks that server instead.
 import { mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -102,6 +103,15 @@ for (const address of pages) {
     if (md.status() !== 200) problems.push(`${address}: the Markdown version ${alternate} answers status ${md.status()}`);
     else if (!(md.headers()['content-type'] ?? '').startsWith('text/markdown')) problems.push(`${address}: ${alternate} is sent as ${md.headers()['content-type']}`);
     else if (!/^# \S/.test(text) || /<!--|<<<|@include|<(Example|Mermaid|ClientOnly)/.test(text.replace(/```[\s\S]*?```/g, ''))) problems.push(`${address}: ${alternate} is not clean Markdown`);
+  }
+  // The footer of every page points to the Third-party notices page, and that page points to the file of notices, which is served.
+  if ((await page.locator('footer a[href="/reference/third-party"]', { hasText: 'Third-party notices' }).count()) === 0) problems.push(`${address}: the footer has no link to the Third-party notices page`);
+  if (address === '/reference/third-party') {
+    if ((await page.locator('a[href="/third-party-notices.txt"]').count()) === 0) problems.push(`${address}: no link to /third-party-notices.txt`);
+    const notices = await context.request.get(`${base}/third-party-notices.txt`);
+    const list = await notices.text();
+    if (notices.status() !== 200) problems.push(`/third-party-notices.txt: status ${notices.status()}`);
+    else if (!/^mermaid \d/m.test(list)) problems.push('/third-party-notices.txt does not list Mermaid');
   }
   // The card of the page: the picture og:image names is served, as a PNG of 1200x630, and the page's own tags agree with its address.
   const og = await page.evaluate(() => Object.fromEntries([...document.querySelectorAll('meta[property^="og:"], meta[name^="twitter:"]')].map((m) => [m.getAttribute('property') ?? m.getAttribute('name'), m.content])));

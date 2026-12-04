@@ -8,7 +8,7 @@ const WIDE = 'flowchart LR\n  a --> b --> c\n  %% @option spacing wide\n  %% @no
 const PLAIN = 'flowchart LR\n  p --> q';
 
 for (const entry of ['run', 'init'] as const) {
-  test(`when a page mixes three different scripted diagrams and one without a script (drawn with ${entry}), each player matches its own source and the kept source is the one before spacing was added`, async ({ page, site }) => {
+  test(`when a page mixes four scripted diagrams and one without a script (drawn with ${entry}), each player matches its own source and the kept source is the one before spacing was added`, async ({ page, site }) => {
     const call = entry === 'run' ? 'mermaid.run()' : 'mermaid.init(undefined, ".mermaid")';
     await site.open(scriptPage({
       diagrams: [WIDE, QUEUE, PLAIN, withLines(APPROVAL), SHORT],

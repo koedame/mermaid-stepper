@@ -347,6 +347,36 @@ test('when push is refused many times, the first 100 mistakes are listed, then o
   });
 });
 
+test('when a step over the limit of 500 steps is pushed 150 times, the first 100 mistakes are listed as over-limit, then one more over-limit entry says later ones are not listed, and the list stops growing', async ({ page, site }) => {
+  const steps = Array.from({ length: 500 }, (_, i) => `  %% @step s${i + 1}`);
+  const source = ['flowchart LR', '  a --> b', ...steps].join('\n');
+  await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false }, script: "document.getElementById('wrap').addEventListener('mermaid-stepper:error', () => { window.errorEvents = (window.errorEvents || 0) + 1; }); mermaid.run().then(() => { window.done = true; });" }));
+  await waitForDone(page);
+  const r = await page.evaluate(() => {
+    const p = window.mermaidStepper.players[0]!;
+    for (let k = 0; k < 150; k++) p.push({ name: `over ${k}`, do: [] });
+    const errors = p.errors;
+    return {
+      total: p.state.total,
+      count: errors.length,
+      kinds: [...new Set(errors.slice(0, 100).map((e) => e.kind))],
+      messages: [...new Set(errors.slice(0, 100).map((e) => e.message))],
+      last: errors[100],
+      shown: document.querySelectorAll('#d1 [data-ms-part="errors"] li').length,
+      events: window.errorEvents,
+    };
+  });
+  expect(r).toEqual({
+    total: 500,
+    count: 101,
+    kinds: ['over-limit'],
+    messages: ['A diagram can have at most 500 steps; the pushed step was not added'],
+    last: { kind: 'over-limit', line: null, message: 'push has added 100 mistakes; later ones are not listed' },
+    shown: 101,
+    events: 101,
+  });
+});
+
 test('when attach is given the SVG of a diagram that has a player and another source, the new player belongs to the diagram\'s element on the page, its ready event reaches the page, and a source with a mistake that keeps it static lists the mistake there', async ({ page, site }) => {
   const one = 'flowchart LR\n  a --> b\n  %% @title One\n  %% @step Go\n  %% @do A a -> b';
   const two = 'flowchart LR\n  a --> b\n  %% @title Two\n  %% @step Go\n  %% @do B a -> b';

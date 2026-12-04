@@ -115,3 +115,32 @@ test('when a script rides a message in a sequence diagram, @cap and busy are uns
   const kinds = await page.evaluate(() => window.mermaidStepper.players[0]!.errors.map((e) => e.kind));
   expect(kinds).toEqual(['unsupported-event', 'unsupported-event']);
 });
+
+for (const to of ['#2', 'D']) {
+  test(`when an item rides a message and comes back and then goes on to ${to === 'D' ? 'a participant' : 'another message'} in one event, the mistake is bad-do on the line, and it stays where it was`, async ({ page, site }) => {
+    const source = LOGIN.replace('  %% @do P -> #1', `  %% @do P ~> #1 -> ${to}`);
+    await open(page, site, source);
+    const line = source.split('\n').findIndex((l) => l.includes(`P ~> #1 -> ${to}`)) + 1;
+    const errors = await page.evaluate(() => window.mermaidStepper.players[0]!.errors.map((e) => [e.kind, e.line, e.message]));
+    expect(errors).toEqual([['bad-do', line, expect.stringContaining('it cannot go on to another part')]]);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.line]))).toEqual([['bad-do', line]]);
+    // The event is dropped, so the item is not on the diagram after the first step.
+    await go(page, 1);
+    expect(await page.evaluate(() => window.__T.items('#d1')['P']?.visible ?? false)).toBe(false);
+  });
+
+  test(`when a pushed step has an item ride a message and come back and then go on to ${to === 'D' ? 'a participant' : 'another message'}, the mistake is bad-do, and the step is added without the event`, async ({ page, site }) => {
+    await open(page, site, LOGIN);
+    const result = await page.evaluate((target) => {
+      const p = window.mermaidStepper.players[0]!;
+      const before = p.state.total;
+      p.push({ name: 'Back and on', do: [`Z ~> #5 -> ${target}`] });
+      return { added: p.state.total - before, errors: p.errors.map((e) => [e.kind, e.line, e.message]) };
+    }, to);
+    expect(result.added).toBe(1);
+    expect(result.errors).toEqual([['bad-do', null, expect.stringContaining('it cannot go on to another part')]]);
+    expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['bad-do']);
+    await go(page, 8);
+    expect(await page.evaluate(() => window.__T.items('#d1')['Z']?.visible ?? false)).toBe(false);
+  });
+}
