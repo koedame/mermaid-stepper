@@ -19,7 +19,13 @@ import { parse } from '../../src/script/parse';
  * The other is a C4 diagram, whose ground is now taken from the page and not from the blue most
  * of its elements have, so that a note and an outline can be read on a dark page: `--ms-surface`,
  * `--ms-ink` and `--ms-muted` are not held equal for it. Its SVG is.
- * The third is a Sankey diagram: the points that outline a flow, and so the way an item turns along
+ * The third is the heads of the arrows that a lit outline copies: 0.3.0 drew the outline of a message or
+ * a relation with its line alone, so the thick line crossed the head Mermaid drew, which stayed dark. Now
+ * the outline has heads of its own, in the colour of the lit line (a `marker` in `defs`, and `marker-start`
+ * and `marker-end` on the outline's two copies of the shape), which is what changes the SVG of a sequence
+ * diagram and of a C4 diagram. The test leaves out just those markers and those two properties, and the
+ * pictures are the same without them; how the heads look is held by `arrowheads.spec.ts`.
+ * The fourth is a Sankey diagram: the points that outline a flow, and so the way an item turns along
  * it, changed after 0.3.0 (8 to 48 points along each flow, where 0.3.0 gave 9 to 49: the count was of
  * segments), so it is not compared with 0.3.0 here. That this version draws it as the version before
  * sequence diagrams could ride messages did was checked by comparing the two builds once.
@@ -157,7 +163,17 @@ for (const { where, source, init } of CASES) {
           for (const t of [0, 0.2, 0.45, 0.8, 1]) {
             player.goto(step, t);
             // The mark that hides and fades parts is made at random for each overlay, and so are the IDs Mermaid gives the icons it draws: they are the same only in their shape.
-            out.push((document.querySelector('#d1 svg') as SVGSVGElement).outerHTML.replace(/\b[0-9a-f]{16}\b/g, 'MARK').replace(/IconifyId[0-9a-f]+/g, 'IconifyId'));
+            const svg = (document.querySelector('#d1 svg') as SVGSVGElement).cloneNode(true) as SVGSVGElement;
+            // What this version adds on purpose (see the top of this file): the heads of the outline of a lit line.
+            for (const m of Array.from(svg.querySelectorAll('marker'))) if (/-ms(?:halo|\d+)-o/.test(m.id)) m.remove();
+            for (const copy of Array.from(svg.querySelectorAll<SVGElement>('.ms-overlay .ms-halo, .ms-overlay .ms-trace'))) {
+              const written = copy.getAttribute('style');
+              if (written === null || !/marker-(?:start|end)/.test(written)) continue;
+              const left = written.replace(/;?\s*marker-(?:start|end):[^;]*/g, '').replace(/^\s*;\s*/, '').replace(/;\s*$/, '');
+              if (left === '') copy.removeAttribute('style');
+              else copy.setAttribute('style', left);
+            }
+            out.push(svg.outerHTML.replace(/\b[0-9a-f]{16}\b/g, 'MARK').replace(/IconifyId[0-9a-f]+/g, 'IconifyId'));
           }
         }
         return { pictures: out, errors: player.errors };

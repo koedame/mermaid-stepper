@@ -96,6 +96,8 @@ const worse = (a: Shown, b: Shown): Shown => (RANK[a] >= RANK[b] ? a : b);
 /** The width of the outline of a lit part, and of the line in the colour of the surface around it. */
 const TRACE = 2.5;
 const HALO = 4.5;
+/** How far (in the units of the overlay) the surface-coloured copy of an arrowhead reaches beyond the head it covers. */
+const HEAD_HALO = 1;
 /** How wide on screen a line drawn without a fill is at least to be a band (a flow of a Sankey diagram), outlined along its two edges. */
 const BAND = 12;
 /** Numbers the masks that outline bands, so that their ids differ on the page. */
@@ -125,6 +127,23 @@ export interface Scene {
   itemWidth: number;
   /** The colours of each node as Mermaid drew it, and whether the diagram is a dark one. */
   colors: { nodes: Map<string, NodeColors>; dark: boolean };
+}
+
+/** The arrowheads a line has: the ids of Mermaid's markers at its two ends, and the width of the line they are sized by. */
+interface Heads {
+  start: string | null;
+  end: string | null;
+  width: number;
+}
+
+/** The two copies of a line in an outline (the one round the line and the one in the tone), and the arrowheads they are drawn with. */
+interface OutlineHeads extends Heads {
+  halo: SVGElement;
+  trace: SVGElement;
+  /** How many units of the overlay a unit of the line's own is. */
+  scale: number;
+  /** The tone the heads were last made in. */
+  tone: number | null;
 }
 
 interface NodeParts {
@@ -167,6 +186,8 @@ export class Overlay {
   private readonly used: Record<PoolKind, number> = { line: 0, arrow: 0, alt: 0, x: 0 };
   /** Toned copies of arrowheads by key, or `null` for an arrowhead that is not in the drawing. */
   private readonly tonedMarkers = new Map<string, string | null>();
+  /** The arrowheads of the outlines of lit parts (a message of a sequence diagram has them), by the part's key, and the tone they were last drawn in. */
+  private readonly outlineHeads = new Map<string, OutlineHeads[]>();
   private styleText = '';
   /** The bars of `busy`, by node. */
   private readonly bars = new Map<string, Busy[]>();
@@ -802,6 +823,81 @@ export class Overlay {
     return url;
   }
 
+  /**
+   * A copy of an arrowhead for the outline of a lit line, the same size and in the same place on the line as the
+   * original: `width` is the line's width, which sizes a head whose units are the line's width, and the outline's
+   * lines are thicker, so a head sized by them would grow and its tip would move. With a `tone`, it is painted in the tone
+   * (a shape that is not filled or not outlined stays so); with `null`, in the colour of the surface and reaching
+   * `HEAD_HALO` beyond the head, to be drawn under the outline's line and cover the original head, as the outline's own
+   * halo covers the original line. `null` when the arrowhead is not in the drawing.
+   */
+  private outlineMarker(id: string, width: number, scale: number, tone: number | null): string | null {
+    const key = `${id}-ms${tone ?? 'halo'}-o${width}${tone === null ? `-s${scale}` : ''}`;
+    const known = this.tonedMarkers.get(key);
+    if (known !== undefined) return known;
+    const source = ownElements<SVGMarkerElement>(this.svg, 'marker').find((m) => m.id === id);
+    if (!source) {
+      this.tonedMarkers.set(key, null);
+      return null;
+    }
+    const copy = source.cloneNode(true) as SVGMarkerElement;
+    copy.id = key;
+    const mw = Number(copy.getAttribute('markerWidth') ?? 3);
+    const mh = Number(copy.getAttribute('markerHeight') ?? 3);
+    // How many of the line's units a unit of the head's shapes is.
+    let unit = 1;
+    if (copy.getAttribute('markerUnits') !== 'userSpaceOnUse') {
+      // Sized by the line's width: the same size at the line's width, whatever the width of the line this is drawn on.
+      copy.setAttribute('markerUnits', 'userSpaceOnUse');
+      if (!copy.hasAttribute('viewBox')) copy.setAttribute('viewBox', `0 0 ${mw} ${mh}`);
+      copy.setAttribute('markerWidth', String(mw * width));
+      copy.setAttribute('markerHeight', String(mh * width));
+      unit = width;
+    }
+    const vb = (copy.getAttribute('viewBox') ?? '').trim().split(/[\s,]+/).map(Number);
+    if (vb.length === 4 && vb.every(Number.isFinite) && (vb[2] as number) > 0 && (vb[3] as number) > 0) {
+      unit *= Math.min(Number(copy.getAttribute('markerWidth') ?? mw) / (vb[2] as number), Number(copy.getAttribute('markerHeight') ?? mh) / (vb[3] as number)) / (unit === width && width !== 1 ? width : 1) * (unit === width && width !== 1 ? 1 : 1);
+    }
+    const margin = HEAD_HALO / scale / unit;
+    const originals = Array.from(source.querySelectorAll<SVGElement>('*'));
+    Array.from(copy.querySelectorAll<SVGElement>('*')).forEach((child, k) => {
+      const original = originals[k];
+      const style = original ? getComputedStyle(original) : null;
+      const filled = !style || style.fill !== 'none';
+      const lineWidth = style ? parseFloat(style.strokeWidth) || 0 : 0;
+      const outlined = !style || (style.stroke !== 'none' && lineWidth > 0);
+      const paint = tone === null ? 'var(--ms-surface)' : toneVar(tone);
+      child.style.setProperty('fill', filled ? paint : 'none', 'important');
+      if (tone === null) {
+        child.style.setProperty('stroke', paint, 'important');
+        child.style.setProperty('stroke-width', String((outlined ? lineWidth : 0) + 2 * margin), 'important');
+        child.style.setProperty('stroke-linejoin', 'round', 'important');
+      } else {
+        child.style.setProperty('stroke', outlined ? paint : 'none', 'important');
+      }
+    });
+    this.defs.appendChild(copy);
+    const url = `url(#${CSS.escape(key)})`;
+    this.tonedMarkers.set(key, url);
+    return url;
+  }
+
+  /**
+   * Gives the copies of a line in a lit part's outline the arrowheads the line has, when the tone changes: the
+   * one round the line covers the line's own head, the one in the tone shows in its place.
+   */
+  private toneHeads(key: string, tone: number): void {
+    for (const h of this.outlineHeads.get(key) ?? []) {
+      if (h.tone === tone) continue;
+      h.tone = tone;
+      for (const [el, paint] of [[h.halo, null], [h.trace, tone]] as const) {
+        for (const [property, id] of [['marker-start', h.start], ['marker-end', h.end]] as const) {
+          el.style.setProperty(property, (id ? this.outlineMarker(id, h.width, h.scale, paint) : null) ?? 'none');
+        }
+      }
+    }
+  }
+
   /** How a node is painted while lit in a tone: from its own colours, so its label stays readable. */
   private paintOf(node: string, tone: number): { stroke: string; fill: string | null } {
     const key = `${tone} ${node}`;
@@ -1134,6 +1230,7 @@ export class Overlay {
       const was = this.shownOutlines.get(key);
       if (was === undefined) show(g, true);
       if (was?.style !== now.style) g.setAttribute('style', now.style);
+      this.toneHeads(key, tone);
       if ((was?.fade ?? null) !== now.fade) {
         if (now.fade !== null) this.makeHideStyles();
         put(g, FADE, now.fade);
@@ -1152,7 +1249,7 @@ export class Overlay {
    */
   private makeOutlines(parts: Part[]): void {
     const root = this.svg.getScreenCTM()?.inverse() ?? null;
-    const placed = parts.map((part) => ({ part, shapes: part.outline.map((shape) => ({ shape, ctm: shape.getScreenCTM(), band: bandOf(shape) })) }));
+    const placed = parts.map((part) => ({ part, shapes: part.outline.map((shape) => ({ shape, ctm: shape.getScreenCTM(), band: bandOf(shape), heads: headsOf(shape) })) }));
     if (!this.lights) {
       this.lights = svgEl('g', {});
       this.group.insertBefore(this.lights, this.layers.links);
@@ -1161,9 +1258,11 @@ export class Overlay {
   }
 
   /** The outline of a part, from where its shapes are on screen. */
-  private outlineOf(part: Part, shapes: { shape: SVGGraphicsElement; ctm: DOMMatrix | null; band: number | null }[], root: DOMMatrix | null): SVGGElement {
+  private outlineOf(part: Part, shapes: { shape: SVGGraphicsElement; ctm: DOMMatrix | null; band: number | null; heads: Heads | null }[], root: DOMMatrix | null): SVGGElement {
     const g = svgEl('g', { class: 'ms-outline', 'data-ms-outline': part.key }, this.lights as SVGGElement);
-    for (const { shape, ctm, band } of shapes) {
+    const heads: OutlineHeads[] = [];
+    this.outlineHeads.set(part.key, heads);
+    for (const { shape, ctm, band, heads: ends } of shapes) {
       const geometry = GEOMETRY[shape.localName];
       if (!geometry || !root || !ctm) {
         // A shape that cannot be copied (a group): a rounded box around the part.
@@ -1189,13 +1288,16 @@ export class Overlay {
         }
         continue;
       }
-      for (const [cls, w] of [['ms-halo', HALO], ['ms-trace', TRACE]] as const) {
-        const copy = svgEl(shape.localName as keyof SVGElementTagNameMap, { class: cls, transform, style: `stroke-width: ${w / scale}px` }, g);
+      const copies = [['ms-halo', HALO], ['ms-trace', TRACE]].map(([cls, w]) => {
+        const copy = svgEl(shape.localName as keyof SVGElementTagNameMap, { class: cls as string, transform, style: `stroke-width: ${(w as number) / scale}px` }, g);
         for (const name of geometry) {
           const value = shape.getAttribute(name);
           if (value !== null) copy.setAttribute(name, value);
         }
-      }
+        return copy;
+      });
+      // The line's own arrowheads stay under the outline, which would be drawn over them: the outline has its own.
+      if (ends) heads.push({ halo: copies[0] as SVGElement, trace: copies[1] as SVGElement, ...ends, scale, tone: null });
     }
     if (part.clear && part.clear.length > 0) this.clearOutline(g, part, part.clear);
     return g;
@@ -1384,4 +1486,14 @@ function bandOf(shape: SVGGraphicsElement): number | null {
   const style = getComputedStyle(shape);
   const width = parseFloat(style.strokeWidth);
   return style.fill === 'none' && width > 0 ? width : null;
+}
+
+/** The arrowheads of a line (a message of a sequence diagram, an edge that is drawn with marks at its ends), or `null` when it has none. */
+function headsOf(shape: SVGGraphicsElement): Heads | null {
+  if (!['path', 'line', 'polyline', 'polygon'].includes(shape.localName)) return null;
+  const style = getComputedStyle(shape);
+  const id = (ref: string): string | null => /url\(["']?#([^"')]+)["']?\)/.exec(ref)?.[1] ?? null;
+  const start = id(style.markerStart);
+  const end = id(style.markerEnd);
+  return start || end ? { start, end, width: parseFloat(style.strokeWidth) || 1 } : null;
 }
