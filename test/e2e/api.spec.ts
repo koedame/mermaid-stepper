@@ -287,6 +287,47 @@ test('when a drawing keeps light colours on a dark page, the step name and the c
   expect(r).toEqual({ drawingDark: false, pageDark: true, nameOnPage: true, labelOnButton: true });
 });
 
+// The tones of the page follow how bright the page is, and the tones of the drawing follow how bright the drawing is:
+// the step name, the current step button and the focus ring are on the page, so they take the tones of the page.
+for (const [name, theme, pageStyle, pageDark, drawingDark, pageTone] of [
+  ['a drawing that keeps its dark colours on a light page', 'dark', 'body { background: #ffffff; color: #111111; }', false, true, 'rgb(44, 108, 176)'],
+  ['a drawing that keeps its light colours on a dark page', 'default', 'body { background: #1b1b1f; color: #eeeeee; }', true, false, 'rgb(127, 178, 234)'],
+] as const) {
+  test(`when the page has ${name}, the step name, the current step button and the focus ring take the tones made for the page, not for the drawing`, async ({ page, site }) => {
+    const source = 'flowchart LR\n  a --> b\n  %% @item X at=a\n  %% @step one\n  %% @do X -> b';
+    await site.open(scriptPage({ diagrams: [source], before: `<style>${pageStyle}</style>`, init: { theme } }));
+    await waitForDiagrams(page);
+    await page.locator('#d1 [data-ms-part="steps"] button').first().click();
+    // The next part the keyboard reaches has the ring.
+    await page.keyboard.press('Tab');
+    const r = await page.evaluate(() => {
+      const root = document.querySelector('#d1 .ms-player') as HTMLElement;
+      const current = getComputedStyle(root.querySelector('[data-ms-part="steps"] button[aria-current="step"]') as Element);
+      const focused = document.activeElement as HTMLElement;
+      const ring = getComputedStyle(focused);
+      return {
+        drawingDark: root.classList.contains('ms-dark'),
+        pageDark: root.classList.contains('ms-page-dark'),
+        name: getComputedStyle(root.querySelector('.ms-name') as Element).color,
+        button: current.backgroundColor,
+        buttonLabel: current.color,
+        focusInPlayer: focused.closest('#d1 .ms-player') !== null,
+        ring: ring.outlineStyle === 'none' ? null : ring.outlineColor,
+        drawingTone: getComputedStyle(root).getPropertyValue('--ms-t1').trim(),
+      };
+    });
+    expect({ drawingDark: r.drawingDark, pageDark: r.pageDark }).toEqual({ drawingDark, pageDark });
+    expect(r.focusInPlayer, 'a part of the player has the focus').toBe(true);
+    expect(r.name, 'the step name').toBe(pageTone);
+    expect(r.button, 'the current step button').toBe(pageTone);
+    expect(r.ring, 'the focus ring').toBe(pageTone);
+    // The label on the button is dark on the light tones of a dark page, and white on the dark tones of a light page.
+    expect(r.buttonLabel).toBe(pageDark ? 'rgb(18, 22, 28)' : 'rgb(255, 255, 255)');
+    // The tone the drawing takes for its items is the other one, so the page's tone is not just the drawing's.
+    expect(r.drawingTone).toBe(drawingDark ? '#7fb2ea' : '#2c6cb0');
+  });
+}
+
 test('when push is given a name or an event that cannot be turned into text, the step is not added, a bad-value error is added, and the player keeps working', async ({ page, site }) => {
   const source = 'flowchart LR\n  a --> b\n  %% @step one\n  %% @do X a -> b';
   await site.open(scriptPage({ diagrams: [source] }));

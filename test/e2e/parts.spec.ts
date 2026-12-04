@@ -218,7 +218,7 @@ test('when quoted text holds HTML, a huge range is written, or a line names many
   expect(shownKeys(await seen(page), (p) => p.outlined)).toEqual(['task:1', 'task:2']);
 });
 
-test('when the legend of a kind without items is opened, it has no row for items, and says that lit parts are outlined; a diagram that hides parts has the row for parts that appear', async ({ page, site }) => {
+test('when the legend of a diagram that uses no items (the sequence example, which has parts and marks but no items) is opened, it has no row for items, and says that lit parts are outlined; a diagram that hides parts has the row for parts that appear', async ({ page, site }) => {
   await open(page, site, kindExample('sequence'));
   const rows = await page.evaluate(() => Array.from(document.querySelectorAll('#d1 [data-ms-effect]')).map((li) => [li.getAttribute('data-ms-effect'), li.textContent]));
   expect(rows).toEqual([
