@@ -142,8 +142,8 @@ test('when a second run reaches a "spacing wide" diagram before Mermaid has draw
   expect(await page.evaluate(() => window.mermaidStepper.get(document.getElementById('d2'))?.state.total)).toBeGreaterThan(0);
 });
 
-// The types where `spacing wide` changes nothing: the diagram keeps Mermaid's spacing, with no mistake for the option.
-const KEEP_SPACING = ['pie', 'xychart', 'quadrant', 'radar', 'packet', 'venn', 'sankey', 'treemap', 'cynefin', 'mindmap', 'treeview', 'ishikawa', 'architecture', 'c4', 'eventmodeling', 'wardley', 'sequence', 'sequence-login', 'sequence-alt'];
+// The types where `spacing wide` changes nothing: the diagram keeps Mermaid's spacing, with no mistake for the option (the diagrams that follow an order, such as a Gantt chart, a user journey, a timeline, a git graph and a kanban board, too).
+const KEEP_SPACING = ['pie', 'xychart', 'quadrant', 'radar', 'packet', 'venn', 'sankey', 'treemap', 'cynefin', 'mindmap', 'treeview', 'ishikawa', 'architecture', 'c4', 'eventmodeling', 'wardley', 'sequence', 'sequence-login', 'sequence-alt', 'gantt', 'journey', 'timeline', 'gitgraph', 'kanban'];
 
 for (const file of KEEP_SPACING) {
   test(`when the ${file} example writes "spacing wide", it is drawn as without the option (the same SVG, drawn with fixed IDs), no mistake is listed and the diagram is animated`, async ({ page, site }) => {

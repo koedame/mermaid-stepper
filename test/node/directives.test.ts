@@ -234,16 +234,19 @@ describe('lines that break Mermaid', () => {
     expect(FATAL_KINDS.has('script-in-directive')).toBe(true);
   });
 
-  test('when a directive has several lines and a script line comes before it, after it, on its opening or closing line, or no "}%%" closes it, nothing is listed', () => {
-    const cases: [string, string[]][] = [
-      ['before and after', ['  %% @title Before', '%%{', '  init: {"theme": "dark"}', '}%%', '  %% @claim After']],
-      ['one line', ['%%{init: {"theme": "dark"}}%%', '  %% @claim After']],
-      ['an ordinary comment inside', ['%%{', '  %% memo', '  init: {"theme": "dark"}', '}%%']],
-      ['two directives, the script line between them', ['%%{', 'init: {}', '}%%', '  %% @claim Between', '%%{', 'init: {}', '}%%']],
-      ['no closing line', ['%%{ init: {"theme": "dark"}', '  %% @claim Unclosed']],
+  test('when a directive has several lines and a script line comes before it, after it, or no "}%%" closes it, nothing is listed and each script line is read as one', () => {
+    type Read = { title: string | null; claim: string | null; steps: number };
+    const cases: [string, string[], Read][] = [
+      ['before and after', ['  %% @title Before', '%%{', '  init: {"theme": "dark"}', '}%%', '  %% @claim After'], { title: 'Before', claim: 'After', steps: 1 }],
+      ['one line', ['%%{init: {"theme": "dark"}}%%', '  %% @claim After'], { title: null, claim: 'After', steps: 1 }],
+      ['an ordinary comment inside, which changes nothing in the script', ['%%{', '  %% memo', '  init: {"theme": "dark"}', '}%%', '  %% @claim After'], { title: null, claim: 'After', steps: 1 }],
+      ['two directives, the script lines between them and around them', ['  %% @title Before', '%%{', 'init: {}', '}%%', '  %% @claim Between', '%%{', 'init: {}', '}%%', '  %% @step Last'], { title: 'Before', claim: 'Between', steps: 2 }],
+      ['no closing line', ['%%{ init: {"theme": "dark"}', '  %% @claim Unclosed'], { title: null, claim: 'Unclosed', steps: 1 }],
     ];
-    for (const [name, lines] of cases) {
-      expect(parse(['flowchart LR', ...lines, '  a --> b', '  %% @step one'].join('\n')).errors, name).toEqual([]);
+    for (const [name, lines, read] of cases) {
+      const { errors, script } = parse(['flowchart LR', ...lines, '  a --> b', '  %% @step one'].join('\n'));
+      expect(errors, name).toEqual([]);
+      expect({ title: script?.title, claim: script?.claim, steps: script?.steps.length }, name).toEqual(read);
     }
   });
 
