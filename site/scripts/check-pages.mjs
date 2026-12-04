@@ -119,6 +119,16 @@ for (const address of pages) {
   if (!og['og:title'] || !og['og:description']) problems.push(`${address}: no og:title or og:description`);
   if (og['og:url'] !== canonical) problems.push(`${address}: og:url ${og['og:url']} is not the canonical address ${canonical}`);
   if (og['twitter:card'] !== 'summary_large_image') problems.push(`${address}: twitter:card is ${og['twitter:card']}`);
+  // A page is sent with no-transform (so that Cloudflare adds no script of its own); the stylesheet and scripts of /assets are not,
+  // or Cloudflare would not compress them and they would hold back the first paint on a slow connection.
+  const cacheControl = (response?.headers()['cache-control'] ?? '');
+  if (!/no-transform/.test(cacheControl)) problems.push(`${address}: Cache-Control is "${cacheControl}", with no no-transform`);
+  const stylesheet = await page.locator('link[rel~="stylesheet"][href^="/assets/"]').first().getAttribute('href');
+  if (stylesheet === null) problems.push(`${address}: no stylesheet from /assets`);
+  else {
+    const css = await context.request.get(base + stylesheet);
+    if (/no-transform/.test(css.headers()['cache-control'] ?? '')) problems.push(`${stylesheet}: sent with no-transform, so it is not compressed`);
+  }
   if (!cards.has(og['og:image'])) {
     const image = await context.request.get(base + new URL(og['og:image'] ?? SITE).pathname);
     const bytes = await image.body();
