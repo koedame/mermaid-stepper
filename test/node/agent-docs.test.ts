@@ -204,6 +204,12 @@ describe('documents for AI agents', () => {
     }
   });
 
+  test('when the README is read, every link to a file points to one that exists, and the licence, the changelog and the security policy are among them', () => {
+    const links = relativeLinks(read('README.md'));
+    for (const target of ['./LICENSE', './CHANGELOG.md', './SECURITY.md']) expect(links, `README.md links to ${target}`).toContain(target);
+    for (const link of links) expect(existsSync(path.join(ROOT, link)), `README.md: ${link}`).toBe(true);
+  });
+
   test('when the package is packed, it has the skill, the syntax page, llms.txt and every file they link to', { timeout: 60_000 }, () => {
     const out = execFileSync(npm, ['pack', '--dry-run', '--json'], { cwd: ROOT, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
     const [info] = JSON.parse(out) as { files: { path: string }[] }[];

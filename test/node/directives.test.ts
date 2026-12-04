@@ -247,6 +247,30 @@ describe('lines that break Mermaid', () => {
     }
   });
 
+  test('when a script is written on the line that opens a directive that has several lines, nothing is listed, and the text is not read as a script line', () => {
+    const { errors, script } = parse(['flowchart LR', '%%{ %% @title Same line', '  init: {"theme": "dark"}', '}%%', '  a --> b', '  %% @step one'].join('\n'));
+    expect(errors).toEqual([]);
+    expect(script?.title).toBeNull();
+    expect(script?.steps).toHaveLength(1);
+  });
+
+  test('when a script is written on the line that closes a directive that has several lines, "}%%" after it is read as the end of the text and nothing is listed, and a script after "}%%" is a trailing-script on that line', () => {
+    const before = parse(['flowchart LR', '%%{', '  init: {"theme": "dark"}', '%% @title Same }%%', '  a --> b', '  %% @step one'].join('\n'));
+    expect(before.errors).toEqual([]);
+    expect(before.script?.title).toBe('Same }%%');
+    const after = parse(['flowchart LR', '%%{', '  init: {"theme": "dark"}', '}%% %% @title Same', '  a --> b', '  %% @step one'].join('\n'));
+    expect(after.errors.map((e) => [e.kind, e.line])).toEqual([['trailing-script', 4]]);
+    expect(after.script?.title).toBeNull();
+  });
+
+  test('when a directive that has several lines is opened and no "}%%" closes it, the script lines after it are read as script lines, and nothing is listed', () => {
+    for (const open of ['%%{', '%%{ init: {"theme": "dark"}']) {
+      const { errors, script } = parse(['flowchart LR', open, '  %% @claim Unclosed', '  a --> b', '  %% @step one'].join('\n'));
+      expect(errors, open).toEqual([]);
+      expect(script?.claim, open).toBe('Unclosed');
+    }
+  });
+
   test('when a source of 48,000 characters is made of directives of two lines each, it is read in time in proportion to its length', () => {
     // Looking for the line that closes each directive from the top of the source makes the time grow with the square of the length.
     const g = growth((n) => {
