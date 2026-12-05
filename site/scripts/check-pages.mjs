@@ -60,6 +60,9 @@ const spillOf = (selector) => [...document.querySelectorAll(selector)].map((root
     : [];
 }));
 
+/** How far the room kept for a diagram may be from the room it takes, in px. Mermaid measures labels in the fonts of the machine, so the same diagram is some 50 px taller or shorter on another one (the sizes are measured on one, the check runs on another); an entry that is stale is further off than that. */
+const FIGURE_ROOM_ERROR = 120;
+
 /** Waits until every diagram of the page is drawn or has failed, and checks what it shows. */
 async function checkDiagrams(page, where) {
   await page.waitForFunction(() => document.querySelectorAll('.ms-figure.is-drawing').length === 0, null, { timeout: 30_000 }).catch(() => {
@@ -72,6 +75,14 @@ async function checkDiagrams(page, where) {
     expected: f.hasAttribute('data-expect-mistakes'),
     mistakes: [...f.querySelectorAll('[data-ms-part="errors"] li')].map((li) => li.textContent),
     player: f.querySelector('[data-ms-part="stage"]') !== null,
+    // The room kept for the drawing until it is drawn (the rule of .ms-figure.is-drawing in style.css), and the room it took.
+    kept: (() => {
+      const [w1, h1, w2, h2] = ['--ms-w1', '--ms-h1', '--ms-w2', '--ms-h2'].map((name) => Number(f.style.getPropertyValue(name)));
+      if (!(w1 > 0)) return null;
+      const width = Math.min(Math.max(f.getBoundingClientRect().width, w1), w2);
+      return h1 + ((width - w1) * (h2 - h1)) / Math.max(w2 - w1, 1);
+    })(),
+    took: f.querySelector('.ms-figure-diagram').getBoundingClientRect().height,
   })));
   const spills = await page.evaluate(spillOf, '.ms-figure');
   found.forEach((f, i) => {
@@ -80,6 +91,11 @@ async function checkDiagrams(page, where) {
     else if (f.expected && f.mistakes.length === 0) problems.push(`${which} is an example of a mistake, but none is listed`);
     else if (!f.expected && f.mistakes.length > 0) problems.push(`${which} lists mistakes: ${f.mistakes.join(' / ')}`);
     if (spills[i].length > 0) problems.push(`${which} has a label that does not fit its box: ${spills[i].join('; ')}`);
+    // Room is kept for a drawing, as much as it takes (within FIGURE_ROOM_ERROR), so the text under it does not jump when it is drawn.
+    if (f.failed === null) {
+      if (f.kept === null) problems.push(`${which} has no entry in .vitepress/figure-sizes.json: run \`npm run measure:figures\` and build again`);
+      else if (Math.abs(f.kept - f.took) > FIGURE_ROOM_ERROR) problems.push(`${which} takes ${Math.round(f.took)}px but ${Math.round(f.kept)}px is kept for it: run \`npm run measure:figures\` and build again`);
+    }
   });
   return found;
 }
