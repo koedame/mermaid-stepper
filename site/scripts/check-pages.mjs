@@ -60,8 +60,8 @@ const spillOf = (selector) => [...document.querySelectorAll(selector)].map((root
     : [];
 }));
 
-/** How far the room kept for a diagram may be from the room it takes, in px (the check opens a page at the desktop width the sizes are measured at, so a size that is not stale is off by a few px). */
-const FIGURE_ROOM_ERROR = 40;
+/** How far the room kept for a diagram may be from the room it takes, in px. Mermaid measures labels in the fonts of the machine, so the same diagram is some 50 px taller or shorter on another one (the sizes are measured on one, the check runs on another); an entry that is stale is further off than that. */
+const FIGURE_ROOM_ERROR = 120;
 
 /** Waits until every diagram of the page is drawn or has failed, and checks what it shows. */
 async function checkDiagrams(page, where) {
