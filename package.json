@@ -67,7 +67,7 @@
     "mermaid": "^11.16.1 || ^12.2.0"
   },
   "devDependencies": {
-    "@playwright/test": "1.65.1",
+    "@playwright/test": "1.65.2",
     "@types/node": "22.20.7",
     "esbuild": "0.28.2",
     "eslint": "10.15.0",
