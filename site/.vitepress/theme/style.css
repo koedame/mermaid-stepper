@@ -101,6 +101,8 @@
 /* A live diagram with its source. */
 .ms-figure {
   margin: 20px 0;
+  /* So the drawing's room (below) can be given in the width of the column. */
+  container-type: inline-size;
 }
 .ms-figure-diagram {
   overflow-x: auto;
@@ -114,8 +116,18 @@
   margin: 0;
   line-height: inherit;
 }
+/* The drawing comes seconds after the page shows. Keep the room it will take, or the text under it jumps down
+   when it is drawn. --ms-h1 is the height of the diagram at the figure width --ms-w1 (a phone), --ms-h2 at
+   --ms-w2 (a desktop); between those widths it is taken to grow in a line. The same diagram is laid out
+   differently at the two widths, so one size does not fit both. */
 .ms-figure.is-drawing .ms-figure-diagram {
   min-height: 160px;
+}
+.ms-figure.is-drawing[style*='--ms-w1'] .ms-figure-diagram {
+  min-height: calc(
+    var(--ms-h1) * 1px + (clamp(var(--ms-w1) * 1px, 100cqw, var(--ms-w2) * 1px) - var(--ms-w1) * 1px) * (var(--ms-h2) - var(--ms-h1)) /
+      max(var(--ms-w2) - var(--ms-w1), 1)
+  );
 }
 .ms-figure-problem,
 .ms-playground-alert {
