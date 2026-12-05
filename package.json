@@ -70,7 +70,7 @@
     "@playwright/test": "1.65.2",
     "@types/node": "22.20.7",
     "esbuild": "0.28.2",
-    "eslint": "10.15.0",
+    "eslint": "10.16.0",
     "mermaid-10": "npm:mermaid@10.9.8",
     "mermaid-11": "npm:mermaid@11.17.2",
     "mermaid-11-min": "npm:mermaid@11.16.1",
