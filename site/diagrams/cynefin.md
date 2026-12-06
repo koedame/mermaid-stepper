@@ -21,4 +21,4 @@ description: Animating Mermaid Cynefin diagrams with mermaid-stepper - domains a
 
 ## Examples
 
-In the gallery: [an outage moves through the domains](/examples/cynefin), [complacency is the edge of the cliff](/examples/cynefin-checklist) and [hunting a flaky test](/examples/cynefin-flaky-test). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [an outage moves through the domains](/examples/cynefin), [complacency is the edge of the cliff](/examples/cynefin-checklist) and [hunting a flaky test](/examples/cynefin-flaky-run). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

@@ -22,4 +22,4 @@ description: Animating Mermaid tree views with mermaid-stepper - files and folde
 
 ## Examples
 
-In the gallery: [splitting a helpers file](/examples/treeview), [what a build leaves behind](/examples/treeview-build) and [tracking down a failing test](/examples/treeview-failing-test). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [splitting a helpers file](/examples/treeview), [what a build leaves behind](/examples/treeview-build) and [tracking down a failing test](/examples/treeview-failing-check). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
