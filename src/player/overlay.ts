@@ -1200,7 +1200,10 @@ export class Overlay {
           const p = this.parts.get(k);
           return p ? [p.element, ...p.with] : [];
         });
-        const holdsLit = (el: Element): boolean => litEls.some((l) => el.contains(l));
+        // The elements that hold a lit one: each lit element's ancestors, gathered once (a pair-by-pair search grows with the square of the parts).
+        const holders = new Set<Element>();
+        for (const l of litEls) for (let up = l.parentElement; up && !holders.has(up); up = up.parentElement) holders.add(up);
+        const holdsLit = (el: Element): boolean => holders.has(el);
         for (const p of this.parts.values()) if (!lit.has(p.key)) for (const el of p.with) if (!holdsLit(el)) wanted.add(el);
         for (const l of this.scene.map.links) if (!lit.has(l.from) && !lit.has(l.to)) for (const el of l.with) if (!holdsLit(el)) wanted.add(el);
         for (const el of [...wanted]) for (let up = el.parentElement; up; up = up.parentElement) if (wanted.has(up)) { wanted.delete(el); break; }
