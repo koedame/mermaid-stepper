@@ -20,6 +20,8 @@ description: Step-by-step animation for Mermaid diagrams, written as plain Merma
 </div>
 </section>
 
+<DiagramTiles />
+
 ## See it move
 
 This is an ordinary Mermaid flowchart. The lines that start with `%% @` are the script: press **Next** or **Play**, or focus the diagram and use the arrow keys.

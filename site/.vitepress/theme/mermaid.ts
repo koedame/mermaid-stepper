@@ -35,9 +35,10 @@ let drawn = 0;
 /**
  * Draws `source` with Mermaid and puts the drawing into `host`, where mermaid-stepper gives it a
  * player when it has a script. Each drawing gets a new id, so the one it replaces never shares it.
- * Throws Mermaid's error when Mermaid cannot read the source.
+ * Throws Mermaid's error when Mermaid cannot read the source. `minWidth` is the narrowest the drawing
+ * is made (see MIN_WIDTH); a small preview of a diagram passes 0, so that it can be scaled down to fit.
  */
-export async function draw(host: HTMLElement, source: string, dark: boolean): Promise<Stepper> {
+export async function draw(host: HTMLElement, source: string, dark: boolean, minWidth: number = MIN_WIDTH): Promise<Stepper> {
   const { mermaid, stepper } = await load();
   mermaid.initialize({
     startOnLoad: false,
@@ -53,7 +54,7 @@ export async function draw(host: HTMLElement, source: string, dark: boolean): Pr
     host.innerHTML = svg;
     const drawing = host.querySelector('svg');
     const width = drawing?.viewBox.baseVal?.width ?? 0;
-    if (drawing && width > 0) drawing.style.minWidth = `${Math.min(width, MIN_WIDTH)}px`;
+    if (drawing && width > 0 && minWidth > 0) drawing.style.minWidth = `${Math.min(width, minWidth)}px`;
     bindFunctions?.(host);
   } finally {
     // When Mermaid fails, it can leave its drawing area in the page.

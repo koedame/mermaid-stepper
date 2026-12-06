@@ -676,3 +676,139 @@
     line-height: 56px;
   }
 }
+
+/* The tiles under the hero of the home page: a small picture of each of twelve kinds of diagram.
+   A tile's link is stretched over the whole tile, so it is one target to click or tab to. */
+.ms-types {
+  padding: 8px 0 24px;
+}
+.vp-doc .ms-types-title {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  letter-spacing: -0.2px;
+  font-size: 24px;
+  line-height: 32px;
+  font-weight: 700;
+}
+.ms-types-lead {
+  max-width: 720px;
+  margin: 8px 0 0;
+  font-size: 16px;
+  line-height: 26px;
+  color: var(--vp-c-text-2);
+}
+.ms-types-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin: 20px 0 0 !important;
+  padding: 0 !important;
+  list-style: none !important;
+}
+.vp-doc .ms-tile {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+  background-color: var(--vp-c-bg);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.ms-tile:hover,
+.ms-tile:focus-within {
+  border-color: var(--vp-c-brand-1);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 8%);
+}
+.ms-tile:focus-within {
+  outline: 2px solid var(--vp-c-brand-1);
+  outline-offset: 2px;
+}
+.ms-tile-diagram {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 150px;
+  padding: 10px 10px 4px;
+  pointer-events: none;
+}
+.ms-tile-diagram.is-failed,
+.ms-tile.is-waiting .ms-tile-diagram {
+  background-color: var(--vp-c-bg-soft);
+}
+/* Of the player, only the picture: the title, the claim, the step list, the caption and the legend
+   are for the page of the diagram, and a tile is too small for them. */
+.ms-tile-diagram .ms-player {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+}
+.ms-tile-diagram .ms-player > :not([data-ms-part='stage']) {
+  display: none !important;
+}
+.ms-tile-diagram [data-ms-part='stage'] {
+  flex: 1 1 0;
+  min-height: 0;
+  margin: 0 !important;
+}
+.ms-tile-diagram svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-width: 0 !important;
+  max-width: none !important;
+}
+.vp-doc a.ms-tile-link {
+  display: block;
+  border-top: 1px solid var(--vp-c-divider);
+  padding: 10px 14px 12px;
+  text-decoration: none;
+  color: var(--vp-c-text-1);
+}
+.ms-tile-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+.ms-tile-link:focus-visible {
+  outline: none;
+}
+.ms-tile-name {
+  display: block;
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 600;
+}
+.ms-tile-title {
+  display: block;
+  font-size: 13px;
+  line-height: 20px;
+  color: var(--vp-c-text-2);
+}
+.ms-types-more {
+  margin: 16px 0 0;
+  font-size: 15px;
+}
+.vp-doc .ms-types-more a {
+  font-weight: 600;
+}
+@media (min-width: 640px) {
+  .ms-types-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ms-tile-diagram {
+    height: 170px;
+  }
+}
+@media (min-width: 960px) {
+  .ms-types-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ms-tile {
+    transition: none;
+  }
+}
