@@ -21,6 +21,6 @@ description: Animating Mermaid Wardley maps with mermaid-stepper - anchors and c
 - `spacing wide` does not change a Wardley map.
 - Mermaid may change how it writes or draws a Wardley map (it is a beta); if a later Mermaid draws it in a way that cannot be read, it stays static, with the mistake `unreadable-diagram`.
 
-## Example
+## Examples
 
-In the gallery: [what to build and what to buy in a tea shop](/examples/wardley). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [what to build and what to buy in a tea shop](/examples/wardley), [which parts of a newsletter to run yourself](/examples/wardley-newsletter) and [two needs in one print shop](/examples/wardley-print-shop). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

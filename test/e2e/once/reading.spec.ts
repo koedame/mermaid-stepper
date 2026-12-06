@@ -32,6 +32,20 @@ const CASES: { name: string; source: string; nodes: string[]; edges: string[]; s
   { name: 'ER entity names with "-"', source: 'erDiagram\n  LINE-ITEM ||--o{ ORDER-LINE : has\n  ORDER-LINE ||--|| ITEM : names', nodes: ['LINE-ITEM', 'ORDER-LINE', 'ITEM'], edges: ['LINE-ITEM|ORDER-LINE', 'ITEM|ORDER-LINE'], unordered: true },
   { name: 'flowchart-elk with an edge to a subgraph (not followed)', source: 'flowchart-elk LR\n  b --> S\n  subgraph S\n    a1 --> a2\n  end', nodes: ['b', 'a1', 'a2'], edges: ['a1>a2'] },
   ...KIND_EXAMPLES.map((k) => ({ name: k.name, source: kindExample(k.file), nodes: k.nodes, edges: k.edges, since: k.since, unordered: true })),
+  { name: 'agentflow (approval)', source: kindExample('agentflow-approval'), nodes: ['ask', 'cancel', 'plan', 'request', 'risky', 'run'], edges: ['ask|cancel', 'ask|risky', 'ask|run', 'plan|request', 'plan|risky', 'risky|run'], since: 12, unordered: true },
+  { name: 'agentflow (research)', source: kindExample('agentflow-research'), nodes: ['answer', 'enough', 'question', 'read', 'search'], edges: ['answer|enough', 'enough|read', 'enough|search', 'question|search', 'read|search'], since: 12, unordered: true },
+  { name: 'block diagram (pipeline)', source: kindExample('block-pipeline'), nodes: ['build', 'commit', 'deploy', 'fix', 'test'], edges: ['build|commit', 'build|test', 'commit|fix', 'deploy|test', 'fix|test'], since: 11, unordered: true },
+  { name: 'block diagram (tiers)', source: kindExample('block-tiers'), nodes: ['api', 'client', 'queue', 'store', 'worker'], edges: ['api|client', 'api|queue', 'queue|worker', 'store|worker'], since: 11, unordered: true },
+  { name: 'class diagram (events)', source: kindExample('class-events'), nodes: ['AuditLog', 'EmailHandler', 'EventBus', 'OrderService', 'StockHandler'], edges: ['AuditLog|EventBus', 'EmailHandler|EventBus', 'EventBus|OrderService', 'EventBus|StockHandler'], since: 11, unordered: true },
+  { name: 'class diagram (payment)', source: kindExample('class-payment'), nodes: ['CardPayment', 'Checkout', 'PaymentMethod', 'WalletPayment'], edges: ['CardPayment|PaymentMethod', 'Checkout|PaymentMethod', 'PaymentMethod|WalletPayment'], since: 11, unordered: true },
+  { name: 'ER diagram (integrity)', source: kindExample('er-integrity'), nodes: ['INVOICE_LINE', 'PRODUCT', 'SALES INVOICE'], edges: ['INVOICE_LINE|PRODUCT', 'INVOICE_LINE|SALES INVOICE'], since: 11, unordered: true },
+  { name: 'ER diagram (library)', source: kindExample('er-library'), nodes: ['BOOK', 'LOAN', 'MEMBER'], edges: ['BOOK|LOAN', 'LOAN|MEMBER'], since: 11, unordered: true },
+  { name: 'requirement diagram (coverage)', source: kindExample('requirement-coverage'), nodes: ['auth_service', 'factor_test', 'lockout', 'lockout_test', 'safe_signin', 'second_factor'], edges: ['auth_service|lockout', 'auth_service|second_factor', 'factor_test|second_factor', 'lockout|lockout_test', 'lockout|safe_signin', 'safe_signin|second_factor'], since: 11, unordered: true },
+  { name: 'requirement diagram (derive)', source: kindExample('requirement-derive'), nodes: ['Archive store', 'archive_job', 'archive_rule', 'retention', 'retrieval'], edges: ['Archive store|archive_job', 'Archive store|retrieval', 'archive_job|archive_rule', 'archive_rule|retention', 'archive_rule|retrieval'], since: 11, unordered: true },
+  { name: 'swimlane diagram (onboarding)', source: kindExample('swimlane-onboarding'), nodes: ['accounts', 'badge', 'contract', 'day1', 'desk', 'laptop'], edges: ['accounts|day1', 'accounts|laptop', 'badge|contract', 'badge|day1', 'contract|desk', 'contract|laptop', 'day1|desk'], since: 11, unordered: true },
+  { name: 'swimlane diagram (support)', source: kindExample('swimlane-support'), nodes: ['confirm', 'diagnose', 'escalate', 'guide', 'known', 'patch', 'report'], edges: ['confirm|guide', 'confirm|patch', 'diagnose|escalate', 'diagnose|patch', 'escalate|known', 'guide|known', 'known|report'], since: 11, unordered: true },
+  { name: 'use case diagram (atm)', source: kindExample('usecase-atm'), nodes: ['authorise', 'bank', 'card', 'customer', 'pin', 'withdraw'], edges: ['authorise|bank', 'authorise|withdraw', 'card|customer', 'card|pin', 'pin|withdraw'], since: 12, unordered: true },
+  { name: 'use case diagram (library)', source: kindExample('usecase-library'), nodes: ['borrow', 'fine', 'giveback', 'librarian', 'member', 'verify'], edges: ['borrow|member', 'borrow|verify', 'fine|giveback', 'fine|librarian', 'giveback|member', 'librarian|verify'], since: 12, unordered: true },
   // The kinds read part by part: the parts the overlay draws at (by role and number), and the arrows of a git graph.
   { name: 'sequence diagram', source: kindExample('sequence'), nodes: [...keys('participant', 3), ...keys('message', 7)], edges: [] },
   { name: 'sequence diagram with items riding the messages', source: kindExample('sequence-login'), nodes: [...keys('participant', 3), ...keys('message', 7)], edges: [] },
@@ -58,6 +72,47 @@ const CASES: { name: string; source: string; nodes: string[]; edges: string[]; s
   { name: 'C4 diagram', source: kindExample('c4'), nodes: [...keys('element', 5), ...keys('relation', 4)], edges: ['1>2', '2>3', '3>4', '3>5'].map((e) => e.replace(/(\d+)>(\d+)/, '@element:$1>@element:$2')) },
   { name: 'event model', source: kindExample('eventmodeling'), nodes: keys('frame', 5), edges: ['1>2', '2>3', '3>4', '4>5'].map((e) => e.replace(/(\d+)>(\d+)/, '@frame:$1>@frame:$2')) },
   { name: 'Wardley map', source: kindExample('wardley'), nodes: [...keys('anchor', 1), ...keys('component', 5)], edges: ['@anchor:1>@component:1', '@component:1>@component:2', '@component:1>@component:3', '@component:3>@component:4', '@component:4>@component:5'] },
+  { name: 'architecture diagram (failover)', source: kindExample('architecture-failover'), nodes: [...keys('service', 6)], edges: ['@service:1>@service:2', '@service:2>@service:3', '@service:2>@service:5', '@service:3>@service:4', '@service:5>@service:6'] },
+  { name: 'architecture diagram (upload)', source: kindExample('architecture-upload'), nodes: [...keys('junction', 1), ...keys('service', 5)], edges: ['@junction:1>@service:5', '@service:1>@service:2', '@service:2>@junction:1', '@service:2>@service:3', '@service:3>@service:4', '@service:4>@service:5'] },
+  { name: 'C4 diagram (password reset)', source: kindExample('c4-password-reset'), nodes: [...keys('element', 5), ...keys('relation', 5)], edges: ['@element:1>@element:2', '@element:2>@element:3', '@element:3>@element:4', '@element:3>@element:5', '@element:5>@element:1'] },
+  { name: 'C4 diagram (payment)', source: kindExample('c4-payment'), nodes: [...keys('element', 5), ...keys('relation', 5)], edges: ['@element:1>@element:2', '@element:1>@element:4', '@element:2>@element:3', '@element:4>@element:2', '@element:4>@element:5'] },
+  { name: 'Cynefin diagram (checklist)', source: kindExample('cynefin-checklist'), nodes: [...keys('domain', 5), ...keys('item', 4)], edges: ['@domain:3>@domain:1', '@domain:4>@domain:3'] },
+  { name: 'Cynefin diagram (flaky test)', source: kindExample('cynefin-flaky-test'), nodes: [...keys('domain', 5), ...keys('item', 4)], edges: ['@domain:1>@domain:2', '@domain:2>@domain:4'] },
+  { name: 'event model (lanes)', source: kindExample('eventmodeling-lanes'), nodes: [...keys('frame', 4)], edges: ['@frame:1>@frame:2', '@frame:2>@frame:3', '@frame:3>@frame:4'] },
+  { name: 'event model (seats)', source: kindExample('eventmodeling-seats'), nodes: [...keys('frame', 6)], edges: ['@frame:1>@frame:2', '@frame:2>@frame:3', '@frame:3>@frame:4', '@frame:3>@frame:6', '@frame:4>@frame:5', '@frame:5>@frame:6'] },
+  { name: 'Gantt chart (bugfix)', source: kindExample('gantt-bugfix'), nodes: [...keys('task', 6)], edges: [] },
+  { name: 'Gantt chart (launch)', source: kindExample('gantt-launch'), nodes: [...keys('task', 6)], edges: [] },
+  { name: 'git graph (hotfix)', source: kindExample('gitgraph-hotfix'), nodes: [...keys('commit', 6)], edges: ['@commit:1>@commit:2', '@commit:1>@commit:3', '@commit:1>@commit:4', '@commit:2>@commit:5', '@commit:3>@commit:4', '@commit:4>@commit:5', '@commit:5>@commit:6'] },
+  { name: 'git graph (release)', source: kindExample('gitgraph-release'), nodes: [...keys('commit', 6)], edges: ['@commit:1>@commit:2', '@commit:2>@commit:3', '@commit:2>@commit:4', '@commit:3>@commit:6', '@commit:4>@commit:5', '@commit:4>@commit:6'] },
+  { name: 'Ishikawa diagram (backup)', source: kindExample('ishikawa-backup'), nodes: [...keys('cause', 10), ...keys('effect', 1)], edges: [] },
+  { name: 'Ishikawa diagram (slow page)', source: kindExample('ishikawa-slow-page'), nodes: [...keys('cause', 10), ...keys('effect', 1)], edges: [] },
+  { name: 'user journey (onboarding)', source: kindExample('journey-onboarding'), nodes: [...keys('task', 6)], edges: [] },
+  { name: 'user journey (returns)', source: kindExample('journey-returns'), nodes: [...keys('task', 6)], edges: [] },
+  { name: 'kanban board (support)', source: kindExample('kanban-support'), nodes: [...keys('card', 5), ...keys('column', 3)], edges: [] },
+  { name: 'kanban board (wip)', source: kindExample('kanban-wip'), nodes: [...keys('card', 4), ...keys('column', 4)], edges: [] },
+  { name: 'mindmap (dinner)', source: kindExample('mindmap-dinner'), nodes: [...keys('node', 9)], edges: ['@node:1>@node:2', '@node:1>@node:5', '@node:1>@node:8', '@node:2>@node:3', '@node:2>@node:4', '@node:5>@node:6', '@node:5>@node:7', '@node:8>@node:9'] },
+  { name: 'mindmap (review)', source: kindExample('mindmap-review'), nodes: [...keys('node', 10)], edges: ['@node:1>@node:2', '@node:1>@node:5', '@node:1>@node:8', '@node:2>@node:3', '@node:2>@node:4', '@node:5>@node:6', '@node:5>@node:7', '@node:8>@node:10', '@node:8>@node:9'] },
+  { name: 'packet diagram (ipv4)', source: kindExample('packet-ipv4'), nodes: [...keys('field', 12)], edges: [] },
+  { name: 'packet diagram (udp)', source: kindExample('packet-udp'), nodes: [...keys('field', 4)], edges: [] },
+  { name: 'pie chart (budget)', source: kindExample('pie-budget'), nodes: [...keys('slice', 6)], edges: [] },
+  { name: 'pie chart (devices)', source: kindExample('pie-devices'), nodes: [...keys('slice', 5)], edges: [] },
+  { name: 'quadrant chart (channels)', source: kindExample('quadrant-channels'), nodes: [...keys('point', 5), ...keys('quadrant', 4)], edges: [] },
+  { name: 'quadrant chart (triage)', source: kindExample('quadrant-triage'), nodes: [...keys('point', 4), ...keys('quadrant', 4)], edges: [] },
+  { name: 'radar chart (laptops)', source: kindExample('radar-laptops'), nodes: [...keys('axis', 5), ...keys('curve', 3)], edges: [] },
+  { name: 'radar chart (skills)', source: kindExample('radar-skills'), nodes: [...keys('axis', 5), ...keys('curve', 2)], edges: [] },
+  { name: 'Sankey diagram (grid)', source: kindExample('sankey-grid'), nodes: [...keys('flow', 7), ...keys('node', 8)], edges: ['@node:1>@node:2', '@node:2>@node:6', '@node:2>@node:7', '@node:2>@node:8', '@node:3>@node:2', '@node:4>@node:2', '@node:5>@node:2'] },
+  { name: 'Sankey diagram (visitors)', source: kindExample('sankey-visitors'), nodes: [...keys('flow', 7), ...keys('node', 8)], edges: ['@node:1>@node:2', '@node:2>@node:5', '@node:2>@node:6', '@node:3>@node:2', '@node:4>@node:2', '@node:6>@node:7', '@node:6>@node:8'] },
+  { name: 'timeline (metro)', source: kindExample('timeline-metro'), nodes: [...keys('event', 7), ...keys('point', 5)], edges: [] },
+  { name: 'timeline (recall)', source: kindExample('timeline-recall'), nodes: [...keys('event', 7), ...keys('point', 5)], edges: [] },
+  { name: 'treemap (cloud bill)', source: kindExample('treemap-cloud-bill'), nodes: [...keys('leaf', 5)], edges: [] },
+  { name: 'treemap (disk)', source: kindExample('treemap-disk'), nodes: [...keys('leaf', 5)], edges: [] },
+  { name: 'tree view (build)', source: kindExample('treeview-build'), nodes: [...keys('entry', 8), ...keys('root', 1)], edges: [] },
+  { name: 'tree view (failing test)', source: kindExample('treeview-failing-test'), nodes: [...keys('entry', 11), ...keys('root', 1)], edges: [] },
+  { name: 'Venn diagram (holiday)', source: kindExample('venn-holiday'), nodes: [...keys('overlap', 2), ...keys('set', 3)], edges: [] },
+  { name: 'Wardley map (newsletter)', source: kindExample('wardley-newsletter'), nodes: [...keys('anchor', 1), ...keys('component', 5)], edges: ['@anchor:1>@component:1', '@component:1>@component:2', '@component:1>@component:3', '@component:3>@component:4', '@component:4>@component:5'] },
+  { name: 'Wardley map (print shop)', source: kindExample('wardley-print-shop'), nodes: [...keys('anchor', 2), ...keys('component', 6)], edges: ['@anchor:1>@component:1', '@anchor:2>@component:2', '@component:1>@component:3', '@component:1>@component:4', '@component:2>@component:5', '@component:4>@component:6'] },
+  { name: 'XY chart (bugs)', source: kindExample('xychart-bugs'), nodes: [...keys('column', 4)], edges: [] },
+  { name: 'XY chart (sales)', source: kindExample('xychart-sales'), nodes: [...keys('column', 4)], edges: [] },
 ];
 
 const COMBINATIONS = [
@@ -99,20 +154,19 @@ async function readAll(site: { open(html: string): Promise<void> }, pg: import('
   }, cases.map((c) => c.unordered === true));
 }
 
-test('when the same diagrams are drawn by Mermaid 11 (dagre), 12 (ELK) and 12 (dagre), reading returns the same nodes and edges, matching the source, without changing the SVG; kinds only Mermaid 12 has are read from the Mermaid 12 drawings', async ({ page: pg, site }) => {
-  const results: Read[] = [];
-  for (const c of COMBINATIONS) results.push(await readAll(site, pg, c.alias, c.init));
-  CASES.forEach((c) => {
-    for (const [k, combo] of COMBINATIONS.entries()) {
-      const at = casesFor(combo.alias).indexOf(c);
-      if (at < 0) continue;
-      const r = (results[k] as Read)[at] as Read[number];
+// Each way of drawing is a test of its own: all the diagrams are drawn on one page, and with all five ways in one test the time went over the limit of a test.
+for (const combo of COMBINATIONS) {
+  test(`when the same diagrams are drawn by ${combo.name}, reading returns the nodes and edges the source says, without changing the SVG; kinds only Mermaid 12 has are read from the Mermaid 12 drawings`, async ({ page: pg, site }) => {
+    const read = await readAll(site, pg, combo.alias, combo.init);
+    const cases = casesFor(combo.alias);
+    cases.forEach((c, at) => {
+      const r = read[at] as Read[number];
       expect(r.nodes, `${c.name} nodes, ${combo.name}`).toEqual([...c.nodes].sort());
       expect(r.edges, `${c.name} edges, ${combo.name}`).toEqual([...c.edges].sort());
       expect(r.same, `${c.name} SVG unchanged, ${combo.name}`).toBe(true);
-    }
+    });
   });
-});
+}
 
 for (const combo of COMBINATIONS) {
   test(`when a diagram is drawn inside display:none and then shown, reading it again gives node sizes above 0 (${combo.name})`, async ({ page: pg, site }) => {

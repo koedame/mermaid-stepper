@@ -1,0 +1,44 @@
+block-beta
+  columns 4
+  commit["Commit"] build["Build"] test["Test"] deploy["Deploy"]
+  space space fix["Fix"] space
+  commit --> build
+  build --> test
+  test --> deploy
+  test --> fix
+  fix --> commit
+
+  %% @title A change goes through the pipeline
+  %% @claim A failing test sends the change back to be fixed, and only a green run reaches deploy
+  %% @item chg Change 41 w=88
+  %% @item chg2 Change 42 w=88 tone=2
+  %% @option spacing wide
+  %% @cap build 2
+  %% @legend alt The dashed line is the way the change did not go
+  %% @beat First change
+  %% @step Commit: a change is pushed
+  %% @do chg at commit
+  %% @step Build: the change is compiled
+  %% @do chg -> build
+  %% @do busy build 1 compiling
+  %% @step Test: one test fails
+  %% @do chg -> test
+  %% @do chg ng
+  %% @do flag test ng
+  %% @step Back: it goes to be fixed, not to deploy
+  %% @do chg -> fix not deploy
+  %% @beat Second change
+  %% @step Commit: the fix is pushed with a new change
+  %% @do chg -> commit
+  %% @do chg clear
+  %% @do chg2 at commit
+  %% @step Build: both changes are built together
+  %% @do chg -> build
+  %% @do chg2 -> build
+  %% @step Test: all tests pass
+  %% @do chg -> test
+  %% @do chg2 -> test
+  %% @do flag test ok
+  %% @step Deploy: the green run goes out
+  %% @do chg -> deploy not fix
+  %% @do chg2 -> deploy

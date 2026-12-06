@@ -1,0 +1,37 @@
+gitGraph TB:
+  commit id: "v1" tag: "v1.0"
+  branch develop
+  checkout develop
+  commit id: "feat-a"
+  checkout main
+  branch hotfix
+  checkout hotfix
+  commit id: "patch"
+  checkout main
+  merge hotfix id: "m-hotfix" tag: "v1.0.1"
+  checkout develop
+  merge main id: "m-sync"
+  commit id: "feat-b"
+
+  %% @title A hotfix on a release
+  %% @claim A fix for the released version is made on its own branch, then merged into main and carried into develop so it is not lost
+  %% @hide "hotfix" #4..
+  %% @step Released: customers run v1.0, and develop has moved on
+  %% @do focus v1 feat-a
+  %% @do note feat-a not released yet
+  %% @step Bug: a customer finds a bug in v1.0
+  %% @do flag v1 ng
+  %% @step Fix: the patch starts from the release, not from develop
+  %% @do show "hotfix"
+  %% @do F v1 -> patch
+  %% @step Ship: the fix is merged into main as v1.0.1
+  %% @do show m-hotfix
+  %% @do F -> m-hotfix
+  %% @do flag m-hotfix ok
+  %% @step Carry: a copy of the fix goes into develop, or the next release would bring the bug back
+  %% @do show m-sync
+  %% @do F copy G -> m-sync
+  %% @step Go on: develop continues with the fix in it
+  %% @do show feat-b
+  %% @do G end
+  %% @do F end

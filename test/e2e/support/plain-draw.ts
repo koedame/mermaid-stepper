@@ -10,8 +10,11 @@ export const KIND_FILES: string[] = readdirSync(path.join(ROOT, 'examples'))
   .map((f) => f.slice(0, -'.mmd'.length))
   .sort();
 
-/** The examples Mermaid 11 cannot draw whether or not they have a script: the kinds Mermaid 12 added. */
-export const KINDS_FROM_12 = ['agentflow', 'usecase'];
+/**
+ * The examples Mermaid 11 cannot draw whether or not they have a script: the kinds Mermaid 12 added (use case
+ * diagrams and agentflows), by the first word of the source, so every example of those kinds is among them.
+ */
+export const KINDS_FROM_12: string[] = KIND_FILES.filter((file) => /^(usecase|agentflow)(-beta)?\b/.test(kindExample(file)));
 
 export interface Drawn {
   /** The SVG Mermaid gives back, or null when it cannot draw the source. */

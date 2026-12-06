@@ -1,0 +1,24 @@
+treemap-beta
+"Monthly cloud bill"
+    "Compute"
+        "Web servers": 800
+        "Batch jobs": 300
+    "Storage"
+        "Database": 500
+        "Old snapshots": 350
+    "Network": 150
+
+  %% @title Reading a cloud bill
+  %% @claim Nearly a fifth of the bill pays for snapshots nobody has opened: cutting them costs nothing a user would notice
+  %% @note "Old snapshots" not opened in a year
+  %% @step Biggest: servers and the database are what the product runs on
+  %% @do focus "Web servers" "Database"
+  %% @step Spiky: batch jobs only run at night and could use cheaper machines
+  %% @do focus "Batch jobs"
+  %% @do flag "Batch jobs" wait
+  %% @step Idle: the old snapshots cost 350 and serve nobody
+  %% @do focus "Old snapshots"
+  %% @do flag "Old snapshots" ng
+  %% @step Delete: remove them and the bill drops by that much
+  %% @do hide "Old snapshots"
+  %% @do note "Database" now the only storage cost

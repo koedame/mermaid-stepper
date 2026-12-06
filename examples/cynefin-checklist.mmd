@@ -1,0 +1,33 @@
+cynefin-beta
+  title When the checklist stops fitting
+  clear
+    "Follow the release checklist"
+    "Ship on Friday"
+  chaotic
+    "Roll back at once"
+  complex
+    "Try one small change at a time"
+  clear --> chaotic : "the checklist is wrong"
+  chaotic --> complex : "stable again"
+
+  %% @title Complacency is the edge of the cliff
+  %% @claim A routine that has always worked can fall straight into chaos when the world changes, and the way back goes through experiments
+  %% @item R Release tone=1 w=70
+  %% @item L New checklist tone=2 w=90
+  %% @step Routine: the checklist has worked for years
+  %% @do R at "Clear"
+  %% @do focus "Follow the release checklist" "Ship on Friday"
+  %% @step Drift: a new database arrives and no step of the checklist covers it
+  %% @do R -> "Chaotic"
+  %% @do R ng
+  %% @do hide "Ship on Friday"
+  %% @step Act: no time to analyse, so the release is rolled back first
+  %% @do focus "Roll back at once"
+  %% @step Learn: small changes show what the new database needs
+  %% @do R clear
+  %% @do R -> "Complex"
+  %% @do focus "Try one small change at a time"
+  %% @step Write down: what was learnt becomes a new checklist
+  %% @do R copy L -> "Clear"
+  %% @do L ok
+  %% @do show "Ship on Friday"

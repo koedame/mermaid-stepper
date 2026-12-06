@@ -1,0 +1,36 @@
+gantt
+  dateFormat YYYY-MM-DD
+  axisFormat %d %b
+  section Build
+    Write code   :done, a1, 2026-05-04, 4d
+    Review       :done, a2, after a1, 2d
+  section Test
+    Test         :active, b1, after a2, 3d
+    Fix          :b2, after b1, 2d
+    Retest       :b3, after b2, 2d
+  section Ship
+    Release      :milestone, c1, after b3, 0d
+
+  %% @title Where a bug found in testing sends the work
+  %% @claim A bug found in the test task sends the work back to a fix and a retest, and the release waits for both
+  %% @item bug Bug found at=b1 w=88 tone=3
+  %% @hide #4..#5
+  %% @step Test: the build has been written, reviewed and is now being tested
+  %% @do focus #1..#3
+  %% @step Found: the test finds a bug
+  %% @do bug ng
+  %% @do flag b1 ng
+  %% @step Fix: the work goes to a fix that was not planned
+  %% @do show #4
+  %% @do bug -> #4
+  %% @do busy "Fix" 1 fixing
+  %% @step Retest: the fixed build is tested a second time
+  %% @do show #5
+  %% @do bug -> "Retest"
+  %% @do bug clear
+  %% @step Pass: the retest passes
+  %% @do bug ok
+  %% @do flag #5 ok
+  %% @step Release: the release comes four days later than first planned
+  %% @do bug -> c1
+  %% @do focus c1

@@ -6,8 +6,9 @@ test.use({ mermaid: 'mermaid-10' });
 // The same as script-placed.spec.ts, in Mermaid 10.9: the source with its script lines put after the first
 // line or among the lines of the diagram is drawn the same as the source without them, whenever that one can be drawn.
 const PLACES: ScriptPlace[] = ['after-the-first-line', 'between-the-lines'];
-// The kinds Mermaid 10.9 does not have, which it cannot draw with or without a script.
-const NOT_DRAWN_BY_10 = ['agentflow', 'architecture', 'cynefin', 'eventmodeling', 'ishikawa', 'kanban', 'packet', 'radar', 'requirement', 'swimlane', 'treemap', 'treeview', 'usecase', 'venn', 'wardley'];
+// The kinds Mermaid 10.9 does not have, which it cannot draw with or without a script (an example is of a kind by the start of its file name: `kanban-wip` is a kanban board).
+const KINDS_NOT_DRAWN_BY_10 = ['agentflow', 'architecture', 'cynefin', 'eventmodeling', 'ishikawa', 'kanban', 'packet', 'radar', 'requirement', 'swimlane', 'treemap', 'treeview', 'usecase', 'venn', 'wardley'];
+const NOT_DRAWN_BY_10 = KIND_FILES.filter((file) => KINDS_NOT_DRAWN_BY_10.includes(file.split('-')[0] as string));
 
 for (const place of PLACES) {
   for (const file of KIND_FILES) {

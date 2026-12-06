@@ -20,6 +20,6 @@ description: Animating Mermaid tree views with mermaid-stepper - files and folde
 - `spacing wide` does not change a tree view.
 - Mermaid may change how it writes or draws a tree view (it is a beta); if a later Mermaid draws it in a way that cannot be read, it stays static, with the mistake `unreadable-diagram`.
 
-## Example
+## Examples
 
-In the gallery: [splitting a helpers file](/examples/treeview). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [splitting a helpers file](/examples/treeview), [what a build leaves behind](/examples/treeview-build) and [tracking down a failing test](/examples/treeview-failing-test). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

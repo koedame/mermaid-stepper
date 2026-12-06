@@ -19,6 +19,6 @@ description: Animating Mermaid Ishikawa (fishbone) diagrams with mermaid-stepper
 - Items cannot be used: `@item`, `@cap`, `busy` and the item events are listed as `unsupported-event`. `note` and `flag` can be put on any part.
 - A lit cause is outlined in the item's colour; one with no box of its own gets a box around its text.
 
-## Example
+## Examples
 
-In the gallery: [why deliveries are late](/examples/ishikawa). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [why deliveries are late](/examples/ishikawa), [finding why the nightly backup fails](/examples/ishikawa-backup) and [why the checkout page is slow](/examples/ishikawa-slow-page). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

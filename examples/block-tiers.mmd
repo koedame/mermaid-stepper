@@ -1,0 +1,37 @@
+block-beta
+  columns 3
+  client["Client"]:1
+  block:app:2
+    columns 2
+    api["API"] worker["Worker"]
+  end
+  space:1 queue[["Job queue"]]:1 store[("Store")]:1
+  client --> api
+  api --> queue
+  queue --> worker
+  worker --> store
+
+  %% @title A slow job leaves the request early
+  %% @claim The API answers at once and hands the slow work to a queue, so the client does not wait for the worker
+  %% @option spacing wide
+  %% @item req export request w=96
+  %% @item job export job w=96 tone=3
+  %% @hide worker store
+  %% @step Request: the client asks for an export
+  %% @do focus app
+  %% @do req client -> api
+  %% @step Accept: the API turns it into a job and answers the client at once
+  %% @do req copy job -> queue
+  %% @do req = accepted
+  %% @do req ok
+  %% @step Back: the client goes on with other things
+  %% @do req -> client
+  %% @step Worker: a worker is started to take jobs from the queue
+  %% @do show worker
+  %% @step Take: the worker picks the job up
+  %% @do job -> worker
+  %% @do busy worker 2 exporting
+  %% @step Save: the finished export is stored
+  %% @do show store
+  %% @do job -> store
+  %% @do job ok

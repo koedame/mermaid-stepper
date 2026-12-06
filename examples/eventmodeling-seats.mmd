@@ -1,0 +1,29 @@
+eventmodeling
+tf 01 ui Seats.SeatMap
+tf 02 cmd Seats.HoldSeat
+tf 03 evt Seats.SeatHeld
+tf 04 cmd Seats.ReleaseSeat
+tf 05 evt Seats.SeatReleased
+tf 06 rmo Seats.FreeSeats ->> 03 ->> 05
+
+%% @title Holding and releasing a seat
+%% @claim One read model, FreeSeats, is fed by two events, so its list is right after a hold and after a release
+%% @item S seat 14C tone=3 w=70 at=#1
+%% @item U update tone=2 w=60
+%% @step Hold: the passenger taps seat 14C, and the screen sends HoldSeat
+%% @do S -> #2
+%% @step Held: the seat is reserved, and SeatHeld is recorded
+%% @do S -> #3
+%% @do flag #3 ok
+%% @step Update: FreeSeats takes 14C off its list
+%% @do S copy U -> #6
+%% @do note "FreeSeats" 14C is not offered
+%% @step Release: the passenger changes their mind, and the screen sends ReleaseSeat
+%% @do U end
+%% @do S -> #4
+%% @step Released: SeatReleased is recorded
+%% @do S -> #5
+%% @do flag #5 ok
+%% @step Update: FreeSeats offers 14C again
+%% @do S -> "FreeSeats"
+%% @do note "FreeSeats" 14C is offered

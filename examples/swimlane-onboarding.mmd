@@ -1,0 +1,45 @@
+swimlane-beta LR
+  subgraph hr [HR]
+    contract[Send contract]
+    badge[Issue badge]
+  end
+  subgraph it [IT]
+    laptop[Prepare laptop]
+    accounts[Create accounts]
+  end
+  subgraph team [Team]
+    desk[Set up desk]
+    day1[First day]
+  end
+  contract --> badge --> day1
+  contract --> laptop --> accounts --> day1
+  contract --> desk --> day1
+
+  %% @title Three lanes get ready for one first day
+  %% @claim The work for a new hire runs in parallel in HR, IT and the team, and the first day can start only when all of it has arrived
+  %% @item hire New hire at=contract tone=4
+  %% @item kit Laptop tone=2
+  %% @item seat Desk tone=3
+  %% @cap day1 3
+  %% @note day1 waiting for 3
+  %% @step Sign: the new hire signs the contract
+  %% @do focus contract
+  %% @do hire ok
+  %% @step Split: three tasks start at once, one in each lane
+  %% @do hire -> badge
+  %% @do hire copy kit -> laptop
+  %% @do hire copy seat -> desk
+  %% @step Prepare: IT sets up the laptop while the team clears a desk
+  %% @do busy laptop 1 imaging
+  %% @do busy desk 1 moving a desk
+  %% @step Accounts: IT creates the logins
+  %% @do kit -> accounts
+  %% @do busy accounts 1 creating
+  %% @step Arrive: the badge and the desk are ready first
+  %% @do hire -> day1
+  %% @do seat -> day1
+  %% @do note day1 2 of 3 here
+  %% @step Complete: the accounts are the last piece
+  %% @do kit -> day1
+  %% @do flag day1 ok
+  %% @do note day1 all 3 here

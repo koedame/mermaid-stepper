@@ -1,0 +1,36 @@
+cynefin-beta
+  title A test that fails now and then
+  confusion
+    "Is it the code or the machine?"
+  complex
+    "Run it 200 times on other machines"
+  complicated
+    "Compare the logs of good and bad runs"
+  clear
+    "Pin the version in the build file"
+  complex --> complicated : "a pattern shows"
+  complicated --> clear : "cause found"
+
+  %% @title Hunting a flaky test
+  %% @claim A quick retry does not work while the cause is unknown: experiment until a pattern shows, then analyse it, and only then write the fix down
+  %% @item F Flaky test tone=3 w=70
+  %% @legend bounce Going and turning back means the move was tried and did not work
+  %% @note "Clear" the fix goes in the build file
+  %% @step Unsure: it fails once in twenty runs and nobody knows why
+  %% @do F at "Confusion"
+  %% @do focus "Is it the code or the machine?"
+  %% @step Retry: try the obvious fix first, but it comes straight back
+  %% @do F ~> "Clear"
+  %% @do F ng
+  %% @do flag "Clear" ng
+  %% @step Experiment: run it on many machines and see what changes
+  %% @do F clear
+  %% @do F -> "Complex"
+  %% @do focus "Run it 200 times on other machines"
+  %% @step Pattern: it fails only on the machines with the old library
+  %% @do F -> "Complicated"
+  %% @do note "Complicated" old library on 3 machines
+  %% @step Fix: pin the library version, and the test stays green
+  %% @do F -> "Clear"
+  %% @do F ok
+  %% @do note "Complicated" -

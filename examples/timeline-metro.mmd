@@ -1,0 +1,29 @@
+timeline
+  title A new metro line
+  section Plan
+    2018 : Route chosen
+    2019 : Funding agreed : Land bought
+  section Build
+    2021 : Tunnelling begins
+    2023 : Tunnelling ends : Stations fitted out
+  section Open
+    2025 : First trains run
+
+  %% @title Seven years to a metro line
+  %% @claim Most of the time goes before and under the ground: the trains run only in the last year
+  %% @hide "Build" "Open"
+  %% @legend show Each stage appears when the story reaches it, and the one before it goes.
+  %% @step Plan: the route and the money come first
+  %% @do focus #1..#2
+  %% @do note "2019" before any digging
+  %% @step Build: the plan is done, so the digging begins
+  %% @dur 2
+  %% @do hide "Plan"
+  %% @do show "Build"
+  %% @do focus "2021"
+  %% @step Fit out: the tunnels are finished and the stations follow
+  %% @do focus "2023"
+  %% @step Open: only now do passengers see anything
+  %% @do hide "Build"
+  %% @do show "Open"
+  %% @do focus #5

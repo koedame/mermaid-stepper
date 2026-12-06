@@ -20,6 +20,6 @@ description: Animating Mermaid architecture diagrams with mermaid-stepper - serv
 - With Mermaid 11.16, the title of a service can hold only letters, digits, `_` and spaces; Mermaid cannot draw the diagram otherwise.
 - Mermaid may change how it writes or draws an architecture diagram (it is a beta); if a later Mermaid draws it in a way that cannot be read, it stays static, with the mistake `unreadable-diagram`.
 
-## Example
+## Examples
 
-In the gallery: [a cache takes reads off the database](/examples/architecture). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [a cache takes reads off the database](/examples/architecture), [failing over to a second region](/examples/architecture-failover) and [a photo upload takes two paths](/examples/architecture-upload). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

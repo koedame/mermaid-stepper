@@ -1,0 +1,54 @@
+requirementDiagram
+  direction LR
+  requirement retention {
+    id: 7
+    text: Keep invoices for seven years
+    risk: high
+    verifymethod: inspection
+  }
+  designConstraint archive_rule {
+    id: 7.1
+    text: Move closed invoices to cold storage after one year
+    risk: medium
+    verifymethod: analysis
+  }
+  performanceRequirement retrieval {
+    id: 7.2
+    text: Fetch an archived invoice within one hour
+    risk: low
+    verifymethod: demonstration
+  }
+  element archive_job {
+    type: "batch job"
+  }
+  element "Archive store" {
+    type: storage
+  }
+  archive_rule - derives -> retention
+  retrieval - refines -> archive_rule
+  archive_job - satisfies -> archive_rule
+  "Archive store" - satisfies -> retrieval
+  archive_job - traces -> "Archive store"
+
+  %% @title How a rule is turned into design
+  %% @claim A legal duty is broken down into a design rule and a speed target, and each ends at something that is built
+  %% @item rule keep 7 years w=96 tone=5 at=retention
+  %% @item fast fetch in 1 hour w=96 tone=2
+  %% @note retention duty from the tax office
+  %% @step Duty: invoices must be kept for seven years
+  %% @do focus retention
+  %% @step Derive: a design rule follows from it
+  %% @do rule -> archive_rule
+  %% @do rule = move after 1 year
+  %% @step Refine: the rule needs a speed target, or kept invoices cannot be found
+  %% @do rule copy fast -> retrieval
+  %% @step Build: a nightly batch job carries out the move
+  %% @do rule -> archive_job
+  %% @do busy archive_job 1 moving
+  %% @step Store: the job writes to the archive store
+  %% @do rule -> "Archive store"
+  %% @step Meet: the same store also meets the speed target
+  %% @do fast -> "Archive store"
+  %% @do fast ok
+  %% @do rule ok
+  %% @do note retention covered by design

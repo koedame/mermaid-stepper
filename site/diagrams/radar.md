@@ -19,6 +19,6 @@ description: Animating Mermaid radar charts with mermaid-stepper - curves and ax
 - A curve whose values do not match the axes is drawn as its row in the legend only. With `showLegend false` no text is drawn for a curve, so it is named by its ID or its number; a chart with a curve that is then drawn nowhere stays static (`unreadable-diagram`, which names the curve). So does a chart with no legend whose values are all 0 and that sets no `max`: Mermaid then draws every curve with NaN for coordinates, and `unreadable-diagram` says so; write `max 1` (any value above 0) and the curves are drawn, at the middle, and are read.
 - Items, `@cap` and `busy` cannot be used (`unsupported-event`). `focus`, `show`, `hide`, `note` and `flag` can.
 
-## Example
+## Examples
 
-In the gallery: [which database fits a new service](/examples/radar). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [which database fits a new service](/examples/radar), [choosing a laptop for the road](/examples/radar-laptops) and [does the candidate fit the role](/examples/radar-skills). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

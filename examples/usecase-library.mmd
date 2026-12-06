@@ -1,0 +1,41 @@
+usecase-beta
+direction LR
+actor member
+actor librarian
+systemBoundary Library
+  borrow("Borrow a book")
+  verify("Check membership")
+  giveback("Return a book")
+  fine("Charge a late fine")
+end
+member --> borrow
+member --> giveback
+librarian --> verify
+borrow --> verify
+giveback --> fine
+librarian --> fine
+
+%% @title Borrowing and returning at a library
+%% @claim Borrowing always includes a membership check, and a late return brings in the librarian to charge a fine
+%% @item m Member card at=member tone=2
+%% @item late Late book tone=3
+%% @hide librarian fine
+%% @note verify checks card and expiry date
+%% @step Borrow: the member asks to borrow a book
+%% @do m -> borrow
+%% @step Check: every loan includes a membership check
+%% @do m ~> verify
+%% @do flag verify ok
+%% @step Loan: the check passes and the book goes out
+%% @do m ok
+%% @step Return: three weeks later the book comes back
+%% @do late member -> giveback
+%% @step Late: it is a week overdue, so a fine applies
+%% @do late ng
+%% @do show librarian fine
+%% @step Fine: the librarian charges it
+%% @do late -> fine
+%% @do busy fine 1 charging
+%% @step Settled: the fine is paid and the return is closed
+%% @do late clear
+%% @do late ok

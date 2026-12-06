@@ -41,6 +41,6 @@ A message that is not ridden can be left out on purpose. Here one charge gets on
 - `spacing wide` does not change a sequence diagram: it keeps Mermaid's spacing.
 - A lit part is outlined in the colour of the step, drawn over its own shape; the outline of a numbered message goes round its number.
 
-## Example
+## Examples
 
-In the gallery: [logging in, then using the session](/examples/sequence). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [logging in, then using the session](/examples/sequence), [one charge, two possible answers](/examples/sequence-alt) and [what each message of a login carries](/examples/sequence-login). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

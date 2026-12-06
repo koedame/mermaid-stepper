@@ -1,0 +1,29 @@
+ishikawa
+    Checkout page loads slowly
+    Frontend
+        Large images
+        Many scripts
+            Ads and trackers
+    Backend
+        Slow queries
+            Missing index on orders
+        No caching
+    Network
+        Far from users
+
+  %% @title Why the checkout page is slow
+  %% @claim Of ten causes, the cheapest to fix is also the biggest: one missing database index
+  %% @hide #1..
+  %% @step Frontend: the page is heavy before it even asks for data
+  %% @do show #1..#4
+  %% @step Backend: the server is slow to answer
+  %% @do show #5..#8
+  %% @step Network: users far away wait a little longer
+  %% @do show #9..#10
+  %% @step Measure: timing the page shows the delay is on the server, in one query
+  %% @do focus #7
+  %% @do flag #7 ng
+  %% @do note #7 3 seconds per call
+  %% @step Fix: an index is added, and the query drops to a few milliseconds
+  %% @do flag #7 ok
+  %% @do note #7 20 ms per call

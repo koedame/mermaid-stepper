@@ -20,6 +20,6 @@ description: Animating Mermaid timelines with mermaid-stepper - time points as p
 - Items wait above a time point, or on another side where they would cover something.
 - `spacing wide` does not change a timeline.
 
-## Example
+## Examples
 
-In the gallery: [four years of a small company](/examples/timeline). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [four years of a small company](/examples/timeline), [seven years to a metro line](/examples/timeline-metro) and [how a recall unfolds](/examples/timeline-recall). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

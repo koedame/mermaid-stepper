@@ -1,0 +1,25 @@
+radar-beta
+  title Three laptops for travelling
+  axis battery["Battery"], weight["Light weight"], screen["Screen"], ports["Ports"], price["Low price"]
+  curve slim["Ultralight"]{5, 5, 3, 1, 2}
+  curve mid["All-rounder"]{4, 3, 4, 4, 4}
+  curve big["Workstation"]{2, 1, 5, 5, 2}
+  max 5
+  min 0
+
+  %% @title Choosing a laptop for the road
+  %% @claim No laptop wins every axis: the one for the road is light with a long battery, and the best all-round is not the lightest
+  %% @hide #2..
+  %% @step Light: the ultralight one leads on battery and weight
+  %% @do focus #1
+  %% @do focus battery weight
+  %% @step Middle: the all-rounder is fair on everything
+  %% @do show #2
+  %% @do focus #2
+  %% @step Heavy: the workstation has the best screen and ports, and costs a day's carrying
+  %% @do show #3
+  %% @do focus #3 "Light weight"
+  %% @step Choice: for a week on the road the first two stay in the running
+  %% @do hide big
+  %% @do flag slim ok
+  %% @do flag mid ok

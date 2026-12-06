@@ -19,6 +19,6 @@ description: Animating Mermaid Cynefin diagrams with mermaid-stepper - domains a
 - Mermaid draws the items domain by domain, keeps only the last block of a domain written twice, and draws only the first three items of confusion. The source is read to match them; a diagram whose items do not match its source stays static.
 - A lit domain is outlined around its square (confusion around its ellipse), a lit item around its box.
 
-## Example
+## Examples
 
-In the gallery: [an outage moves through the domains](/examples/cynefin). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [an outage moves through the domains](/examples/cynefin), [complacency is the edge of the cliff](/examples/cynefin-checklist) and [hunting a flaky test](/examples/cynefin-flaky-test). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

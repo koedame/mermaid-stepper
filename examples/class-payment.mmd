@@ -1,0 +1,44 @@
+classDiagram
+  direction TB
+  class Checkout {
+    +pay(amount)
+  }
+  class PaymentMethod {
+    <<interface>>
+    +charge(amount) Receipt
+  }
+  class CardPayment {
+    +charge(amount) Receipt
+  }
+  class WalletPayment {
+    +charge(amount) Receipt
+  }
+  Checkout --> PaymentMethod : uses
+  PaymentMethod <|.. CardPayment
+  PaymentMethod <|.. WalletPayment
+
+  %% @title One call, two implementations
+  %% @claim Checkout only knows the interface, so the same call is carried out by whichever class stands behind it
+  %% @item p pay $40 tone=3
+  %% @item w pay $15 tone=4
+  %% @legend alt A dashed line with × is the class that was not chosen
+  %% @beat Paying by card
+  %% @step Call: checkout asks the interface to charge $40
+  %% @do p at Checkout
+  %% @do focus PaymentMethod
+  %% @do p -> PaymentMethod
+  %% @step Dispatch: the customer chose a card, so the card class runs it
+  %% @do p -> CardPayment not WalletPayment
+  %% @do busy CardPayment 1 charging
+  %% @step Receipt: the card class returns a receipt
+  %% @do p = receipt
+  %% @do p ok
+  %% @do note CardPayment charged $40
+  %% @beat Paying from a wallet
+  %% @step Call: the next customer pays $15 through the same call
+  %% @do p end
+  %% @do w Checkout -> PaymentMethod
+  %% @step Dispatch: this time the wallet class runs it
+  %% @do w -> WalletPayment not CardPayment
+  %% @do flag WalletPayment ok
+  %% @do note WalletPayment charged $15

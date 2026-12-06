@@ -1,0 +1,31 @@
+quadrantChart
+  title Bug reports by how often and how badly
+  x-axis Rare --> Frequent
+  y-axis Minor --> Severe
+  quadrant-1 Fix now
+  quadrant-2 Fix soon
+  quadrant-3 Backlog
+  quadrant-4 Batch together
+  Crash on login: [0.85, 0.9]
+  Lost draft: [0.2, 0.8]
+  Slow search: [0.8, 0.3]
+  Typo in footer: [0.15, 0.12]
+
+  %% @title Working through the bug list
+  %% @claim The team takes the bugs in order of the quarter they sit in, and does not fix the minor ones one by one
+  %% @item N Next bug tone=4 w=70 at="Crash on login"
+  %% @step Fix now: frequent and severe comes first
+  %% @do focus "Fix now"
+  %% @step Login: the crash is fixed, and the point is taken off the list
+  %% @do N ok
+  %% @step Soon: rare but severe is next, the lost draft
+  %% @do N clear
+  %% @do N -> "Lost draft"
+  %% @do hide "Crash on login"
+  %% @step Batch: the slow search is frequent but minor, so it waits for others like it
+  %% @do N -> "Batch together"
+  %% @do hide "Lost draft"
+  %% @do N = Slow search
+  %% @step Backlog: the typo can wait for a quiet day
+  %% @do N -> "Backlog"
+  %% @do N wait

@@ -1,0 +1,48 @@
+classDiagram
+  class OrderService {
+    +placeOrder(cart)
+  }
+  class EventBus {
+    +publish(event)
+    +subscribe(handler)
+  }
+  class EmailHandler {
+    +onEvent(event)
+  }
+  class AuditLog {
+    +onEvent(event)
+  }
+  class StockHandler {
+    +onEvent(event)
+  }
+  OrderService --> EventBus : publishes to
+  EventBus --> EmailHandler : notifies
+  EventBus --> AuditLog : notifies
+  EventBus --> StockHandler : notifies
+
+  %% @title One event, many listeners
+  %% @claim The service publishes an event once, and the bus hands a copy to every handler, including one added later
+  %% @item ev OrderPlaced tone=2 w=96
+  %% @item ev2 OrderPlaced tone=2 w=96
+  %% @hide StockHandler
+  %% @cap AuditLog 2
+  %% @note EventBus 2 subscribers
+  %% @legend copy A copy of the event goes to each handler
+  %% @step Publish: the service raises OrderPlaced and gives it to the bus
+  %% @do ev OrderService -> EventBus
+  %% @step Fan out: the bus passes a copy to each of its two handlers
+  %% @do ev copy mail -> EmailHandler
+  %% @do ev copy log -> AuditLog
+  %% @step Handle: the email goes out, and the log keeps its record
+  %% @do busy EmailHandler 1 sending
+  %% @do focus AuditLog
+  %% @do mail end
+  %% @step Subscribe: a stock handler registers with the bus
+  %% @do show StockHandler
+  %% @do note EventBus 3 subscribers
+  %% @step Next event: the same service call now reaches three handlers
+  %% @do ev end
+  %% @do ev2 OrderService -> EventBus
+  %% @do ev2 copy stock -> StockHandler
+  %% @do ev2 copy log2 -> AuditLog
+  %% @do note AuditLog 2 records kept

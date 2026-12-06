@@ -20,6 +20,6 @@ description: Animating Mermaid pie charts with mermaid-stepper - slices lit, sho
 - Items, `@cap` and `busy` cannot be used (`unsupported-event`). `focus`, `show`, `hide`, `note` and `flag` can.
 - `spacing wide` does not change a pie chart.
 
-## Example
+## Examples
 
-In the gallery: [where support tickets start](/examples/pie). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [where support tickets start](/examples/pie), [where the month's money goes](/examples/pie-budget) and [which device people read on](/examples/pie-devices). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

@@ -19,6 +19,6 @@ description: Animating Mermaid Sankey diagrams with mermaid-stepper - nodes as p
 - A lit node is outlined around its bar, and a lit flow along its two edges, so their colours stay as they are.
 - Mermaid's Sankey diagram takes only plain ASCII names.
 
-## Example
+## Examples
 
-In the gallery: [where a month's income goes](/examples/sankey). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [where a month's income goes](/examples/sankey), [supply and use on an electricity grid](/examples/sankey-grid) and [from a visit to a sign-up](/examples/sankey-visitors). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

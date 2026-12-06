@@ -19,6 +19,6 @@ description: Animating Mermaid packet diagrams with mermaid-stepper - fields lit
 - The source is read to tell which blocks make up a field; a diagram whose blocks do not match its source stays static.
 - Items, `@cap` and `busy` cannot be used (`unsupported-event`). `focus`, `show`, `hide`, `note` and `flag` can.
 
-## Example
+## Examples
 
-In the gallery: [what a TCP header tells the receiver](/examples/packet). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [what a TCP header tells the receiver](/examples/packet), [what a router reads in an IPv4 header](/examples/packet-ipv4) and [what a UDP header leaves out](/examples/packet-udp). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

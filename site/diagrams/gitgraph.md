@@ -21,6 +21,6 @@ description: Animating Mermaid git graphs with mermaid-stepper - commits as plac
 - `spacing wide` does not change a git graph.
 - A lit commit is outlined in the item's colour, so the fill that shows its type stays as it is.
 
-## Example
+## Examples
 
-In the gallery: [from a branch to a merge](/examples/gitgraph). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [from a branch to a merge](/examples/gitgraph), [a hotfix on a release](/examples/gitgraph-hotfix) and [one fix, not the whole branch](/examples/gitgraph-release). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

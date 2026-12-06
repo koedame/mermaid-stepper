@@ -1,0 +1,39 @@
+erDiagram
+  direction LR
+  PRODUCT ||--o{ INVOICE_LINE : "is sold on"
+  "SALES INVOICE" ||--|{ INVOICE_LINE : contains
+  PRODUCT {
+    int id PK
+    string name
+  }
+  "SALES INVOICE" {
+    int id PK
+    date issued
+  }
+  INVOICE_LINE {
+    int invoice_id FK
+    int product_id FK
+    int quantity
+  }
+
+  %% @title A foreign key refuses a row with no parent
+  %% @claim A line that points at a product that does not exist is turned away, and is stored once the product has been added
+  %% @item line line for product 99 at=INVOICE_LINE w=110 tone=3
+  %% @item line2 line for product 99 w=110 tone=3
+  %% @note PRODUCT ids 1 to 50
+  %% @step Insert: a line on a sales invoice names product 99
+  %% @do focus "SALES INVOICE" INVOICE_LINE
+  %% @step Check: the database looks for product 99
+  %% @do line ~> PRODUCT
+  %% @do busy PRODUCT 1 looking up
+  %% @step Refused: there is no such product, so the row is not stored
+  %% @do flag INVOICE_LINE ng
+  %% @do line lost
+  %% @step Add the product: product 99 is created first
+  %% @do note PRODUCT ids 1 to 50, and 99
+  %% @do focus PRODUCT
+  %% @step Insert again: the same line is tried a second time
+  %% @do line2 INVOICE_LINE ~> PRODUCT
+  %% @step Stored: this time the parent exists and the line is kept
+  %% @do line2 ok
+  %% @do flag INVOICE_LINE ok
