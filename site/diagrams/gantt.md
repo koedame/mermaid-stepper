@@ -24,6 +24,6 @@ description: Animating Mermaid Gantt charts with mermaid-stepper - tasks and mil
 - `spacing wide` does not change a Gantt chart.
 - A lit task is outlined in the item's colour, so the fill that shows its bar stays as it is.
 
-## Example
+## Examples
 
-In the gallery: [what a two-day slip does to the release](/examples/gantt). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [what a two-day slip does to the release](/examples/gantt), [where a bug found in testing sends the work](/examples/gantt-bugfix) and [the path that decides the launch date](/examples/gantt-launch). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

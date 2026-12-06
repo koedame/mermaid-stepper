@@ -1,0 +1,27 @@
+treemap-beta
+"Server disk"
+    "Logs"
+        "Web server": 40
+        "Database": 25
+    "Backups"
+        "Daily": 120
+        "Monthly": 60
+    "Cache"
+        "Thumbnails": 15
+
+  %% @title What fills the server disk
+  %% @claim The daily backups take more space than everything else together, so keeping fewer of them frees the most
+  %% @hide "Backups"
+  %% @step Logs: the logs are small and rotate by themselves
+  %% @do focus "Logs"
+  %% @step Cache: thumbnails can be made again at any time
+  %% @do focus "Cache"
+  %% @do note "Thumbnails" safe to delete
+  %% @step Backups: the section that was left out is the biggest by far
+  %% @do show "Backups"
+  %% @step Daily: thirty days of them are kept
+  %% @do flag "Daily" ng
+  %% @do note "Daily" 30 copies of 4 GB
+  %% @step Trim: keep seven and the disk has room again
+  %% @do note "Daily" 7 copies of 4 GB
+  %% @do focus "Daily"

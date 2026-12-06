@@ -16,6 +16,6 @@ description: Animating Mermaid use case diagrams with mermaid-stepper (Mermaid 1
 - Items follow the association between two places. A lit actor is outlined in the item's colour.
 - Without a `direction` line, a use case diagram is drawn left to right; the last `direction` line counts.
 
-## Example
+## Examples
 
-In the gallery: [a visit to the shop](/examples/usecase). The script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [a visit to the shop](/examples/usecase), [a cash withdrawal the bank refuses](/examples/usecase-atm) and [borrowing and returning at a library](/examples/usecase-library). The script syntax is the same for every diagram type: see [the syntax](/syntax/).

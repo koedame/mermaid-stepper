@@ -1,0 +1,38 @@
+architecture-beta
+  group a(cloud)[Region A]
+  group b(cloud)[Region B]
+  service users(internet)[Users]
+  service lb(server)[Load balancer]
+  service appa(server)[App A] in a
+  service dba(database)[Database A] in a
+  service appb(server)[App B] in b
+  service dbb(database)[Database B] in b
+  users:R --> L:lb
+  lb:R --> L:appa
+  appa:R --> L:dba
+  lb:B --> T:appb
+  appb:R --> L:dbb
+
+  %% @title Failing over to a second region
+  %% @claim When Region A stops answering, the load balancer sends requests to Region B, which was waiting
+  %% @item R1 request tone=1 w=60
+  %% @item R2 request tone=2 w=60
+  %% @hide b
+  %% @step Normal: a request reaches the app in Region A
+  %% @do R1 "Users" -> "Load balancer"
+  %% @step Serve: App A reads its database and answers
+  %% @do R1 -> appa
+  %% @do R1 ok
+  %% @step Outage: Region A stops answering
+  %% @do focus a
+  %% @do flag appa ng
+  %% @step Check: the next request is tried on App A first, and turned back
+  %% @do R2 users -> lb
+  %% @do R2 ~> appa
+  %% @step Wake: Region B is switched on
+  %% @do show b
+  %% @step Fail over: the request goes to App B instead, and App A is left alone
+  %% @do R2 -> appb not appa
+  %% @step Serve: Region B answers from its own database
+  %% @do R2 -> dbb
+  %% @do R2 ok

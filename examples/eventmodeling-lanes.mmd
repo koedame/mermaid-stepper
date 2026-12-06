@@ -1,0 +1,24 @@
+eventmodeling
+tf 01 ui RoomCalendar
+tf 02 cmd BookRoom
+tf 03 evt RoomBooked
+tf 04 rmo TodaysBookings ->> 03
+
+%% @title Drawing an event model in the usual order
+%% @claim Start with what happened, then add what asks for it and what shows it, one lane at a time
+%% @item N booking tone=4 w=60
+%% @hide "UI/Automation" "Command/Read Model"
+%% @step Events: first write down what happened, here that a room was booked
+%% @do focus "RoomBooked"
+%% @step Commands: then what asks for it, and what a reader will want to see
+%% @do show "Command/Read Model"
+%% @step Screens: then the screen where the person acts
+%% @do show "UI/Automation"
+%% @step Walk through: a booking goes from the screen to a command
+%% @do N at #1
+%% @do N -> #2
+%% @step Recorded: the command is accepted and the event is written
+%% @do N -> #3
+%% @step Visible: the read model lists the booking for today
+%% @do N -> #4
+%% @do N ok

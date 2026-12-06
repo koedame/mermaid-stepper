@@ -1,0 +1,21 @@
+xychart-beta horizontal
+  title "Bugs found by stage"
+  x-axis ["Unit tests", "Integration tests", "Manual testing", "In production"]
+  y-axis "Bugs" 0 --> 60
+  bar [48, 31, 12, 4]
+
+  %% @title Most bugs are caught early
+  %% @claim Each later stage finds fewer bugs, and the few that reach production are the ones that cost most
+  %% @hide #3..
+  %% @step Unit: the cheapest stage finds the most
+  %% @do focus "Unit tests"
+  %% @do note "Unit tests" fast and cheap
+  %% @step Integration: fewer here, and slower to find
+  %% @do focus #2
+  %% @step Manual: a person finds a dozen more
+  %% @do show #3
+  %% @do focus #3
+  %% @step Production: four got through to users
+  %% @do show #4
+  %% @do flag #4 ng
+  %% @do note "In production" costly to fix

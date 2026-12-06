@@ -1,0 +1,44 @@
+agentflow-beta LR
+  request["Request"]@{ shape: input }
+  flow assistant["Assistant"]
+    plan["Plan the change"]@{ shape: task }
+    risky["Changes data?"]@{ shape: decision }
+    plan --> risky
+  end
+  ask["Ask a person"]@{ shape: decision }
+  run["Run it"]@{ shape: action }
+  cancel["Cancel"]@{ shape: action }
+  request --> plan
+  risky -- no --> run
+  risky -- yes --> ask
+  ask -- approved --> run
+  ask -- refused --> cancel
+
+  %% @title A person approves what could do damage
+  %% @claim The assistant runs a harmless step on its own, but waits for a person before anything that changes data
+  %% @item rd Read a report w=96 tone=2
+  %% @item purge Delete old rows w=96 tone=3
+  %% @cap ask 1
+  %% @beat A harmless step
+  %% @step Plan: the assistant turns a request into a step
+  %% @do rd request -> plan
+  %% @step Check: reading a report changes nothing
+  %% @do rd -> risky
+  %% @do rd ok
+  %% @step Run: it goes straight to execution
+  %% @do rd -> run not ask
+  %% @beat A step that changes data
+  %% @step Plan: the next request is to delete old rows
+  %% @do purge request -> plan
+  %% @step Check: this one changes data
+  %% @do purge -> risky
+  %% @do purge wait
+  %% @step Wait: it is handed to a person, and nothing runs yet
+  %% @do purge -> ask not run
+  %% @do busy ask 2 reviewing
+  %% @step Refuse: the person sees the rows are still in use
+  %% @do purge ng
+  %% @do flag ask ng
+  %% @step Cancel: the step is dropped, and no data is lost
+  %% @do purge -> cancel not run
+  %% @do purge lost

@@ -20,6 +20,6 @@ description: Animating Mermaid XY charts with mermaid-stepper - the bars of each
 - Items, `@cap` and `busy` cannot be used (`unsupported-event`). `focus`, `show`, `hide`, `note` and `flag` can.
 - A horizontal chart (`xychart horizontal`) works the same way.
 
-## Example
+## Examples
 
-In the gallery: [one month broke the trend](/examples/xychart). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [one month broke the trend](/examples/xychart), [most bugs are caught early](/examples/xychart-bugs) and [sales caught up with the target](/examples/xychart-sales). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

@@ -19,6 +19,6 @@ description: Animating Mermaid treemaps with mermaid-stepper - sections and leav
 - Mermaid draws the parts sorted by value, not as written; the source is read to match them, and a treemap whose parts do not match its source stays static.
 - Items, `@cap` and `busy` cannot be used (`unsupported-event`). `focus`, `show`, `hide`, `note` and `flag` can.
 
-## Example
+## Examples
 
-In the gallery: [what makes the page heavy](/examples/treemap). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [what makes the page heavy](/examples/treemap), [reading a cloud bill](/examples/treemap-cloud-bill) and [what fills the server disk](/examples/treemap-disk). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

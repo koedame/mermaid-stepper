@@ -1,0 +1,50 @@
+swimlane-beta TB
+  subgraph customer [Customer]
+    report[Report a fault]
+    confirm[Confirm it works]
+  end
+  subgraph desk [Support desk]
+    known{Known fault?}
+    guide[Send the fix guide]
+    escalate[Escalate]
+  end
+  subgraph engineers [Engineers]
+    diagnose[Diagnose]
+    patch[Ship a patch]
+  end
+  report --> known
+  known -->|yes| guide
+  known -->|no| escalate
+  guide --> confirm
+  escalate --> diagnose --> patch --> confirm
+
+  %% @title A fault report finds its way to the right lane
+  %% @claim A known fault is answered by the desk alone; only an unknown one reaches the engineers
+  %% @item t1 Ticket A tone=2 at=report
+  %% @item t2 Ticket B tone=5
+  %% @hide diagnose patch
+  %% @legend alt A dashed line with × is the lane the ticket did not go to
+  %% @step Report: the customer sends in ticket A
+  %% @do focus report
+  %% @step Triage: the desk recognises the fault
+  %% @do t1 -> known
+  %% @do busy known 1 matching
+  %% @step Answer: a guide is sent, and the engineers are not involved
+  %% @do t1 -> guide
+  %% @step Confirm: the fix works for the customer
+  %% @do t1 -> confirm
+  %% @do t1 ok
+  %% @step Report: ticket B comes in with a fault nobody has seen
+  %% @do t2 report -> known
+  %% @do t2 ng
+  %% @step Escalate: no guide fits, so it goes up
+  %% @do t2 -> escalate not guide
+  %% @do t2 clear
+  %% @do show diagnose patch
+  %% @step Diagnose: an engineer finds the cause
+  %% @do t2 -> diagnose
+  %% @do busy diagnose 2 digging
+  %% @step Patch: the fix goes out and the customer confirms it
+  %% @do t2 -> patch
+  %% @do t2 -> confirm
+  %% @do t2 ok

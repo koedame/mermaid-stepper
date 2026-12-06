@@ -20,6 +20,6 @@ description: Animating Mermaid Venn diagrams with mermaid-stepper - sets and the
 - A lit set is outlined around its circle, a lit overlap around its lens, so their fills stay as they are.
 - A set of size 0 is not drawn and cannot be named. With the hand-drawn look, Mermaid draws the circles as sketches: such a diagram stays static (`unreadable-diagram`).
 
-## Example
+## Examples
 
-In the gallery: [an idea worth building needs all three](/examples/venn). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [an idea worth building needs all three](/examples/venn) and [three questions about one holiday](/examples/venn-holiday). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

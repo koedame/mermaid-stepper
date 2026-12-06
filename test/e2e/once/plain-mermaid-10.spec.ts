@@ -7,7 +7,8 @@ test.use({ mermaid: 'mermaid-10' });
 // and it is outside the versions the library moves diagrams in. What is promised there: a source
 // with a script that is drawn the same as the source without it, whenever that one can be drawn.
 // The kinds Mermaid 10.9 does not have, which it cannot draw with or without a script.
-const NOT_DRAWN_BY_10 = ['agentflow', 'architecture', 'cynefin', 'eventmodeling', 'ishikawa', 'kanban', 'packet', 'radar', 'requirement', 'swimlane', 'treemap', 'treeview', 'usecase', 'venn', 'wardley'];
+const KINDS_NOT_DRAWN_BY_10 = ['agentflow', 'architecture', 'cynefin', 'eventmodeling', 'ishikawa', 'kanban', 'packet', 'radar', 'requirement', 'swimlane', 'treemap', 'treeview', 'usecase', 'venn', 'wardley'];
+const NOT_DRAWN_BY_10 = KIND_FILES.filter((file) => KINDS_NOT_DRAWN_BY_10.includes(file.split('-')[0] as string));
 
 for (const file of KIND_FILES) {
   test(`when the ${file} example is drawn by Mermaid 10.9 alone, with its script lines and without them, the two give the same SVG when the source without them can be drawn, and fail the same way when it cannot`, async ({ page, site }) => {

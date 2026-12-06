@@ -19,6 +19,6 @@ description: Animating Mermaid kanban boards with mermaid-stepper - columns and 
 - Items wait to the right of a part, or on another side where they would cover something.
 - `spacing wide` does not change a kanban board.
 
-## Example
+## Examples
 
-In the gallery: [a card crosses the board](/examples/kanban). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [a card crosses the board](/examples/kanban), [where support tickets get stuck](/examples/kanban-support) and [a limit on work in progress](/examples/kanban-wip). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

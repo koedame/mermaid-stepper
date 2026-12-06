@@ -1,0 +1,32 @@
+timeline
+  title Recall of a faulty charger
+  section Before
+    March : First complaints : Two units overheat
+    April : A lab confirms the fault
+  section Recall
+    May : Recall announced : Sales stopped
+    June : Refunds begin
+  section After
+    September : A new design on sale
+
+  %% @title How a recall unfolds
+  %% @claim A recall takes months from the first complaint, and the fault report has to reach the lab before anything can be done
+  %% @item R Fault report tone=3 w=80 at="March"
+  %% @hide "Recall" "After"
+  %% @step Complaints: customers report chargers that overheat
+  %% @do focus "March"
+  %% @step Lab: the report goes to a lab, which confirms the fault
+  %% @do R -> "April"
+  %% @do R ok
+  %% @step Recall: the report is the proof for announcing a recall
+  %% @do show "Recall"
+  %% @do R -> "May"
+  %% @do flag "May" wait
+  %% @step Refunds: customers get their money back
+  %% @do R -> "June"
+  %% @do R clear
+  %% @step Closed: the report has done its work
+  %% @do R end
+  %% @do show "After"
+  %% @do focus "September"
+  %% @do note "September" safety test passed

@@ -1,0 +1,24 @@
+pie title Visits to a news site by device
+  "Phone" : 58
+  "Laptop" : 27
+  "Tablet" : 9
+  "TV" : 4
+  "Other" : 2
+
+  %% @title Which device people read on
+  %% @claim Phones bring more than half of the visits, so the site has to be built for a small screen first
+  %% @hide #2..
+  %% @step Phone: the largest slice by far
+  %% @do focus "Phone"
+  %% @step Laptop: the second device, less than half the size
+  %% @do show #2
+  %% @do focus #2
+  %% @step Others: tablets and TVs add little
+  %% @do show #3..#4
+  %% @do focus #3..#4
+  %% @step The rest: all the other devices together are tiny
+  %% @do show #5
+  %% @do focus #5
+  %% @step Whole: with every slice back, the phone still stands out
+  %% @do focus #1
+  %% @do flag #1 ok
