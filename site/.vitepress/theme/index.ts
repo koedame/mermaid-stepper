@@ -5,6 +5,7 @@ import DefaultTheme from 'vitepress/theme-without-fonts';
 import type { Theme } from 'vitepress';
 import { h } from 'vue';
 import { keepAddressDecodable, keepRoutesDecodable } from './address.js';
+import DiagramTiles from './components/DiagramTiles.vue';
 import ExampleGallery from './components/ExampleGallery.vue';
 import ExamplePage from './components/ExamplePage.vue';
 import MermaidDiagram from './components/MermaidDiagram.vue';
@@ -25,6 +26,7 @@ export default {
     app.component('MermaidDiagram', MermaidDiagram);
     app.component('PlaygroundEditor', PlaygroundEditor);
     app.component('ScriptColours', ScriptColours);
+    app.component('DiagramTiles', DiagramTiles);
     app.component('ExampleGallery', ExampleGallery);
     app.component('ExamplePage', ExamplePage);
   },

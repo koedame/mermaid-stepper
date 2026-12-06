@@ -748,6 +748,63 @@ for (const address of ['/', '/syntax/', '/examples/', '/playground', '/no-such-p
   await ctx.close();
 }
 
+// The tiles under the hero of the home page: the kinds of diagram they show are drawn within the first two
+// screens of a desktop, each leads to a page of the site, and they play as they should: one of them by
+// itself once it is on the screen, the one the pointer is on, and none of them with reduced motion.
+{
+  const where = '/ (the tiles of the diagram types)';
+  /** How many step events the tiles' diagrams fire in `ms` once the tiles are on the screen, and from how many tiles. */
+  const playedIn = async (page, ms) => {
+    await page.evaluate(() => {
+      window.__tileSteps = [];
+      document.querySelectorAll('.ms-tile').forEach((t, i) => t.querySelector('.ms-tile-diagram').addEventListener('mermaid-stepper:step', () => window.__tileSteps.push(i)));
+    });
+    await page.waitForTimeout(ms);
+    return page.evaluate(() => window.__tileSteps);
+  };
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const { page } = await open(ctx, '/');
+  await page.waitForFunction(() => document.querySelectorAll('.ms-tile.is-waiting').length === 0, null, { timeout: 30_000 }).catch(() => {});
+  const tiles = await page.evaluate(() => [...document.querySelectorAll('.ms-tile')].map((t) => ({
+    name: t.querySelector('.ms-tile-name')?.textContent ?? '',
+    state: [...t.classList].find((c) => c.startsWith('is-')) ?? '',
+    reaches: t.getBoundingClientRect().bottom + scrollY,
+    href: t.querySelector('a.ms-tile-link')?.getAttribute('href') ?? '',
+    drawing: t.querySelector('.ms-tile-diagram svg') !== null,
+  })));
+  const seen = tiles.filter((t) => t.state === 'is-drawn' && t.drawing && t.reaches <= 2 * 800);
+  if (seen.length < 8) problems.push(`${where}: ${seen.length} kinds of diagram are drawn within two screens of 1280x800, not 8 or more`);
+  for (const t of tiles) {
+    if (t.state === 'is-failed') problems.push(`${where}: the tile "${t.name}" could not be drawn`);
+    if (!pages.includes(t.href)) problems.push(`${where}: the tile "${t.name}" leads to ${t.href}, which is not a page of the site`);
+  }
+  if (new Set(tiles.map((t) => t.href)).size !== tiles.length) problems.push(`${where}: two tiles lead to the same page`);
+  // Scrolled onto the screen, one tile plays by itself.
+  await page.locator('.ms-types').scrollIntoViewIfNeeded();
+  const byItself = await playedIn(page, 7000);
+  if (byItself.length < 3) problems.push(`${where}: with the tiles on the screen, their diagrams fired ${byItself.length} step events in 7 seconds, so none plays by itself`);
+  // Pointing at a tile plays it.
+  const target = page.locator('.ms-tile').nth(6);
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(500);
+  await target.hover();
+  const pointed = await playedIn(page, 4000);
+  if (!pointed.includes(6)) problems.push(`${where}: pointing at the tile "${tiles[6]?.name}" did not play it`);
+  await page.close();
+  await ctx.close();
+  const still = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  const { page: stillPage } = await open(still, '/');
+  // (Drawing a tile shows its first frame, which fires a step event: wait until all are drawn.)
+  await stillPage.waitForFunction(() => document.querySelectorAll('.ms-tile.is-waiting').length === 0, null, { timeout: 30_000 }).catch(() => {});
+  await stillPage.locator('.ms-types').scrollIntoViewIfNeeded();
+  const moved = await playedIn(stillPage, 4000);
+  await stillPage.locator('.ms-tile').nth(6).hover();
+  const movedByPointer = await playedIn(stillPage, 2500);
+  if (moved.length > 0 || movedByPointer.length > 0) problems.push(`${where}: with reduced motion, the tiles' diagrams still fired step events (${moved.length} by themselves, ${movedByPointer.length} under the pointer)`);
+  await stillPage.close();
+  await still.close();
+}
+
 // The pointer moved onto a node of each diagram and off it again: Mermaid's own handlers for that (its
 // tooltips) run, and nothing may fail in them.
 {

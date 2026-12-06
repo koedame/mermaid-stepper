@@ -3,10 +3,11 @@
 //
 // It is the Markdown the page was rendered from, after the parts put in with @include and the rows
 // put in with @row, with what only the browser makes of a page taken out or written out: the
-// components (the gallery, the example's header, the key to the colours of the code), the code files put in with <<<, VitePress's
+// components (the gallery, the tiles of the diagram types, the example's header, the key to the colours of the code), the code files put in with <<<, VitePress's
 // comments and the fence flags. A page that cannot be written as Markdown is not given one.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { loadTiles } from './diagram-tiles.ts';
 import { loadExamples } from './examples.ts';
 import { SITE_URL } from './site.ts';
 
@@ -37,6 +38,7 @@ function proseToMarkdown(text: string, pageDir: string): string {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/^<<<\s+(.+)$/gm, (_, spec: string) => codeFile(spec, pageDir))
     .replace(/<ExampleGallery\s*\/>/g, () => examples.map((e) => `- [${e.title}](/examples/${e.id}): ${e.claim} (${e.kind}, ${e.steps} steps)`).join('\n'))
+    .replace(/<DiagramTiles\s*\/>/g, () => `## Not only flowcharts: 31 kinds of diagram\n\nThe same comment lines animate every type Mermaid draws, apart from info, ZenUML and railroad diagrams. Twelve of them, each with its page:\n\n${loadTiles().map((t) => `- [${t.name}](${t.page}): ${t.title} (${t.steps} steps)`).join('\n')}\n\n[All 31 diagram types](/diagrams/other)`)
     .replace(/<ExamplePage\s+id="([^"]+)"\s*\/>/g, (_, id: string) => {
       const e = examples.find((x) => x.id === id);
       if (!e) throw new Error(`no example "${id}"`);
