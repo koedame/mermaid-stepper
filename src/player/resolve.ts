@@ -192,7 +192,7 @@ class Resolver {
 }
 
 /**
- * How many parts the `focus`, `show`, `hide` and `@hide` lines of a script name in a drawing, a
+ * How many parts the `focus`, `spotlight`, `show`, `hide` and `@hide` lines of a script name in a drawing, a
  * range counting the parts it reaches, and any other name one: what the script asks the player to
  * light, show and hide. Counted without matching the names, in time in proportion to them.
  */
@@ -204,13 +204,13 @@ export function namedParts(script: Script, map: DiagramMap): number {
     return n + (read.by === 'range' ? Math.max(0, Math.min(read.to ?? count, count) - read.from + 1) : 1);
   }, 0);
   let n = script.hidden.reduce((sum, h) => sum + size(h.parts), 0);
-  for (const step of script.steps) for (const e of step.events) if (e.type === 'focus' || e.type === 'show' || e.type === 'hide') n += size(e.parts);
+  for (const step of script.steps) for (const e of step.events) if (e.type === 'focus' || e.type === 'spotlight' || e.type === 'show' || e.type === 'hide') n += size(e.parts);
   return n;
 }
 
 /** The mistake for a script that names more parts than the player may light, show and hide. */
 export function tooManyNamed(n: number): ScriptError {
-  return { kind: 'over-limit', line: null, message: `The script names ${n.toLocaleString('en-US')} parts in its focus, show, hide and @hide lines (a range counts the parts it reaches); at most ${LIMITS.namedParts.toLocaleString('en-US')} can be named` };
+  return { kind: 'over-limit', line: null, message: `The script names ${n.toLocaleString('en-US')} parts in its focus, spotlight, show, hide and @hide lines (a range counts the parts it reaches); at most ${LIMITS.namedParts.toLocaleString('en-US')} can be named` };
 }
 
 /**
@@ -266,10 +266,11 @@ export function resolveParts(script: Script, map: DiagramMap, errors: ScriptErro
         return node === null ? null : { ...e, node };
       }
       case 'focus':
+      case 'spotlight':
       case 'show':
       case 'hide': {
         const parts = r.list(e.parts, e.line, `@do ${e.type}:`);
-        if (parts === null || (e.type !== 'focus' && !r.hideable(parts, e.line, `@do ${e.type}:`))) return null;
+        if (parts === null || ((e.type === 'show' || e.type === 'hide') && !r.hideable(parts, e.line, `@do ${e.type}:`))) return null;
         return { ...e, parts };
       }
       default:

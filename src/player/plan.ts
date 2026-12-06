@@ -43,6 +43,8 @@ export interface StepPlan {
   active: string[];
   /** The parts the step lights with `focus`, shows with `show` and hides with `hide`, in the order written. */
   focused: string[];
+  /** True when the step has a `spotlight`: every part it does not light is dimmed for the step. */
+  spotlit: boolean;
   shown: string[];
   hidden: string[];
   flags: Map<string, Mark>;
@@ -93,6 +95,7 @@ export class Planner {
     const shown = new Set<string>();
     const hidden = new Set<string>();
     let hasAlt = false;
+    let spotlit = false;
     for (const e of step.events) {
       switch (e.type) {
         case 'move':
@@ -144,10 +147,12 @@ export class Planner {
           active.add(e.node);
           break;
         case 'focus':
+        case 'spotlight':
         case 'show':
           for (const p of e.parts) active.add(p);
+          if (e.type === 'spotlight') spotlit = true;
           // A part named twice in a step is read out once.
-          for (const p of e.parts) (e.type === 'focus' ? focused : shown).add(p);
+          for (const p of e.parts) (e.type === 'show' ? shown : focused).add(p);
           break;
         case 'hide':
           for (const p of e.parts) hidden.add(p);
@@ -170,7 +175,7 @@ export class Planner {
         if (source) moves.push({ item: id, from: source, to, via: null, not: [], copy: true });
       }
     }
-    const plan: StepPlan = { step, touches, moves, active: [...active], focused: [...focused], shown: [...shown], hidden: [...hidden], flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
+    const plan: StepPlan = { step, touches, moves, active: [...active], focused: [...focused], spotlit, shown: [...shown], hidden: [...hidden], flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
     this.plans.push(plan);
     return plan;
   }

@@ -269,6 +269,7 @@ function touched(w: World, e: ScriptEvent, parts: Parts): string[] {
     case 'note':
       return [e.node];
     case 'focus':
+    case 'spotlight':
       return e.parts;
     default:
       return [];
@@ -374,6 +375,7 @@ function apply(w: World, e: ScriptEvent, decls: Map<string, ItemDecl>, parts: Pa
     case 'hide':
       return showOrHide(w, e, parts);
     case 'focus':
+    case 'spotlight':
       return null;
     case 'move':
     case 'bounce': {

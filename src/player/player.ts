@@ -112,7 +112,7 @@ export class Player {
   private readonly budget = new Budget();
   /** Characters given to `push` so far. */
   private pushedText = 0;
-  /** How many parts the script and the pushed steps name in their focus, show, hide and @hide lines. */
+  /** How many parts the script and the pushed steps name in their focus, spotlight, show, hide and @hide lines. */
   private named = 0;
   /** Mistakes `push` has added to the list so far. */
   private pushMistakes = 0;

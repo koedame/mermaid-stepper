@@ -154,9 +154,12 @@ export interface NoteEvent extends EventBase {
   /** `null` clears the note (`note x -`). */
   text: string | null;
 }
-/** `focus`, `show` and `hide`: parts lit for one step, or shown or hidden from this step on. */
+/**
+ * `focus`, `spotlight`, `show` and `hide`: parts lit for one step (`spotlight` also dims every
+ * part that is not lit), or shown or hidden from this step on.
+ */
 export interface PartsEvent extends EventBase {
-  type: 'focus' | 'show' | 'hide';
+  type: 'focus' | 'spotlight' | 'show' | 'hide';
   parts: PartName[];
 }
 
@@ -224,10 +227,10 @@ export const LIMITS = {
   pushedText: 50_000,
   /** Free places from `@cap`, added up over every node. */
   places: 1_000,
-  /** Parts named in one `focus`, `show`, `hide` or `@hide` line (a range counts as one). */
+  /** Parts named in one `focus`, `spotlight`, `show`, `hide` or `@hide` line (a range counts as one). */
   partsPerLine: 100,
   /**
-   * Parts named in all the `focus`, `show`, `hide` and `@hide` lines of a script and the steps given
+   * Parts named in all the `focus`, `spotlight`, `show`, `hide` and `@hide` lines of a script and the steps given
    * to `push`, a range counting the parts it reaches: told once the diagram is drawn. Each costs
    * about a microsecond to attach at most (showing and hiding them by ranges): this many keep it to
    * about a second, and are more than a source can name in a diagram of 100 parts.

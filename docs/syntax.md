@@ -111,7 +111,7 @@ The parts a script can name, how, and what `#n` counts. In the types not listed 
 - A git graph's direction is written after its first word (`gitGraph TB:`, `gitGraph BT:`); without one, it is left to right. The other new types have none: items wait above the parts of a user journey and a timeline, and to the right of those of a Gantt chart and a kanban board, or on another side where they would cover something.
 - Charts of values and regions (pie, XY, quadrant, radar, packet, Venn, Cynefin, Sankey and treemap):
   - Their parts are outlined by their own shapes: a wedge of a pie (with its row in the legend), the bars of a column, a curve, the circle of a set and the lens of an overlap, the blocks of a field that spans two rows, the two edges of a flow. A fill that shows a value keeps its colour.
-  - In a pie, XY, radar, packet or treemap chart nothing moves: items, `@cap` and `busy` cannot be used there (`unsupported-event`); `focus`, `show`, `hide`, `note` and `flag` can. Hiding a slice leaves a gap: the other slices keep their angles.
+  - In a pie, XY, radar, packet or treemap chart nothing moves: items, `@cap` and `busy` cannot be used there (`unsupported-event`); `focus`, `spotlight`, `show`, `hide`, `note` and `flag` can. Hiding a slice leaves a gap: the other slices keep their angles.
   - A line of an XY chart is one path: hiding a column hides its bars, the texts over them and its category, not its point on a line. A horizontal chart is read the same, whether its first line (`xychart-beta horizontal`) or the configuration (`xyChart.chartOrientation`) makes it so: its categories are then on the left, and the numbers along the top are never taken for them.
   - The quadrants of a quadrant chart and the domains of a Cynefin diagram are the background of the chart: they can be lit, and items can go there (they wait by its name), but `show`, `hide` and `@hide` cannot name them (`unsupported-event`). A point of a quadrant chart cannot move: hide it, and move an item with its name.
   - A part is named by its text as drawn. A category of an XY chart written without quotes loses its spaces when drawn (`[A long name]` is drawn `Alongname`). A slice is named by its label, without the value `showData` adds; a node of a Sankey diagram by its name, without its value. A section of a treemap is named by the name written, as Mermaid cuts long ones to fit (`A section with a v...`).
@@ -137,7 +137,7 @@ In a sequence diagram an item rides a message: `A -> #3` sends A along the third
 - What is drawn on the message is lit with it: the frame of a `loop`, `alt`, `opt`… it is in, and the title of its branch, and the activation bar its arrow ends at. They are not parts and cannot be named; nothing hides them.
 - A message goes from the participant written first to the one written second, whichever way its arrowhead points (`A /|- B` is still sent by A).
 - `#n` counts the messages in the order written, whatever `autonumber` draws: the numbers in the picture are those of `#n` only when `autonumber` is given with no arguments.
-- In a sequence diagram `@cap` and `busy` are mistakes (`unsupported-event`): an item waits at no node there. `focus`, `show`, `hide`, `note` and `flag` work as before.
+- In a sequence diagram `@cap` and `busy` are mistakes (`unsupported-event`): an item waits at no node there. `focus`, `spotlight`, `show`, `hide`, `note` and `flag` work as before.
 - `spacing wide` does not change a sequence diagram: it keeps Mermaid's spacing.
 
 ## Naming parts
@@ -151,7 +151,7 @@ Where a script names a part, it can write it three ways:
 | Number | `#3`, and `#3..#5` or `#3..` in a list | The third part (from the third to the fifth, or to the last) of the parts the type numbers, in the order written |
 
 - **Text in quotes** starts at `"` and ends at the next `"`; `\"` is a quote mark and `\\` a backslash in it, and any other `\` is itself. A space or the end of the line must follow the closing quote. The text is compared with the text the part shows as drawn: lines and line breaks count as one space, a run of spaces as one, spaces at either end are dropped, and case counts. Only the name of a part is compared (the name of a class, not its members; the name of an entity, not its attributes). Curly quotes (“ ”) are not quotes.
-- **Numbers** are whole numbers from 1, written without a leading 0. A range goes from the smaller number to the larger, and can be written only where several parts are listed (`focus`, `show`, `hide`, `@hide`); it reaches the last part at most, however large its end is written (`#2..#999` is the same as `#2..`). In the types whose parts are not numbered, a word that starts with `#` is an ID, as before. `#` followed by anything but a number (`#a`, `#msg3`) is kept for later versions, and is a mistake.
+- **Numbers** are whole numbers from 1, written without a leading 0. A range goes from the smaller number to the larger, and can be written only where several parts are listed (`focus`, `spotlight`, `show`, `hide`, `@hide`); it reaches the last part at most, however large its end is written (`#2..#999` is the same as `#2..`). In the types whose parts are not numbered, a word that starts with `#` is an ID, as before. `#` followed by anything but a number (`#a`, `#msg3`) is kept for later versions, and is a mistake.
 - Quotes and numbers are read only where a part is named: in `@cap`, `@note`, `@hide`, the `at=` of `@item`, and the parts of events. Everywhere else (labels, notes, captions, the text of `busy`, `A = <text>`, item IDs) `"` and `#` are text, as before.
 - A text two parts show (of the same role or not), a text no part shows, an ID two parts have (two tasks of a Gantt chart, cards of a kanban board, nodes of a mindmap, curves of a radar chart or sets of a Venn diagram given one ID), and a number past the last part are mistakes (`ambiguous-text`, `unknown-text`, `ambiguous-id`, `unknown-number`), found when the diagram is drawn. The message of `ambiguous-text` lists the parts it names (the first five, and how many more), and suggests a name only of a kind they have: a number, an ID, or another text.
 
@@ -250,6 +250,7 @@ What can follow `@do`. Words are separated by spaces. `A` and `B` are item IDs; 
 | Result | `flag x [ok / ng / wait]` | A result on x's corner for this step only (default `ng`) |
 | Note | `note x <text>` / `note x -` | Changes the text under x, or removes it |
 | Light | `focus x [y…]` | Lights the parts for this step only. Nothing else happens |
+| Spotlight | `spotlight x [y…]` | Lights the parts for this step only, as `focus` does, and dims every part the step does not light: the parts the step names, the parts items move between or sit on, and the lines between them stay as they are, and everything else fades to 30% as the step begins. A line is dimmed only when neither of its ends is lit. Nothing is dimmed in the overview or the Mermaid view; the next step shows every part again |
 | Show | `show x [y…]` | Shows hidden parts from this step on: they fade in, and are lit during this step |
 | Hide | `hide x [y…]` | Hides parts from this step on: they fade out |
 
@@ -271,7 +272,7 @@ What can follow `@do`. Words are separated by spaces. `A` and `B` are item IDs; 
 ### Reserved words
 
 <!-- list: node-event-words -->
-A first word of `busy`, `flag`, `note`, `focus`, `show` or `hide` starts an event about parts. These six cannot be item IDs.
+A first word of `busy`, `flag`, `note`, `focus`, `spotlight`, `show` or `hide` starts an event about parts. These seven cannot be item IDs.
 
 <!-- list: item-event-words -->
 Otherwise the first word is an item ID, and these second words name the event: `=` `ok` `ng` `wait` `clear` `tone` `at` `end` `lost` `copy` `->` `~>`.
@@ -420,8 +421,8 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Characters in one script line, or in one event given to `push()` | 2,000 |
 | Characters of all the text given to `push()`, added up | 50,000 |
 | Free places from `@cap`, added up over the nodes | 1,000 |
-| Parts named in one `focus`, `show`, `hide` or `@hide` line (a range counts as one) | 100 |
-| Parts named in all the `focus`, `show`, `hide` and `@hide` lines and pushed steps, a range counting the parts it reaches (told once the diagram is drawn) | 1,000,000 |
+| Parts named in one `focus`, `spotlight`, `show`, `hide` or `@hide` line (a range counts as one) | 100 |
+| Parts named in all the `focus`, `spotlight`, `show`, `hide` and `@hide` lines and pushed steps, a range counting the parts it reaches (told once the diagram is drawn) | 1,000,000 |
 
 However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick. The flows of a Sankey diagram are the one exception: their points are worked out from the curve, 8 to 48 for a flow, when they are first needed.
 

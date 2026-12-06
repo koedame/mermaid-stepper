@@ -1,7 +1,7 @@
 /*
  * How a script names the parts of a diagram, read word by word. A part is named by its ID, by the
  * text it shows in quotes (`"Make tea"`), or, in the kinds whose parts are numbered, by its number
- * in the order written (`#3`); where several parts can be listed (`focus`, `show`, `hide` and
+ * in the order written (`#3`); where several parts can be listed (`focus`, `spotlight`, `show`, `hide` and
  * `@hide`), also by a range of numbers (`#3..#5`, `#3..`). Quotes and numbers are read only where
  * a part is named: everywhere else (labels, notes, the text of `busy`, item IDs) the words are
  * text, as before.

@@ -65,6 +65,10 @@ const NONE_LIT: readonly string[] = [];
  */
 const HIDDEN = 'data-ms-hidden';
 const FADE = 'data-ms-fade';
+/** The attribute of the parts a `spotlight` dims, with the same kind of random mark as above. */
+const DIM = 'data-ms-dim';
+/** How much of its opacity a dimmed part keeps once the dimming has finished. */
+const DIMMED_OPACITY = 0.3;
 
 /** The rule that hides the elements marked with `mark`, in the player that `scope` selects. */
 function hideCss(scope: string, mark: string): string {
@@ -77,6 +81,11 @@ function fadeCss(scope: string, mark: string, fades: [string, string]): string {
   const inside = `${scope} > [data-ms-part="stage"] > svg`;
   return `${inside} [${FADE}="${mark}-in"] { opacity: ${fades[0]} !important; }
 ${inside} [${FADE}="${mark}-out"] { opacity: ${fades[1]} !important; }`;
+}
+
+/** The rule that dims the elements marked with `mark`, to `opacity`. */
+function dimCss(scope: string, mark: string, opacity: string): string {
+  return `${scope} > [data-ms-part="stage"] > svg [${DIM}="${mark}"] { opacity: ${opacity} !important; }`;
 }
 
 /** Sixteen hexadecimal digits made at random. */
@@ -240,6 +249,11 @@ export class Overlay {
   private markedAt: { before: World; after: World; phase: string } | null = null;
   /** Whether any element is fading now. */
   private fading = false;
+  /** The elements dimmed by a `spotlight` now, the step they were chosen for, and the <style> that dims them (made when first needed). */
+  private dimmed = new Set<Element>();
+  private dimmedFor: StepPlan | null = null;
+  private dimStyle: SVGStyleElement | null = null;
+  private dimOpacity = '1';
   /** The outlines shown now, with the style each has, and the parts and tone they were shown for. */
   private shownOutlines = new Map<string, { style: string; fade: string | null }>();
   private litFor: { keys: readonly string[]; tone: number; before: World; after: World; phase: string } | null = null;
@@ -624,12 +638,14 @@ export class Overlay {
     if (!visible) {
       this.setHighlight('');
       this.mark(null, 1, 1);
+      this.dim(undefined, 1);
     }
   }
 
   /** Takes the overlay out of the drawing, and the marks off Mermaid's elements: the drawing is as Mermaid drew it. */
   remove(): void {
     this.mark(null, 1, 1);
+    this.dim(undefined, 1);
     this.group.remove();
   }
 
@@ -1017,6 +1033,7 @@ export class Overlay {
     // The marks change only where a fade begins or ends: between, a frame changes how far it has gone.
     const phase = `${t <= 0 ? 0 : t >= FADE_IN ? 2 : 1}${t <= FADE_OUT[0] ? 0 : t >= FADE_OUT[1] ? 2 : 1}`;
     if (this.hides) this.mark(shownAt, fadeIn, fadeOut, shownAt ? { before, after, phase } : null);
+    this.dim(overview === null && plan?.spotlit ? plan : undefined, 1 - (1 - DIMMED_OPACITY) * fadeIn);
     this.setHighlight(rules.join('\n'));
     // A part hidden at this point is not outlined; one that fades in or out is, as much as it is drawn.
     this.lightParts(plan ? this.litWith(plan) : NONE_LIT, tone, (key) => (shownAt === null ? 'shown' : shownAt(key)), { before, after, phase: shownAt === null ? 'all' : phase });
@@ -1164,6 +1181,44 @@ export class Overlay {
     if (wanted.size > 0) this.makeHideStyles();
     this.fading = fading;
     if (fading) this.setFades(fadeIn, fadeOut);
+  }
+
+  /**
+   * Dims every part a step with a `spotlight` does not light: the parts and the lines between them,
+   * to `opacity`, which falls as the step begins. A line stays as it is while either end is lit.
+   * An element is left alone when it holds a lit one (it would dim that too) or sits in one that is
+   * dimmed already (it would be dimmed twice). With no plan (or none that spotlights), nothing is dimmed.
+   * The elements are chosen once for a step: a frame of it writes only the opacity.
+   */
+  private dim(plan: StepPlan | undefined, opacity: number): void {
+    if ((plan ?? null) !== this.dimmedFor) {
+      this.dimmedFor = plan ?? null;
+      const wanted = new Set<Element>();
+      if (plan) {
+        const lit = new Set(this.litWith(plan));
+        const litEls = [...lit].flatMap((k) => {
+          const p = this.parts.get(k);
+          return p ? [p.element, ...p.with] : [];
+        });
+        const holdsLit = (el: Element): boolean => litEls.some((l) => el.contains(l));
+        for (const p of this.parts.values()) if (!lit.has(p.key)) for (const el of p.with) if (!holdsLit(el)) wanted.add(el);
+        for (const l of this.scene.map.links) if (!lit.has(l.from) && !lit.has(l.to)) for (const el of l.with) if (!holdsLit(el)) wanted.add(el);
+        for (const el of [...wanted]) for (let up = el.parentElement; up; up = up.parentElement) if (wanted.has(up)) { wanted.delete(el); break; }
+      }
+      for (const el of this.dimmed) if (!wanted.has(el)) el.removeAttribute(DIM);
+      for (const el of wanted) el.setAttribute(DIM, this.hideMark);
+      this.dimmed = wanted;
+    }
+    if (this.dimmed.size > 0 && !this.dimStyle) {
+      this.dimStyle = svgEl('style', {});
+      this.group.insertBefore(this.dimStyle, this.group.firstChild);
+      this.dimOpacity = '';
+    }
+    const written = opacity.toFixed(3);
+    if (this.dimStyle && written !== this.dimOpacity) {
+      this.dimOpacity = written;
+      this.dimStyle.textContent = dimCss(this.scope, this.hideMark, written);
+    }
   }
 
   /** Adds the rules that hide and fade, the first time something is hidden or fades. */

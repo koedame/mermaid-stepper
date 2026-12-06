@@ -68,7 +68,7 @@ function onePart(words: Words, shown: string, line: number | null, missing: stri
 const isErr = (v: PartName | ScriptError): v is ScriptError => typeof v === 'object';
 
 /**
- * Reads the parts listed after `focus`, `show`, `hide` or `@hide`. Each is named once, however
+ * Reads the parts listed after `focus`, `spotlight`, `show`, `hide` or `@hide`. Each is named once, however
  * often it is written. Returns the mistake for the line instead when one cannot be read.
  */
 export function partList(words: Words, report: (m: NameMistake) => ScriptError, tooMany: () => ScriptError): PartName[] | ScriptError {
@@ -117,14 +117,15 @@ function nodeEvent(head: NodeEventWord, words: Words, shown: string, line: numbe
       return { type: 'note', node, text: value === '-' ? null : value, line };
     }
     case 'focus':
+    case 'spotlight':
     case 'show':
     case 'hide': {
-      const parts = partList(words, (m) => nameMistake(shown, line, m), () => ({ kind: 'over-limit', line, message: `At most ${LIMITS.partsPerLine} parts can be named in one focus, show, hide or @hide line` }));
+      const parts = partList(words, (m) => nameMistake(shown, line, m), () => ({ kind: 'over-limit', line, message: `At most ${LIMITS.partsPerLine} parts can be named in one focus, spotlight, show, hide or @hide line` }));
       if (!Array.isArray(parts)) return parts;
       if (parts.includes('->') || parts.includes('~>')) {
         return badDo(shown, line, `"${head}" is the name of an event, so an item cannot be called "${head}": rename the item`);
       }
-      const verb = head === 'focus' ? 'light' : head;
+      const verb = head === 'focus' || head === 'spotlight' ? 'light' : head;
       if (parts.length === 0) return badDo(shown, line, `"${head}" needs at least one part to ${verb}`);
       return { type: head, parts, line };
     }
