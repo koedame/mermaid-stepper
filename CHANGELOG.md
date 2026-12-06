@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- New event `spotlight x [y…]`. It lights the parts it names for the step, as `focus` does, and also dims every part the step does not light (and the lines with no lit end) to 30% as the step begins, so that one slice, task, commit or node in a crowded drawing is the thing to look at. It works in every type, the charts of values included, where items cannot be used; nothing is dimmed in the overview or the Mermaid view, and the next step shows every part again. `spotlight` is now a reserved word: it cannot be an item ID.
 - Fixed: the arrowhead of a message or a relation that is lit by an outline. A sequence diagram message (and a C4 relation) is lit by a thick line in the item's colour drawn over the line, and that line ran across the arrowhead Mermaid had drawn, which stayed dark grey: the head looked cut by a blue bar. The outline now has heads of its own, in the colour of the lit line, with a ring of the colour of the page round them that covers Mermaid's head, so every message arrow of a sequence diagram (`->>`, `-->>`, `-x`, `--x`, `-)`, `--)`, `<<->>`, `<<-->>`, both ways, to the participant itself, with or without activation bars and numbers) and every relation of a C4 diagram is lit with a head that reaches as far as the one before it is lit. The head an item's own line draws over a line of Mermaid's (where no edge can be lit by its rules) has the same ring, so the head under it no longer shows at its edge. Nothing is drawn differently while nothing is lit.
 
 ## 0.5.0 (2026-12-02)

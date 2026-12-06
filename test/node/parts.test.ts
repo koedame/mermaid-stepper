@@ -29,6 +29,17 @@ describe('focus, show, hide and @hide', () => {
     ]);
   });
 
+  test('when spotlight names parts, it lists them as focus does: as written, each once, and a spotlight with none is bad-do', () => {
+    expect(events(flow('%% @step s', '%% @do spotlight a b a'))).toEqual([{ type: 'spotlight', parts: ['a', 'b'], line: 4 }]);
+    expect(kinds(flow('%% @step s', '%% @do spotlight'))).toEqual([['bad-do', 4]]);
+    expect(event('spotlight x -> y')).toMatchObject({ kind: 'bad-do' });
+  });
+
+  test('when spotlight is the first word of an item event, it is bad-do, as focus is', () => {
+    expect(kinds(flow('%% @step s', '%% @do spotlight -> b'))).toEqual([['bad-do', 4]]);
+    expect(kinds(flow('%% @item spotlight', '%% @step s'))).toEqual([['bad-value', 3]]);
+  });
+
   test('when @hide is written on several lines, each line is kept, with its parts', () => {
     expect(read(flow('%% @hide b', '%% @hide c "Make tea"', '%% @step s')).hidden).toEqual([
       { parts: ['b'], line: 3 },

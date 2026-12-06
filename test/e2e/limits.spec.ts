@@ -340,7 +340,7 @@ test('when a script names more parts than the limit in its hide, show and @hide 
   await site.open(scriptPage({ diagrams: [hiding(500)], harness: true, init: { startOnLoad: false, maxTextSize: 1_000_000 }, script: 'mermaid.run().then(() => { window.done = true; });' }));
   await waitForDone(page);
   expect(await page.evaluate(() => window.__T.shownErrors('d1').map((e) => [e.kind, e.text]))).toEqual([
-    ['over-limit', 'The script names 1,002,000 parts in its focus, show, hide and @hide lines (a range counts the parts it reaches); at most 1,000,000 can be named'],
+    ['over-limit', 'The script names 1,002,000 parts in its focus, spotlight, show, hide and @hide lines (a range counts the parts it reaches); at most 1,000,000 can be named'],
   ]);
   expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
   // At the limit (1,000,000), the diagram plays; a step that would take it over the limit is refused.

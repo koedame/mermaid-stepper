@@ -308,7 +308,7 @@ function dropNumbers(script: Script, why: string, errors: ScriptError[]): Script
       case 'bounce': return [...(e.from === null ? [] : [e.from]), e.via, ...(e.to === null ? [] : [e.to])];
       case 'at': case 'busy': case 'flag': case 'note': return [e.node];
       case 'copy': return [e.to];
-      case 'focus': case 'show': case 'hide': return e.parts;
+      case 'focus': case 'spotlight': case 'show': case 'hide': return e.parts;
       default: return [];
     }
   };
@@ -519,7 +519,7 @@ class Reader {
     const parts = partList(
       new Words(body, this.syntax),
       (m) => ({ kind: m.kind === 'bad-do' ? 'bad-value' : m.kind, line, message: `@hide: ${m.why}` }),
-      () => ({ kind: 'over-limit', line, message: `At most ${LIMITS.partsPerLine} parts can be named in one focus, show, hide or @hide line` }),
+      () => ({ kind: 'over-limit', line, message: `At most ${LIMITS.partsPerLine} parts can be named in one focus, spotlight, show, hide or @hide line` }),
     );
     if (!Array.isArray(parts)) {
       if (parts.kind === 'over-limit') return this.overLimit(line, `${parts.message}; the diagram is left static`);

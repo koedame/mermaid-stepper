@@ -257,7 +257,7 @@ flowchart LR
 
 ## Lighting, showing and hiding
 
-`focus`, `show` and `hide` take parts, not items, and no text: a word after the parts is another part. Several parts can be written in one line, and where several are listed, a range such as `#3..#5` is allowed.
+`focus`, `spotlight`, `show` and `hide` take parts, not items, and no text: a word after the parts is another part. Several parts can be written in one line, and where several are listed, a range such as `#3..#5` is allowed.
 
 ### Light
 
@@ -271,6 +271,24 @@ flowchart LR
   %% @do focus b
   %% @step Serve: the dish goes to the table
   %% @do d b -> c
+```
+
+### Spotlight
+
+<!-- @row events: Spotlight -->
+
+Where `focus` outlines a part and leaves the rest as it is, `spotlight` also lets the rest recede, so that one slice, one task or one commit in a crowded drawing is the only thing to look at. It works in every type, the charts of values included, where items cannot be used.
+
+```mermaid
+pie title Support tickets in March
+  "Login page" : 46
+  "Billing" : 21
+  "Mobile app" : 18
+
+  %% @step Login: the largest slice is the login page
+  %% @do spotlight "Login page"
+  %% @step Two more: billing and the app
+  %% @do spotlight #2 #3
 ```
 
 ### Show
