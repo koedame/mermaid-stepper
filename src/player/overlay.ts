@@ -658,11 +658,18 @@ export class Overlay {
     if (!this.whole) return;
     const a = this.viewOf(from);
     const b = this.viewOf(to);
-    const w = a === b ? a[2] : Math.exp(Math.log(a[2]) * (1 - u) + Math.log(b[2]) * u);
-    const h = (w * this.whole[3]) / this.whole[2];
-    const cx = (a[0] + a[2] / 2) * (1 - u) + (b[0] + b[2] / 2) * u;
-    const cy = (a[1] + a[3] / 2) * (1 - u) + (b[1] + b[3] / 2) * u;
-    const written = `${cx - w / 2} ${cy - h / 2} ${w} ${h}`;
+    // A view that does not move is written as it is, so that no rounding of a sum changes what the drawing carries.
+    let v: View;
+    if (a === b || u >= 1) v = b;
+    else if (u <= 0) v = a;
+    else {
+      const w = Math.exp(Math.log(a[2]) * (1 - u) + Math.log(b[2]) * u);
+      const h = (w * this.whole[3]) / this.whole[2];
+      const cx = (a[0] + a[2] / 2) * (1 - u) + (b[0] + b[2] / 2) * u;
+      const cy = (a[1] + a[3] / 2) * (1 - u) + (b[1] + b[3] / 2) * u;
+      v = [cx - w / 2, cy - h / 2, w, h];
+    }
+    const written = `${v[0]} ${v[1]} ${v[2]} ${v[3]}`;
     if (this.svg.getAttribute('viewBox') !== written) this.svg.setAttribute('viewBox', written);
   }
 
