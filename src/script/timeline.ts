@@ -20,6 +20,8 @@ export interface World {
    * the first time it does, and the steps that do not share the one before them.
    */
   hidden: ReadonlySet<string>;
+  /** The parts the view is zoomed to from this step on; empty for the whole diagram. Never changed once its step is played out. */
+  zoom: readonly string[];
 }
 
 /**
@@ -123,7 +125,7 @@ function cloneWorld(w: World): World {
   for (const [id, s] of w.items) items.set(id, { ...s });
   const queues = new Map<string, string[]>();
   for (const [node, q] of w.queues) queues.set(node, q.slice());
-  return { items, queues, hidden: w.hidden };
+  return { items, queues, hidden: w.hidden, zoom: w.zoom };
 }
 
 function freshState(decl: ItemDecl | undefined, id: string, node: string): ItemState {
@@ -201,7 +203,7 @@ export class TimelinePlayer {
   constructor(script: Script, private readonly parts: Parts = script.kind === 'sequenceDiagram' ? WRITTEN_SEQUENCE : WRITTEN) {
     this.base = script;
     for (const d of script.items) this.decls.set(d.id, d);
-    const first: World = { items: new Map(), queues: new Map(), hidden: new Set(script.hidden.flatMap((h) => h.parts)) };
+    const first: World = { items: new Map(), queues: new Map(), hidden: new Set(script.hidden.flatMap((h) => h.parts)), zoom: [] };
     for (const n of script.notes) this.notes.set(n.node, 0, n.value);
     this.items = script.items.map((d) => {
       if (d.at === null || isDrawn(first, parts, d.at)) return d;
@@ -270,6 +272,7 @@ function touched(w: World, e: ScriptEvent, parts: Parts): string[] {
       return [e.node];
     case 'focus':
     case 'spotlight':
+    case 'zoom':
       return e.parts;
     default:
       return [];
@@ -376,6 +379,9 @@ function apply(w: World, e: ScriptEvent, decls: Map<string, ItemDecl>, parts: Pa
       return showOrHide(w, e, parts);
     case 'focus':
     case 'spotlight':
+      return null;
+    case 'zoom':
+      w.zoom = e.parts;
       return null;
     case 'move':
     case 'bounce': {

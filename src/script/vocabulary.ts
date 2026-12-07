@@ -13,7 +13,7 @@ export type Directive = (typeof DIRECTIVES)[number];
  * First words of an `@do` line that start an event about parts of the diagram (nodes and the
  * other parts a kind has). They cannot be used as item IDs.
  */
-export const NODE_EVENT_WORDS = ['busy', 'flag', 'note', 'focus', 'spotlight', 'show', 'hide'] as const;
+export const NODE_EVENT_WORDS = ['busy', 'flag', 'note', 'focus', 'spotlight', 'zoom', 'show', 'hide'] as const;
 export type NodeEventWord = (typeof NODE_EVENT_WORDS)[number];
 
 /**

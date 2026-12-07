@@ -64,14 +64,14 @@ const oneOf = (words: readonly string[]) => words.map((w) => w.replace(/[\\^$.*+
  */
 const PART = '(?:"(?:[^"\\\\]|\\\\.)+"(?=\\s|$)|[^\\s"]\\S*)';
 const NAME = `(${PART})`;
-/** A part in the list after focus, spotlight, show, hide and @hide; an arrow there makes the line a mistake. */
+/** A part in the list after focus, spotlight, zoom, show, hide and @hide; an arrow there makes the line a mistake. */
 const LISTED = `(?!(?:->|~>)(?:\\s|$))${PART}`;
 /** An item ID: any first word but those that start an event about parts. */
 const ITEM = `(?!(?:${oneOf(NODE_EVENT_WORDS)})(?:\\s|$))(\\S+)`;
 /** The node an item appears at: a second word that is not an event word. */
 const FROM = `(?:\\s+(?!(?:${oneOf(ITEM_EVENT_WORDS)})(?:\\s|$))(${PART}))?`;
 /** The first words of the events that light, show and hide parts. */
-export const PART_EVENT_WORDS = ['focus', 'spotlight', 'show', 'hide'] as const;
+export const PART_EVENT_WORDS = ['focus', 'spotlight', 'zoom', 'show', 'hide'] as const;
 
 const ITEM_WORDS: Part[] = [
   { match: '(at)(=)("(?:[^"\\\\]|\\\\.)+"(?=\\s|$)|\\S*)', captures: { 1: 'word', 2: 'word', 3: 'node' } },
@@ -98,7 +98,10 @@ export const FORMS: Record<Directive, [body: string, kinds: Capture[]][]> = {
     [`\\s+(busy)\\s+${NAME}(?:\\s+(${NUM})(?=\\s|$))?(?:\\s+${TEXT})?`, ['word', 'node', 'value', 'text']],
     [`\\s+(flag)\\s+${NAME}(?:\\s+(${oneOf(FLAG_MARKS)}))?`, ['word', 'node', 'word']],
     [`\\s+(note)\\s+${NAME}\\s+(?:(-)(?=\\s*$)|${TEXT})`, ['word', 'node', 'word', 'text']],
-    [`\\s+(${oneOf(PART_EVENT_WORDS)})((?:\\s+${LISTED})+)`, ['word', NODES]],
+    [`\\s+(zoom)\\s+(-)(?=\\s*$)`, ['word', 'word']],
+    // `zoom` may not list "-" first: that is a mistake, as `zoom - x` is.
+    [`\\s+(zoom)(?!\\s+-(?:\\s|$))((?:\\s+${LISTED})+)`, ['word', NODES]],
+    [`\\s+(${oneOf(PART_EVENT_WORDS.filter((w) => w !== 'zoom'))})((?:\\s+${LISTED})+)`, ['word', NODES]],
     [`\\s+${ITEM}\\s+(${oneOf(ITEM_EVENT_FORMS.label)})\\s+${TEXT}`, ['item', 'word', 'text']],
     [`\\s+${ITEM}\\s+(${oneOf(ITEM_EVENT_FORMS.mark)})`, ['item', 'word']],
     [`\\s+${ITEM}\\s+(${oneOf(ITEM_EVENT_FORMS.tone)})\\s+${WORD}`, ['item', 'word', 'value']],

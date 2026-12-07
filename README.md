@@ -51,7 +51,7 @@ More examples are in [`examples/`](./examples/).
 - **Still plain Mermaid.** The script is comment lines, so GitHub, GitLab and editors draw the same source as an ordinary static diagram, with no errors.
 - **31 types of diagram.** Flowcharts and state diagrams, sequence diagrams and Gantt charts, mindmaps and C4 diagrams, pie charts and Sankey diagrams: every type Mermaid draws but info, ZenUML and railroad diagrams.
 - **One line to add.** Put one `<script>` tag after Mermaid, or change one import with npm; diagrams Mermaid draws from then on get the controls.
-- **Parts appear when they are needed.** `focus` lights parts for one step, `spotlight` lights them and dims the rest, `show` and `hide` bring them in and take them away, and `@hide` keeps them out of the first picture. Parts are named by their ID, their text in quotes (`"Make tea"`) or their number (`#3`).
+- **Parts appear when they are needed.** `focus` lights parts for one step, `spotlight` lights them and dims the rest, `zoom` moves the view to them in a large diagram, `show` and `hide` bring them in and take them away, and `@hide` keeps them out of the first picture. Parts are named by their ID, their text in quotes (`"Make tea"`) or their number (`#3`).
 - **Mistakes listed, not hidden.** A wrong script line is listed under its diagram with its line number, and a diagram that cannot be animated is left as Mermaid drew it.
 - **Keyboard and reduced motion.** The arrow keys, Space and Home step through a focused diagram, and with reduced motion each step is shown finished, without the movement.
 - **Mermaid 11 and 12.** Tested against the lowest supported and the newest release of each series.
@@ -228,6 +228,7 @@ The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` 
 | Note | `note x <text>` / `note x -` | Changes or removes the text under x |
 | Light | `focus x [y…]` | Lights parts for this step only |
 | Spotlight | `spotlight x [y…]` | Lights parts for this step only, and dims every part that is not lit (and the lines between them) |
+| Zoom | `zoom x [y…]` / `zoom -` | Moves the view to the parts from this step on, or back to the whole diagram |
 | Show | `show x [y…]` | Shows hidden parts from this step on; they fade in and are lit during the step |
 | Hide | `hide x [y…]` | Hides parts from this step on; they fade out |
 
@@ -238,7 +239,7 @@ Items follow Mermaid's edge between two nodes, in either direction; without an e
 In a sequence diagram an item rides a message: `A -> #3` sends A along the third message (`#n` counts the messages in the order written), `A -> #3 not #4` leaves message 4 dashed with an ×, `A ~> #3` rides it and comes back, `A copy B -> #3` sends a copy, and `A at <participant>` puts A at a participant. An item can ride a message only from the participant it is at (`wrong-sender` otherwise); `@cap` and `busy` cannot be used. See [the sequence diagram page](https://mermaid-stepper.koeda.me/diagrams/sequence).
 
 <!-- list: node-event-words -->
-The words `busy`, `flag`, `note`, `focus`, `spotlight`, `show` and `hide` start events about parts, so they cannot be item IDs.
+The words `busy`, `flag`, `note`, `focus`, `spotlight`, `zoom`, `show` and `hide` start events about parts, so they cannot be item IDs.
 
 When a node has the same ID as an event word (for example a node called `ok`), split "appear and move" into `A at ok` and `A -> y`. The full syntax, with every value range, is in [docs/syntax.md](./docs/syntax.md).
 
@@ -307,8 +308,8 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Characters in one script line, or in one event given to `push()` | 2,000 |
 | Characters of all the text given to `push()`, added up | 50,000 |
 | Free places from `@cap`, added up over the nodes | 1,000 |
-| Parts named in one `focus`, `spotlight`, `show`, `hide` or `@hide` line (a range counts as one) | 100 |
-| Parts named in all the `focus`, `spotlight`, `show`, `hide` and `@hide` lines and pushed steps, a range counting the parts it reaches (told once the diagram is drawn) | 1,000,000 |
+| Parts named in one `focus`, `spotlight`, `zoom`, `show`, `hide` or `@hide` line (a range counts as one) | 100 |
+| Parts named in all the `focus`, `spotlight`, `zoom`, `show`, `hide` and `@hide` lines and pushed steps, a range counting the parts it reaches (told once the diagram is drawn) | 1,000,000 |
 
 However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick. The flows of a Sankey diagram are the one exception: their points are worked out from the curve, 8 to 48 for a flow, when they are first needed.
 

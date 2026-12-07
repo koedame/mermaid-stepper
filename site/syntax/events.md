@@ -257,7 +257,7 @@ flowchart LR
 
 ## Lighting, showing and hiding
 
-`focus`, `spotlight`, `show` and `hide` take parts, not items, and no text: a word after the parts is another part. Several parts can be written in one line, and where several are listed, a range such as `#3..#5` is allowed.
+`focus`, `spotlight`, `zoom`, `show` and `hide` take parts, not items, and no text: a word after the parts is another part. Several parts can be written in one line, and where several are listed, a range such as `#3..#5` is allowed.
 
 ### Light
 
@@ -290,6 +290,40 @@ pie title Support tickets in March
   %% @step Two more: billing and the app
   %% @do spotlight #2 #3
 ```
+
+### Zoom
+
+<!-- @row events: Zoom -->
+
+In a large drawing a lit part is still small. `zoom` moves the view to the parts it names, from that step on, and `zoom -` goes back to the whole diagram. Items, notes and outlines are drawn with the diagram, so they move and scale with it. Nothing is lit by `zoom`: write a `focus` or a `spotlight` beside it.
+
+```mermaid
+mindmap
+  root((Launch a podcast))
+    eq[Equipment]
+      mic[Microphone]
+      head[Headphones]
+      mixer[Mixer]
+    plan[Planning]
+      topics[Topics]
+      guests[Guests]
+      format[Format]
+    pub[Publishing]
+      host[Hosting]
+      feed[RSS feed]
+      art[Cover art]
+
+  %% @step Equipment: what to record with
+  %% @do zoom eq mic head mixer
+  %% @do focus mic
+  %% @step Publishing: where the files live
+  %% @do zoom pub host feed art
+  %% @do focus feed
+  %% @step Back to the whole map
+  %% @do zoom -
+```
+
+The view has the shape of the whole diagram, so the diagram keeps the room the page has made for it. What lies outside the view is not seen, so an item that moves to a part outside it is cut off: name that part in the `zoom` line too. With reduced motion the view changes at once, and the overview and the Mermaid view show the whole diagram.
 
 ### Show
 

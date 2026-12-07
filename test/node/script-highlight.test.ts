@@ -53,6 +53,7 @@ function eventKinds(event: ScriptEvent, words: string[]): Kind[] {
     case 'flag': return words.length === 3 ? ['word', 'node', 'word'] : ['word', 'node'];
     case 'note': return event.text === null ? ['word', 'node', 'word'] : ['word', 'node', ...rest(2, 'text')];
     case 'focus':
+    case 'zoom': return event.parts.length === 0 ? ['word', 'word'] : ['word', ...rest(1, 'node')];
     case 'spotlight':
     case 'show':
     case 'hide': return ['word', ...rest(1, 'node')];

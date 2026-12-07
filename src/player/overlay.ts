@@ -50,6 +50,15 @@ const CROSS_HALF: Point = [9, 11];
 const FADE_IN = 0.3;
 /** A part that is hidden fades out between these points of its step, as an item that ends does. */
 const FADE_OUT: [number, number] = [0.5, 0.75];
+/** How far into a step the view has finished moving when the step has a `zoom` (items start to move at `DEPART`, and arrive at `ARRIVE`). */
+const ZOOM_DONE = 0.5;
+/** The room a zoomed view keeps round the parts it holds: this share of the longer side of their box, and at least this many units of the drawing. */
+const ZOOM_MARGIN = 0.12;
+const ZOOM_MIN_MARGIN = 16;
+/** The parts a view is zoomed to when it is the whole diagram. */
+const WHOLE: readonly string[] = [];
+type View = [x: number, y: number, w: number, h: number];
+
 /** The parts lit before the first step: none, the same list on every frame. */
 const NONE_LIT: readonly string[] = [];
 /**
@@ -254,6 +263,10 @@ export class Overlay {
   private dimmedFor: StepPlan | null = null;
   private dimStyle: SVGStyleElement | null = null;
   private dimOpacity = '1';
+  /** The viewBox the picture has when it is not zoomed (the drawing's own, widened for the items), or `null` when the drawing has none, and so cannot be zoomed. */
+  private whole: View | null = null;
+  /** The view each `zoom` is zoomed to, by the parts it names. */
+  private views = new WeakMap<readonly string[], View>();
   /** The outlines shown now, with the style each has, and the parts and tone they were shown for. */
   private shownOutlines = new Map<string, { style: string; fade: string | null }>();
   private litFor: { keys: readonly string[]; tone: number; before: World; after: World; phase: string } | null = null;
@@ -597,6 +610,62 @@ export class Overlay {
     }
   }
 
+  /** Tells the overlay the viewBox the drawing has when it is not zoomed; the player gives it each time it has set it. */
+  setWholeView(view: View | null): void {
+    this.whole = view;
+    this.views = new WeakMap();
+  }
+
+  /**
+   * The view that holds the parts named by a `zoom`: the box round them with some room, made the
+   * shape of the whole drawing (so the drawing keeps the height the page has made room for) and
+   * kept inside it. The whole drawing when no part has a box, or when the view would be as large.
+   */
+  private viewOf(parts: readonly string[]): View {
+    const whole = this.whole as View;
+    if (parts.length === 0) return whole;
+    const known = this.views.get(parts);
+    if (known) return known;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const key of parts) {
+      const b = this.parts.get(key)?.box;
+      if (!b || ![b.x0, b.y0, b.x1, b.y1].every(Number.isFinite)) continue;
+      x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1);
+    }
+    let view = whole;
+    if (x0 <= x1 && y0 <= y1) {
+      const [wx, wy, ww, wh] = whole;
+      const room = Math.max(ZOOM_MIN_MARGIN, ZOOM_MARGIN * Math.max(x1 - x0, y1 - y0));
+      let w = x1 - x0 + 2 * room;
+      let h = y1 - y0 + 2 * room;
+      if (w / h < ww / wh) w = (h * ww) / wh;
+      else h = (w * wh) / ww;
+      if (w < ww && h < wh) {
+        const x = Math.max(wx, Math.min(wx + ww - w, (x0 + x1) / 2 - w / 2));
+        const y = Math.max(wy, Math.min(wy + wh - h, (y0 + y1) / 2 - h / 2));
+        view = [x, y, w, h];
+      }
+    }
+    this.views.set(parts, view);
+    return view;
+  }
+
+  /**
+   * Sets the viewBox between the views of two steps: the size changes by the same factor at each
+   * moment (so that a view that holds more of the drawing is not left behind), the centre in a line.
+   */
+  private moveView(from: readonly string[], to: readonly string[], u: number): void {
+    if (!this.whole) return;
+    const a = this.viewOf(from);
+    const b = this.viewOf(to);
+    const w = a === b ? a[2] : Math.exp(Math.log(a[2]) * (1 - u) + Math.log(b[2]) * u);
+    const h = (w * this.whole[3]) / this.whole[2];
+    const cx = (a[0] + a[2] / 2) * (1 - u) + (b[0] + b[2] / 2) * u;
+    const cy = (a[1] + a[3] / 2) * (1 - u) + (b[1] + b[3] / 2) * u;
+    const written = `${cx - w / 2} ${cy - h / 2} ${w} ${h}`;
+    if (this.svg.getAttribute('viewBox') !== written) this.svg.setAttribute('viewBox', written);
+  }
+
   /** The box that holds everything the overlay may draw, in SVG coordinates. */
   extent(): Box {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -639,6 +708,7 @@ export class Overlay {
       this.setHighlight('');
       this.mark(null, 1, 1);
       this.dim(undefined, 1);
+      this.moveView(WHOLE, WHOLE, 1);
     }
   }
 
@@ -646,6 +716,7 @@ export class Overlay {
   remove(): void {
     this.mark(null, 1, 1);
     this.dim(undefined, 1);
+    this.moveView(WHOLE, WHOLE, 1);
     this.group.remove();
   }
 
@@ -1104,6 +1175,9 @@ export class Overlay {
 
     this.layers.badges.replaceChildren();
     if (overview !== null) this.drawBadges(overview);
+    // The view moves to where the step's `zoom` says during the first part of the step; the overview shows the whole diagram.
+    if (overview !== null) this.moveView(WHOLE, WHOLE, 1);
+    else this.moveView(before.zoom, after.zoom, ease(clamp01(t / ZOOM_DONE)));
   }
 
   /** The parts lit during a step: those it takes part in, and the frames and bars round the messages items ride in it. */
