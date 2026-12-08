@@ -847,6 +847,17 @@ for (const address of ['/', '/syntax/', '/examples/', '/playground', '/no-such-p
   }
   await page.close();
   await ctx.close();
+  // On a phone the entry does not widen the page, and its link can be reached.
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const { page: small } = await open(phone, '/');
+  const fit = await small.evaluate(() => {
+    const more = document.querySelector('a.ms-agents-more')?.getBoundingClientRect();
+    return { overflow: document.documentElement.scrollWidth > window.innerWidth, linkWidth: more?.width ?? 0, linkRight: more?.right ?? 0 };
+  });
+  if (fit.overflow) problems.push(`${where}: on a 390 px screen the home page is wider than the screen`);
+  if (fit.linkWidth === 0 || fit.linkRight > 390) problems.push(`${where}: on a 390 px screen the link to the page for AI agents is not on the screen`);
+  await small.close();
+  await phone.close();
 }
 
 // The pointer moved onto a node of each diagram and off it again: Mermaid's own handlers for that (its
