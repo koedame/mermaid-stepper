@@ -77,6 +77,7 @@ describe('the endpoint of the website at /mcp, on the plain HTTP side', () => {
   test('when the request carries no cookies or credentials, every answer is still marked not to be stored and sent with the security headers', async () => {
     const { response } = await post({ jsonrpc: '2.0', id: 1, method: 'ping' });
     expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Access-Control-Allow-Origin')).toBe('*');
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');
     expect(response.headers.get('Content-Security-Policy')).toMatch(/default-src 'none'/);
     expect(response.headers.get('Strict-Transport-Security')).toMatch(/max-age=/);
@@ -92,6 +93,7 @@ describe('the endpoint of the website at /mcp, on the plain HTTP side', () => {
     ['http://localhost:6274', true],
     ['http://127.0.0.1:8799', true],
     ['http://evil.example', false],
+    ['null', false],
     ['file://', false],
     ['not a url', false],
     ['https://example.com/path', false],
