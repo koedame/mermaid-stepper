@@ -20,7 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        # A pull request runs the newest Node only; every push to main runs both supported versions.
+        node: ${{ github.event_name == 'pull_request' && fromJSON('[24]') || fromJSON('[22, 24]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,7 +67,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        # A pull request runs the newest Node only; every push to main runs both supported versions.
+        node: ${{ github.event_name == 'pull_request' && fromJSON('[24]') || fromJSON('[22, 24]') }}
         # One job per project: each supported Mermaid version, the tests that compare versions,
         # and the main tests in Firefox and WebKit.
         project: ${{ fromJSON(needs.projects.outputs.list) }}
