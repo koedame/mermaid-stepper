@@ -32,7 +32,7 @@ How each agent installs the skill:
 |---|---|
 | Claude Code | `claude plugin marketplace add koedame/mermaid-stepper`, then `claude plugin install mermaid-stepper@mermaid-stepper` |
 | Codex (CLI, IDE extension) | `codex plugin marketplace add koedame/mermaid-stepper`, then `codex plugin add mermaid-stepper@mermaid-stepper` |
-| Gemini CLI | `gemini extensions install https://github.com/koedame/mermaid-stepper` (the skill and the server together) |
+| Gemini CLI | `gemini extensions install https://github.com/koedame/mermaid-stepper --ref main` (the skill and the server together) |
 | GitHub Copilot CLI | `copilot plugin marketplace add koedame/mermaid-stepper`, then `copilot plugin install mermaid-stepper@mermaid-stepper` |
 | VS Code (GitHub Copilot) | `npx skills add koedame/mermaid-stepper -a github-copilot` |
 | Cursor | `npx skills add koedame/mermaid-stepper -a cursor` |
