@@ -26,7 +26,7 @@ export const AGENT_ROWS: AgentRow[] = [
   {
     agent: 'Gemini CLI',
     mcp: `\`gemini mcp add --scope user --transport http mermaid-stepper ${MCP_URL}\``,
-    skill: `\`gemini extensions install ${REPO_URL}\` (the skill and the server together)`,
+    skill: `\`gemini extensions install ${REPO_URL} --ref main\` (the skill and the server together)`,
   },
   {
     agent: 'GitHub Copilot CLI',

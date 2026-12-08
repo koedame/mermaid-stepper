@@ -87,7 +87,7 @@ Pick your agent; each row is meant to be copied as it stands.
 |---|---|
 | Claude Code | `claude plugin marketplace add koedame/mermaid-stepper`, then `claude plugin install mermaid-stepper@mermaid-stepper` |
 | Codex (CLI, IDE extension) | `codex plugin marketplace add koedame/mermaid-stepper`, then `codex plugin add mermaid-stepper@mermaid-stepper` |
-| Gemini CLI | `gemini extensions install https://github.com/koedame/mermaid-stepper` (the skill and the server together) |
+| Gemini CLI | `gemini extensions install https://github.com/koedame/mermaid-stepper --ref main` (the skill and the server together) |
 | GitHub Copilot CLI | `copilot plugin marketplace add koedame/mermaid-stepper`, then `copilot plugin install mermaid-stepper@mermaid-stepper` |
 | VS Code (GitHub Copilot) | `npx skills add koedame/mermaid-stepper -a github-copilot` |
 | Cursor | `npx skills add koedame/mermaid-stepper -a cursor` |
@@ -95,6 +95,8 @@ Pick your agent; each row is meant to be copied as it stands.
 | OpenCode | `npx skills add koedame/mermaid-stepper -a opencode` |
 | Claude Desktop, claude.ai | Zip the `skills/mermaid-stepper` folder; Customize, Skills, upload the zip |
 | Any other agent | `npx skills add koedame/mermaid-stepper` asks which agents to install for; or copy `skills/mermaid-stepper` to `~/.agents/skills/` |
+
+Gemini CLI installs the latest release of an extension unless it is given a ref, so `--ref main` takes the files of the main branch; drop it once the latest release has `gemini-extension.json`.
 
 - **Skill, by hand:** [`skills/mermaid-stepper/`](./skills/mermaid-stepper/SKILL.md) covers how to design a diagram, the syntax in short, how to put it on a page, and how to check a script with `parse()`. Copy the `skills/mermaid-stepper` folder into the folder your agent loads skills from: `~/.agents/skills/` is read by Codex, Gemini CLI, Cursor, GitHub Copilot, OpenCode and Windsurf, and Claude Code reads `~/.claude/skills/`. The folder works on its own: its links go to the repository.
 - [`docs/syntax.md`](./docs/syntax.md) has the whole syntax on one page, and [`llms.txt`](./llms.txt) points to these files and the examples. The skill, the syntax page and `llms.txt` are also in the npm package.
