@@ -59,9 +59,34 @@ jobs:
           list=$(npx playwright test --list --reporter=json | node -e 'let s = ""; process.stdin.on("data", (c) => (s += c)).on("end", () => console.log(JSON.stringify(JSON.parse(s).config.projects.map((p) => ({ name: p.name, browser: p.metadata.browser })))))')
           echo "list=$list" >> "$GITHUB_OUTPUT"
 
+  # A push to main whose tree is the tree a pull request already passed the browser tests on (the pull
+  # request was up to date with main when it was merged) does not run them again.
+  reuse:
+    name: Look for a pull request that passed the browser tests on this tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      same: ${{ steps.look.outputs.same }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - id: look
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/find-passed-pull-request.mjs
+
   browser:
     name: Browser tests (Node ${{ matrix.node }}, ${{ matrix.project.name }})
-    needs: projects
+    needs: [projects, reuse]
+    if: needs.reuse.outputs.same != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -87,9 +112,26 @@ jobs:
         env:
           BROWSER: ${{ matrix.project.browser }}
         run: npx playwright install --with-deps "$BROWSER"
+      # The pictures that three tests compare against (the script file of 0.3.0 as published, and
+      # Mermaid alone drawing the examples) do not change from run to run: they are kept, by what they
+      # are made from, and the tests read them instead of drawing them. A test that finds a difference
+      # draws the baseline again, so a stale file cannot hide one.
+      - name: Hash what the kept pictures are made from
+        id: kept
+        run: |
+          echo "tools=${{ hashFiles('package-lock.json', 'playwright.config.ts', 'test/e2e/same-as-0.3.spec.ts', 'test/e2e/script-placed.spec.ts', 'test/e2e/every-kind-plain.spec.ts', 'test/e2e/support/**') }}" >> "$GITHUB_OUTPUT"
+          echo "sources=${{ hashFiles('examples/**', 'README.md', 'docs/syntax.md', 'skills/**/SKILL.md', 'site/diagrams/*.md') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore the kept pictures
+        if: startsWith(matrix.project.name, 'mermaid-')
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .baseline-cache
+          key: e2e-baseline-${{ matrix.project.name }}-${{ steps.kept.outputs.tools }}-${{ steps.kept.outputs.sources }}
+          restore-keys: e2e-baseline-${{ matrix.project.name }}-${{ steps.kept.outputs.tools }}-
       - name: Browser tests
         env:
           PROJECT: ${{ matrix.project.name }}
+          MS_BASELINE_CACHE: ${{ github.workspace }}/.baseline-cache
         run: npx playwright test --project "$PROJECT"
       - name: Upload the Playwright report
         if: failure()
