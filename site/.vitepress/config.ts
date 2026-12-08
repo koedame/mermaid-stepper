@@ -31,6 +31,10 @@ export default defineConfig({
   cleanUrls: true,
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', href: '/favicon.svg' }],
+    // Google Search reads no SVG icon: it needs a raster one (PNG or ICO) of 48 px or more in a square, so it gets a PNG
+    // next to the SVG. The browsers keep the SVG for their tabs; iOS takes the touch icon.
+    ['link', { rel: 'icon', type: 'image/png', sizes: '192x192', href: '/icon-192.png' }],
+    ['link', { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }],
     ['meta', { name: 'theme-color', content: '#2c6cb0' }],
   ],
   sitemap: { hostname: SITE_URL },
