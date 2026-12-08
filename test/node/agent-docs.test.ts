@@ -10,6 +10,9 @@ import { DIRECTIVES, EFFECTS, ERROR_KINDS, ITEM_EVENT_WORDS, NODE_EVENT_WORDS, O
 import { LIMITS } from '../../src/script/types.js';
 import { DIAGRAM_POINTS, EDGE_POINTS } from '../../src/diagram/read.js';
 import { KIND_WORDS } from '../../src/script/kinds.js';
+import { MCP_ADD, PLUGIN_ADD, PLUGIN_INSTALL } from '../../site/.vitepress/llms-text.js';
+import { SITE_URL } from '../../site/.vitepress/site.js';
+import { TOOLS } from '../../site/worker/catalog.js';
 import { codeBlocks, markedLists, markedTableRows, relativeLinks } from '../support/markdown.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -222,5 +225,58 @@ describe('documents for AI agents', () => {
         expect(found, `${file}: ${link} is in the package`).toBe(true);
       }
     }
+  });
+});
+
+/** The way in for AI agents: the lines a reader copies must be what the server and the plugin really are. */
+describe('the way in for AI agents', () => {
+  const readme = read('README.md');
+  const entry = read('site/.vitepress/theme/components/AgentEntry.vue');
+  const marketplace = JSON.parse(read('.claude-plugin/marketplace.json')) as { name: string; plugins: { name: string; source: string }[] };
+  const plugin = JSON.parse(read('.claude-plugin/plugin.json')) as { name: string };
+  const wrangler = read('site/wrangler.jsonc');
+
+  test('when the README is read, its second section is For AI agents, and the line of links at the top has it', () => {
+    const headings = [...readme.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
+    expect(headings[1]).toBe('For AI agents');
+    expect(readme.split('\n').find((l) => l.startsWith('[Website]'))).toContain('[For AI agents](#for-ai-agents)');
+  });
+
+  test('when the README, the home page and llms.txt give the lines to add the server and the skill, they are the same lines, and the server is the one the site runs at /mcp', () => {
+    expect(MCP_ADD).toBe(`claude mcp add --transport http mermaid-stepper ${SITE_URL}/mcp`);
+    for (const [name, text] of [['README.md', readme], ['llms.txt', read('llms.txt')]] as const) {
+      for (const line of [MCP_ADD, PLUGIN_ADD, PLUGIN_INSTALL]) expect(text, `${name} has: ${line}`).toContain(line);
+    }
+    expect(entry).toContain(`const MCP_URL = '${SITE_URL}/mcp';`);
+    expect(entry).toContain('claude mcp add --transport http mermaid-stepper ${MCP_URL}');
+    expect(entry).toContain(PLUGIN_ADD);
+    expect(entry).toContain(PLUGIN_INSTALL);
+    expect(read('site/index.md')).toContain('<AgentEntry />');
+    expect(entry).toContain('href="/reference/ai-agents"');
+    expect(existsSync(path.join(ROOT, 'site/reference/ai-agents.md'))).toBe(true);
+  });
+
+  test('when the plugin is read, the plugin install line names a plugin the marketplace has, in the repository root where the skills are', () => {
+    expect(PLUGIN_INSTALL).toBe(`claude plugin install ${plugin.name}@${marketplace.name}`);
+    expect(marketplace.plugins.map((p) => p.name)).toContain(plugin.name);
+    expect(marketplace.plugins.find((p) => p.name === plugin.name)?.source).toBe('./');
+    expect(existsSync(path.join(ROOT, SKILL))).toBe(true);
+    expect(PLUGIN_ADD).toBe('claude plugin marketplace add koedame/mermaid-stepper');
+  });
+
+  test('when the README and llms.txt name the tools of the server, each is a tool the server has, and every tool is named', () => {
+    const names = TOOLS.map((t) => t.name);
+    expect(names).toEqual(['search', 'get_page', 'list_pages', 'check_script']);
+    for (const text of [readme, read('llms.txt')]) for (const name of names) expect(text, name).toContain(name);
+  });
+
+  test('when the site is deployed, the Worker answers /mcp first and reaches the static files through the ASSETS binding', () => {
+    expect(wrangler).toMatch(/"main"\s*:\s*"\.\/worker\/index\.js"/);
+    expect(wrangler).toMatch(/"run_worker_first"\s*:\s*\["\/mcp"\]/);
+    expect(wrangler).toMatch(/"binding"\s*:\s*"ASSETS"/);
+    // The limits: the body (check_script takes 50,000 characters, at most 4 bytes each) and calls from one address.
+    expect(Number(/"MCP_MAX_BODY_BYTES"\s*:\s*"(\d+)"/.exec(wrangler)?.[1])).toBeGreaterThanOrEqual(LIMITS.sourceLength * 4);
+    expect(wrangler).toMatch(/"name"\s*:\s*"MCP_RATE_LIMITER"[^}]*"limit"\s*:\s*60\s*,\s*"period"\s*:\s*60/);
+    expect(wrangler).toMatch(/"workers_dev"\s*:\s*false/);
   });
 });

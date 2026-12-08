@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { loadTiles } from './diagram-tiles.ts';
 import { loadExamples } from './examples.ts';
+import { MCP_ADD, PLUGIN_ADD, PLUGIN_INSTALL } from './llms-text.ts';
 import { SITE_URL } from './site.ts';
 
 /** The Markdown each page was rendered from, by the page's file (`guide/getting-started.md`). Filled while the pages are rendered. */
@@ -31,6 +32,20 @@ function codeFile(spec: string, pageDir: string): string {
   return `\`\`\`${LANGUAGES[path.extname(file)] ?? ''}\n${body.replace(/\n+$/, '')}\n\`\`\``;
 }
 
+/** The way in for AI agents of the home page (components/AgentEntry.vue), as Markdown. */
+function agentEntryMarkdown(): string {
+  return [
+    '## For AI agents',
+    '',
+    `Read the documentation and check a script from your agent: a read-only MCP server at ${SITE_URL}/mcp (no sign-in), and the skill.`,
+    '',
+    `- MCP server: \`${MCP_ADD}\``,
+    `- Skill for Claude Code: \`${PLUGIN_ADD}\` then \`${PLUGIN_INSTALL}\``,
+    `- [More for AI agents](${SITE_URL}/reference/ai-agents)`,
+    '',
+  ].join('\n');
+}
+
 /** The text between code blocks, written as Markdown. */
 function proseToMarkdown(text: string, pageDir: string): string {
   const examples = loadExamples();
@@ -44,7 +59,8 @@ function proseToMarkdown(text: string, pageDir: string): string {
       if (!e) throw new Error(`no example "${id}"`);
       return `${e.kind} · ${e.shape} · ${e.steps} steps. The source is in [${e.file}](https://github.com/koedame/mermaid-stepper/blob/main/${e.file}).`;
     })
-    .replace(/<section class="ms-hero"[\s\S]*?<\/section>/g, '')
+    // The hero is a picture and buttons; what it holds for an agent (the way in for AI agents) stays, as text.
+    .replace(/<section class="ms-hero"[\s\S]*?<\/section>/g, (hero) => (/<AgentEntry\s*\/>/.test(hero) ? agentEntryMarkdown() : ''))
     // The key to the colours of the code, which the Markdown version does not have.
     .replace(/<ScriptColours\s*\/>/g, '')
     .replace(/<ClientOnly>[\s\S]*?<\/ClientOnly>/g, `The playground is an editor that runs in a browser. Open it at [the playground](${SITE_URL}/playground).`)

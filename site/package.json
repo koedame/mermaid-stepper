@@ -7,7 +7,8 @@
     "dev": "vitepress dev",
     "build": "vitepress build",
     "serve": "node scripts/serve.mjs",
-    "check:links": "node scripts/check-links.mjs",
+    "check:links": "node scripts/check-links.mjs && node scripts/check-mcp-data.mjs",
+    "check:mcp": "node scripts/check-mcp-data.mjs",
     "check:pages": "node scripts/check-pages.mjs",
     "measure:playground": "node scripts/measure-playground.mjs",
     "measure:figures": "node scripts/measure-figures.mjs"
