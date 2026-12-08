@@ -18,6 +18,7 @@ description: Step-by-step animation for Mermaid diagrams, written as plain Merma
 <img class="ms-hero-light" src="/images/hero-light.gif" width="1440" height="741" loading="lazy" alt="A flowchart of a queue in front of a worker, stepped through: requests move along the arrows into a queue with three places, one is turned away when the queue is full, and finished work moves on to Done">
 <img class="ms-hero-dark" src="/images/hero-dark.gif" width="1440" height="741" loading="lazy" alt="A flowchart of a queue in front of a worker, stepped through: requests move along the arrows into a queue with three places, one is turned away when the queue is full, and finished work moves on to Done">
 </div>
+<AgentEntry />
 </section>
 
 <DiagramTiles />
@@ -77,6 +78,7 @@ With npm, there are two more ways, and a way for diagrams drawn from a string: s
 - [Designing a diagram](/guide/design) is about making the motion say something.
 - [Syntax](/syntax/) has every directive and event, each with a diagram that plays.
 - The [playground](/playground) draws what you type, and lists the mistakes as you go.
+- [For AI agents](/reference/ai-agents) has the MCP server and the skill, and how to check a script from an agent.
 - [How it works](/guide/how-it-works) shows, with diagrams that play, what mermaid-stepper does with the diagrams Mermaid draws.
 
 </main>

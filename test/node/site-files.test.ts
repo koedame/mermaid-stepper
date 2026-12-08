@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { llmsText } from '../../site/.vitepress/llms-text.js';
+import { llmsText, MCP_ADD, PLUGIN_ADD, PLUGIN_INSTALL } from '../../site/.vitepress/llms-text.js';
 import { REPO_URL, SITE_URL, TAGLINE } from '../../site/.vitepress/site.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
@@ -44,7 +44,7 @@ describe('llms.txt of the website', () => {
 
   test('when llms.txt is made from the pages of every section, it links each page, with its description, under the heading of its section, in the order of the sections', () => {
     const headings = lines.filter((l) => l.startsWith('## '));
-    expect(headings).toEqual(['## Guide', '## Syntax', '## Diagrams', '## Examples', '## Playground', '## Reference', '## Source files']);
+    expect(headings).toEqual(['## For AI agents', '## Guide', '## Syntax', '## Diagrams', '## Examples', '## Playground', '## Reference', '## Source files']);
     for (const p of pages) expect(lines, p.url).toContain(`- [${p.title}](${p.url}): ${p.description}`);
     const under = (heading: string) => {
       const from = lines.indexOf(heading) + 1;
@@ -65,7 +65,18 @@ describe('llms.txt of the website', () => {
     ]);
   });
 
+  test('when llms.txt is made, the paragraph that says what the library is is followed at once by the entry for AI agents: the MCP server, the plugin lines and the page that explains them', () => {
+    const paragraph = lines.findIndex((l) => l.startsWith('mermaid-stepper is a JavaScript library.'));
+    expect(lines.slice(paragraph + 1).find((l) => l.startsWith('## '))).toBe('## For AI agents');
+    const entry = lines.slice(lines.indexOf('## For AI agents') + 1, lines.indexOf('## Guide')).filter((l) => l.startsWith('- '));
+    expect(entry[0]).toContain(`](${SITE_URL}/mcp)`);
+    expect(entry[0]).toContain(`\`${MCP_ADD}\``);
+    expect(entry[1]).toContain(PLUGIN_ADD);
+    expect(entry[1]).toContain(PLUGIN_INSTALL);
+    expect(entry.some((l) => l.includes(`](${SITE_URL}/reference/ai-agents)`))).toBe(true);
+  });
+
   test('when a section has no page, llms.txt has no heading for it', () => {
-    expect(llmsText([page('guide/', 'design')]).split('\n').filter((l) => l.startsWith('## '))).toEqual(['## Guide', '## Source files']);
+    expect(llmsText([page('guide/', 'design')]).split('\n').filter((l) => l.startsWith('## '))).toEqual(['## For AI agents', '## Guide', '## Source files']);
   });
 });

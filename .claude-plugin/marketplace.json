@@ -1,0 +1,16 @@
+{
+  "name": "mermaid-stepper",
+  "owner": {
+    "name": "koedame"
+  },
+  "metadata": {
+    "description": "The mermaid-stepper skill for AI agents: how to design a diagram, write its script, put it on a page and check it."
+  },
+  "plugins": [
+    {
+      "name": "mermaid-stepper",
+      "source": "./",
+      "description": "Design, write and check step-by-step Mermaid diagrams: the mermaid-stepper skill, with the whole script syntax and examples."
+    }
+  ]
+}

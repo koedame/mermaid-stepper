@@ -257,7 +257,7 @@ flowchart LR
 
 ## Lighting, showing and hiding
 
-`focus`, `spotlight`, `zoom`, `show` and `hide` take parts, not items, and no text: a word after the parts is another part. Several parts can be written in one line, and where several are listed, a range such as `#3..#5` is allowed.
+`focus`, `spotlight`, `zoom`, `show` and `hide` take parts, not items, and no text: a word after the parts is another part. Several parts can be written in one line, and where several are listed, a range such as `#2..#4` is allowed.
 
 ### Light
 

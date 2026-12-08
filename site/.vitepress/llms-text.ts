@@ -1,5 +1,10 @@
 // /llms.txt (llmstxt.org) of the website, made from the pages the build wrote (build-end.ts).
+import { mcpTable, skillTable } from './agent-install.js';
 import { REPO_URL, SITE_URL, TAGLINE } from './site.js';
+
+export const MCP_ADD = `claude mcp add --transport http mermaid-stepper ${SITE_URL}/mcp`;
+export const PLUGIN_ADD = 'claude plugin marketplace add koedame/mermaid-stepper';
+export const PLUGIN_INSTALL = 'claude plugin install mermaid-stepper@mermaid-stepper';
 
 export interface Page {
   url: string;
@@ -25,6 +30,20 @@ export function llmsText(pages: Page[]): string {
     '',
     'mermaid-stepper is a JavaScript library. You write an ordinary Mermaid diagram (31 types can be animated, every type Mermaid draws but info, ZenUML and railroad diagrams; the Diagram types page lists them), then a script for the animation in comment lines that start with `%% @`; Mermaid still draws the same source as a static diagram anywhere else. The whole script syntax on one Markdown page, a skill for AI agents and the example sources are in the repository and the npm package.',
     'Every page below is also a Markdown file: add `.md` to its address (a page whose address ends in `/` is its `index.md`).',
+    '',
+    '## For AI agents',
+    '',
+    `- [MCP server](${SITE_URL}/mcp): read-only, no sign-in, Streamable HTTP. Tools: search, get_page and list_pages for these pages, and check_script, which lists the mistakes of a script by line number. The skill is served as the resource skill://mermaid-stepper/SKILL.md. Add it to Claude Code with \`${MCP_ADD}\``,
+    `- [Skill for AI agents](${REPO_URL}/blob/main/skills/mermaid-stepper/SKILL.md): as a Claude Code plugin, \`${PLUGIN_ADD}\` then \`${PLUGIN_INSTALL}\``,
+    `- [For AI agents](${SITE_URL}/reference/ai-agents): the MCP server, the skill and how to check a script`,
+    '',
+    'How each agent adds the MCP server:',
+    '',
+    ...mcpTable(),
+    '',
+    'How each agent installs the skill:',
+    '',
+    ...skillTable(),
     '',
   ];
   for (const [prefix, heading] of SECTIONS) {

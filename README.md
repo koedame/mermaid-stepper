@@ -51,11 +51,55 @@ More examples are in [`examples/`](./examples/).
 - **Still plain Mermaid.** The script is comment lines, so GitHub, GitLab and editors draw the same source as an ordinary static diagram, with no errors.
 - **31 types of diagram.** Flowcharts and state diagrams, sequence diagrams and Gantt charts, mindmaps and C4 diagrams, pie charts and Sankey diagrams: every type Mermaid draws but info, ZenUML and railroad diagrams.
 - **One line to add.** Put one `<script>` tag after Mermaid, or change one import with npm; diagrams Mermaid draws from then on get the controls.
-- **Parts appear when they are needed.** `focus` lights parts for one step, `spotlight` lights them and dims the rest, `zoom` moves the view to them in a large diagram, `show` and `hide` bring them in and take them away, and `@hide` keeps them out of the first picture. Parts are named by their ID, their text in quotes (`"Make tea"`) or their number (`#3`).
+- **Parts appear when they are needed.** `focus` lights parts for one step, `spotlight` lights them and dims the rest, `zoom` moves the view to them in a large diagram, `show` and `hide` bring them in and take them away, and `@hide` keeps them out of the first picture. Parts are named by their ID, their text in quotes (`"Make tea"`) or their number (`#2`).
 - **Mistakes listed, not hidden.** A wrong script line is listed under its diagram with its line number, and a diagram that cannot be animated is left as Mermaid drew it.
 - **Keyboard and reduced motion.** The arrow keys, Space and Home step through a focused diagram, and with reduced motion each step is shown finished, without the movement.
 - **Mermaid 11 and 12.** Tested against the lowest supported and the newest release of each series.
 - **No network requests, no dependencies.** It sends nothing anywhere, and Mermaid is its only peer dependency.
+
+## For AI agents
+
+An AI agent can read the documentation and check a script without cloning anything: the website runs a read-only [MCP](https://modelcontextprotocol.io) server, and the repository is a plugin or extension, with the skill, for Claude Code, Codex, Gemini CLI, GitHub Copilot CLI and Cursor.
+
+The MCP server (Streamable HTTP, no sign-in, nothing is stored) is at `https://mermaid-stepper.koeda.me/mcp`. Its tools are `search`, `get_page` and `list_pages` for the documentation, and `check_script`, which reads the whole Mermaid source with `parse()` and lists the mistakes of its script by line number. The skill is served over MCP as the resource `skill://mermaid-stepper/SKILL.md`. `check_script` cannot see the drawing, so a node ID the diagram does not have is found only on the page, under the diagram.
+
+Pick your agent; each row is meant to be copied as it stands.
+
+**Add the MCP server**
+
+| Agent | Add the MCP server |
+|---|---|
+| Claude Code | `claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp` |
+| Codex (CLI, IDE extension) | `codex mcp add mermaid-stepper --url https://mermaid-stepper.koeda.me/mcp` |
+| Gemini CLI | `gemini mcp add --scope user --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp` |
+| GitHub Copilot CLI | In `~/.copilot/mcp-config.json`: `{"mcpServers":{"mermaid-stepper":{"type":"http","url":"https://mermaid-stepper.koeda.me/mcp","tools":["*"]}}}` |
+| VS Code (GitHub Copilot) | In `.vscode/mcp.json`: `{"servers":{"mermaid-stepper":{"type":"http","url":"https://mermaid-stepper.koeda.me/mcp"}}}` |
+| Cursor | In `.cursor/mcp.json`: `{"mcpServers":{"mermaid-stepper":{"url":"https://mermaid-stepper.koeda.me/mcp"}}}`, or open the [link that adds it](cursor://anysphere.cursor-deeplink/mcp/install?name=mermaid-stepper&config=eyJ1cmwiOiJodHRwczovL21lcm1haWQtc3RlcHBlci5rb2VkYS5tZS9tY3AifQ%3D%3D) |
+| Windsurf (Devin Desktop) | In `mcp_config.json` (`~/.codeium/windsurf/`, or `~/.config/devin/` in newer versions): `{"mcpServers":{"mermaid-stepper":{"serverUrl":"https://mermaid-stepper.koeda.me/mcp"}}}` |
+| OpenCode | `opencode mcp add mermaid-stepper --url https://mermaid-stepper.koeda.me/mcp` |
+| Claude Desktop, claude.ai | Customize, Connectors, Add custom connector; give the address https://mermaid-stepper.koeda.me/mcp |
+| ChatGPT | Plugins page, Add custom MCP server; give the address https://mermaid-stepper.koeda.me/mcp and choose no authentication |
+| Any other agent | A client that takes the address of a Streamable HTTP server: https://mermaid-stepper.koeda.me/mcp |
+
+**Install the skill**
+
+| Agent | Install the skill |
+|---|---|
+| Claude Code | `claude plugin marketplace add koedame/mermaid-stepper`, then `claude plugin install mermaid-stepper@mermaid-stepper` |
+| Codex (CLI, IDE extension) | `codex plugin marketplace add koedame/mermaid-stepper`, then `codex plugin add mermaid-stepper@mermaid-stepper` |
+| Gemini CLI | `gemini extensions install https://github.com/koedame/mermaid-stepper --ref main` (the skill and the server together) |
+| GitHub Copilot CLI | `copilot plugin marketplace add koedame/mermaid-stepper`, then `copilot plugin install mermaid-stepper@mermaid-stepper` |
+| VS Code (GitHub Copilot) | `npx skills add koedame/mermaid-stepper -a github-copilot` |
+| Cursor | `npx skills add koedame/mermaid-stepper -a cursor` |
+| Windsurf (Devin Desktop) | `npx skills add koedame/mermaid-stepper -a windsurf` |
+| OpenCode | `npx skills add koedame/mermaid-stepper -a opencode` |
+| Claude Desktop, claude.ai | Zip the `skills/mermaid-stepper` folder; Customize, Skills, upload the zip |
+| Any other agent | `npx skills add koedame/mermaid-stepper` asks which agents to install for; or copy `skills/mermaid-stepper` to `~/.agents/skills/` |
+
+Gemini CLI installs the latest release of an extension unless it is given a ref, so `--ref main` takes the files of the main branch; drop it once the latest release has `gemini-extension.json`.
+
+- **Skill, by hand:** [`skills/mermaid-stepper/`](./skills/mermaid-stepper/SKILL.md) covers how to design a diagram, the syntax in short, how to put it on a page, and how to check a script with `parse()`. Copy the `skills/mermaid-stepper` folder into the folder your agent loads skills from: `~/.agents/skills/` is read by Codex, Gemini CLI, Cursor, GitHub Copilot, OpenCode and Windsurf, and Claude Code reads `~/.claude/skills/`. The folder works on its own: its links go to the repository.
+- [`docs/syntax.md`](./docs/syntax.md) has the whole syntax on one page, and [`llms.txt`](./llms.txt) points to these files and the examples. The skill, the syntax page and `llms.txt` are also in the npm package.
 
 ## Getting started
 
@@ -104,14 +148,6 @@ bindFunctions?.(container);
 If you need to attach by hand, call `attach(container, source)`. A copy of a drawing that already has a player (in a zoom view, say) gets no player of its own. The source is found from the drawing that is put in: for the latest 100 drawings Mermaid finished from a string and the page has not put in yet, mermaid-stepper keeps the render id, the source and the text of the drawing (the returned SVG is not changed). A drawing put in takes the source kept with its id and its text, which is then used up, so drawings made under one id each get their own source, in whatever order they are put in. Two drawings under one id with the same text (sources that differ only in their `%% @` lines) cannot be told apart: the one put in takes the source of the later. When no drawing under its id has its text (the page changed the text before mermaid-stepper saw the drawing put in), it takes the source of the latest drawing under its id. A drawing without a script counts too: put in, it gets no player.
 
 A diagram that the page takes out and puts back (a tab that is detached while hidden, say) keeps its drawing, and gets a new player when it is back.
-
-## For AI agents
-
-- [`skills/mermaid-stepper/`](./skills/mermaid-stepper/SKILL.md) is a skill for AI agents: how to design a diagram, the syntax in short, how to put it on a page, and how to check a script with `parse()`. To use it, copy the `skills/mermaid-stepper` folder into the folder your agent loads skills from.
-- [`docs/syntax.md`](./docs/syntax.md) has the whole syntax on one page.
-- [`llms.txt`](./llms.txt) points to these files and the examples.
-
-All three are also in the npm package.
 
 ## Diagram types
 
