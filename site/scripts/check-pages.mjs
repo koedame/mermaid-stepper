@@ -805,6 +805,50 @@ for (const address of ['/', '/syntax/', '/examples/', '/playground', '/no-such-p
   await still.close();
 }
 
+// The way in for AI agents in the first screen of the home page: on a 1280x800 screen the address of the MCP server, the
+// line that adds it, the lines that install the skill and the link to the page for AI agents are all in view, the buttons
+// copy the lines, and the page that the link leads to is a page of the site.
+{
+  const where = '/ (the way in for AI agents)';
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const { page } = await open(ctx, '/');
+  const entry = page.locator('.ms-agents');
+  if ((await entry.count()) !== 1) problems.push(`${where}: the home page has ${await entry.count()} entries for AI agents, not 1`);
+  else {
+    const seen = await page.evaluate(() => {
+      const inView = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
+      };
+      const rows = [...document.querySelectorAll('.ms-agents-code')];
+      const more = document.querySelector('.ms-agents-more a');
+      return {
+        whole: inView(document.querySelector('.ms-agents')),
+        rows: rows.map((r) => ({ text: r.textContent, inView: inView(r) })),
+        label: document.querySelector('.ms-agents-label')?.textContent ?? '',
+        href: more?.getAttribute('href') ?? '',
+        moreInView: more ? inView(more) : false,
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+    if (!seen.whole) problems.push(`${where}: the entry for AI agents is not wholly in view in the first screen of 1280x800`);
+    if (seen.overflow) problems.push(`${where}: the home page is wider than the screen`);
+    if (!seen.label.includes('https://mermaid-stepper.koeda.me/mcp')) problems.push(`${where}: the entry does not show the address of the MCP server`);
+    if (seen.rows[0]?.text !== 'claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp') problems.push(`${where}: the first line is "${seen.rows[0]?.text}", not the line that adds the MCP server`);
+    if (!seen.rows[1]?.text.includes('claude plugin marketplace add koedame/mermaid-stepper') || !seen.rows[1]?.text.includes('claude plugin install mermaid-stepper@mermaid-stepper')) problems.push(`${where}: the second block is "${seen.rows[1]?.text}", not the lines that install the skill`);
+    if (!seen.moreInView) problems.push(`${where}: the link to the page for AI agents is not in view`);
+    if (!pages.includes(seen.href)) problems.push(`${where}: the link leads to ${seen.href}, which is not a page of the site`);
+    const buttons = page.locator('.ms-agents-copy');
+    for (let i = 0; i < (await buttons.count()); i++) {
+      await buttons.nth(i).click();
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      if (copied !== seen.rows[i]?.text) problems.push(`${where}: button ${i + 1} copied "${copied}", not the text beside it`);
+    }
+  }
+  await page.close();
+  await ctx.close();
+}
+
 // The pointer moved onto a node of each diagram and off it again: Mermaid's own handlers for that (its
 // tooltips) run, and nothing may fail in them.
 {

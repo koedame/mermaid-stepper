@@ -297,6 +297,8 @@ process.exitCode = script && errors.length === 0 ? 0 : 1;
 
 It exits with 0 only when there is a script with no mistakes. Line numbers count from the first line of the file.
 
+Where the mermaid-stepper MCP server is connected (`claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp`), its `check_script` tool does the same without a project: pass the whole Mermaid source, and it answers with the mistakes and their line numbers. It has the same blind spot as `parse()`, described next.
+
 `parse()` does not see the drawing, so it cannot find `unknown-node` (a node ID the diagram does not have), `unknown-text`, `ambiguous-text`, `ambiguous-id`, `unknown-number`, `number-unavailable` in a Gantt chart, `wrong-sender` (it does not know who sends a message) and most of `hidden-part`, nor any `unknown-item` that follows from them. Check every node ID in the script against the Mermaid code, then open the page (or ask the person to): mistakes are listed under each diagram. On a page that uses the `<script>` file, `mermaidStepper.players.flatMap((p) => p.errors)` in the console lists those of every diagram that plays; with npm, import `players` from `mermaid-stepper`.
 
 <!-- list: error-kinds -->

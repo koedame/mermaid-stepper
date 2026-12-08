@@ -667,13 +667,95 @@
 }
 @media (min-width: 960px) {
   .ms-hero {
-    grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: 48px;
-    padding: 72px 0 56px;
+    grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
+    gap: 24px 48px;
+    padding: 32px 0 40px;
   }
   .ms-hero h1 {
-    font-size: 48px;
-    line-height: 56px;
+    font-size: 44px;
+    line-height: 52px;
+  }
+}
+
+/* The way in for AI agents under the hero's buttons: the lines to copy are the first thing an agent's user needs. */
+.ms-agents {
+  grid-column: 1 / -1;
+  margin: 0;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  padding: 14px 16px;
+  background-color: var(--vp-c-bg-soft);
+}
+.vp-doc .ms-agents-title {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  letter-spacing: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+}
+.vp-doc .ms-agents-lead {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 22px;
+  color: var(--vp-c-text-2);
+}
+.ms-agents-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 4px 8px;
+  align-items: start;
+  margin: 10px 0 0;
+}
+.vp-doc .ms-agents-label {
+  grid-column: 1 / -1;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+  color: var(--vp-c-text-2);
+  overflow-wrap: anywhere;
+}
+.vp-doc .ms-agents-code {
+  margin: 0;
+  border-radius: 6px;
+  padding: 6px 10px;
+  background-color: var(--vp-c-bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+  line-height: 20px;
+}
+.vp-doc .ms-agents-code code {
+  padding: 0;
+  background: none;
+  font-size: inherit;
+  color: var(--vp-c-text-1);
+}
+.ms-agents-copy {
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 6px;
+  padding: 0 12px;
+  line-height: 30px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--vp-c-text-1);
+  background-color: var(--vp-c-bg);
+  cursor: pointer;
+}
+.ms-agents-copy:hover {
+  border-color: var(--vp-c-brand-1);
+}
+.vp-doc .ms-agents-more {
+  margin: 10px 0 0;
+  font-size: 14px;
+  line-height: 22px;
+}
+@media (min-width: 960px) {
+  .ms-agents-rows {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 24px;
   }
 }
 

@@ -57,6 +57,27 @@ More examples are in [`examples/`](./examples/).
 - **Mermaid 11 and 12.** Tested against the lowest supported and the newest release of each series.
 - **No network requests, no dependencies.** It sends nothing anywhere, and Mermaid is its only peer dependency.
 
+## For AI agents
+
+An AI agent can read the documentation and check a script without cloning anything: the website runs a read-only [MCP](https://modelcontextprotocol.io) server, and the repository is a Claude Code plugin with the skill.
+
+- **MCP server** (no sign-in, nothing is stored):
+
+  ```sh
+  claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp
+  ```
+
+  Its tools are `search`, `get_page` and `list_pages` for the documentation, and `check_script`, which reads the whole Mermaid source with `parse()` and lists the mistakes of its script by line number. The skill is served over MCP as the resource `skill://mermaid-stepper/SKILL.md`. `check_script` cannot see the drawing, so a node ID the diagram does not have is found only on the page, under the diagram.
+- **Skill, as a Claude Code plugin:**
+
+  ```sh
+  claude plugin marketplace add koedame/mermaid-stepper
+  claude plugin install mermaid-stepper@mermaid-stepper
+  ```
+
+- **Skill, by hand:** [`skills/mermaid-stepper/`](./skills/mermaid-stepper/SKILL.md) covers how to design a diagram, the syntax in short, how to put it on a page, and how to check a script with `parse()`. Copy the `skills/mermaid-stepper` folder into the folder your agent loads skills from.
+- [`docs/syntax.md`](./docs/syntax.md) has the whole syntax on one page, and [`llms.txt`](./llms.txt) points to these files and the examples. The skill, the syntax page and `llms.txt` are also in the npm package.
+
 ## Getting started
 
 ### Add one line after Mermaid
@@ -104,14 +125,6 @@ bindFunctions?.(container);
 If you need to attach by hand, call `attach(container, source)`. A copy of a drawing that already has a player (in a zoom view, say) gets no player of its own. The source is found from the drawing that is put in: for the latest 100 drawings Mermaid finished from a string and the page has not put in yet, mermaid-stepper keeps the render id, the source and the text of the drawing (the returned SVG is not changed). A drawing put in takes the source kept with its id and its text, which is then used up, so drawings made under one id each get their own source, in whatever order they are put in. Two drawings under one id with the same text (sources that differ only in their `%% @` lines) cannot be told apart: the one put in takes the source of the later. When no drawing under its id has its text (the page changed the text before mermaid-stepper saw the drawing put in), it takes the source of the latest drawing under its id. A drawing without a script counts too: put in, it gets no player.
 
 A diagram that the page takes out and puts back (a tab that is detached while hidden, say) keeps its drawing, and gets a new player when it is back.
-
-## For AI agents
-
-- [`skills/mermaid-stepper/`](./skills/mermaid-stepper/SKILL.md) is a skill for AI agents: how to design a diagram, the syntax in short, how to put it on a page, and how to check a script with `parse()`. To use it, copy the `skills/mermaid-stepper` folder into the folder your agent loads skills from.
-- [`docs/syntax.md`](./docs/syntax.md) has the whole syntax on one page.
-- [`llms.txt`](./llms.txt) points to these files and the examples.
-
-All three are also in the npm package.
 
 ## Diagram types
 

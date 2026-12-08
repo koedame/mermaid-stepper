@@ -8,6 +8,13 @@ import { fileURLToPath } from 'node:url';
 const DIST = fileURLToPath(new URL('../.vitepress/dist/', import.meta.url));
 const SITE = 'https://mermaid-stepper.koeda.me';
 
+// Addresses the Worker answers instead of a file (assets.run_worker_first in wrangler.jsonc); a link to one is right.
+const WORKER_ADDRESSES = new Set(
+  [...readFileSync(fileURLToPath(new URL('../wrangler.jsonc', import.meta.url)), 'utf8').matchAll(/"run_worker_first"\s*:\s*\[([^\]]*)\]/g)]
+    .flatMap((m) => [...m[1].matchAll(/"([^"]+)"/g)].map((q) => q[1]))
+    .filter((address) => !address.includes('*') && !address.startsWith('!')),
+);
+
 const html = readdirSync(DIST, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('.html')).map((f) => f.split(path.sep).join('/'));
 const ids = new Map();
 
@@ -42,8 +49,9 @@ function check(from, link) {
     return;
   }
   const [address, hash] = [url.pathname, decodeURIComponent(url.hash.slice(1))];
-  const file = fileFor(address);
   checked++;
+  if (WORKER_ADDRESSES.has(address) && hash === '') return;
+  const file = fileFor(address);
   if (!file) {
     problems.push(`${from}: ${link} points to no page or file`);
     return;

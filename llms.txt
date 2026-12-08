@@ -4,6 +4,12 @@
 
 mermaid-stepper is a JavaScript library that turns an ordinary Mermaid diagram (a flowchart, a state, class, ER, requirement, block, swimlane or sequence diagram, a Gantt chart, a user journey, a timeline, a git graph, a kanban board, a mindmap, a tree view, an Ishikawa, architecture or C4 diagram, an event model, a Wardley map, a pie, XY, quadrant, radar or packet chart, a Venn, Cynefin or Sankey diagram or a treemap, and with Mermaid 12 a use case diagram or an agentflow) into a diagram you can step through and play. The animation is a script in Mermaid comment lines that start with `%% @`: items move along the arrows, queue up, get turned away, or take one path and not the other, and parts are lit (`focus`), brought in (`show`, `@hide`) or taken away (`hide`), named by ID, by their text in quotes or by their number in the order written. Because the script is only comments, the same source still renders as a static diagram in any Mermaid tool. It loads with one `<script>` line after Mermaid, or from npm next to Mermaid or in place of it, and `parse(source)` checks a script without a browser.
 
+## For AI agents
+
+- [MCP server](https://mermaid-stepper.koeda.me/mcp): read-only, no sign-in. Tools: search, get_page and list_pages for the documentation, and check_script, which lists the mistakes of a script by line number. Add it to Claude Code with `claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp`
+- [Skill for AI agents](skills/mermaid-stepper/SKILL.md): as a Claude Code plugin, `claude plugin marketplace add koedame/mermaid-stepper` then `claude plugin install mermaid-stepper@mermaid-stepper`
+- [For AI agents on the website](https://mermaid-stepper.koeda.me/reference/ai-agents): the MCP server, the skill and how to check a script
+
 ## Docs
 
 - [README](README.md): what it does, how to load it, the script in tables, the controls and the JavaScript API
