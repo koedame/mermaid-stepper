@@ -59,23 +59,44 @@ More examples are in [`examples/`](./examples/).
 
 ## For AI agents
 
-An AI agent can read the documentation and check a script without cloning anything: the website runs a read-only [MCP](https://modelcontextprotocol.io) server, and the repository is a Claude Code plugin with the skill.
+An AI agent can read the documentation and check a script without cloning anything: the website runs a read-only [MCP](https://modelcontextprotocol.io) server, and the repository is a plugin or extension, with the skill, for Claude Code, Codex, Gemini CLI, GitHub Copilot CLI and Cursor.
 
-- **MCP server** (no sign-in, nothing is stored):
+The MCP server (Streamable HTTP, no sign-in, nothing is stored) is at `https://mermaid-stepper.koeda.me/mcp`. Its tools are `search`, `get_page` and `list_pages` for the documentation, and `check_script`, which reads the whole Mermaid source with `parse()` and lists the mistakes of its script by line number. The skill is served over MCP as the resource `skill://mermaid-stepper/SKILL.md`. `check_script` cannot see the drawing, so a node ID the diagram does not have is found only on the page, under the diagram.
 
-  ```sh
-  claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp
-  ```
+Pick your agent; each row is meant to be copied as it stands.
 
-  Its tools are `search`, `get_page` and `list_pages` for the documentation, and `check_script`, which reads the whole Mermaid source with `parse()` and lists the mistakes of its script by line number. The skill is served over MCP as the resource `skill://mermaid-stepper/SKILL.md`. `check_script` cannot see the drawing, so a node ID the diagram does not have is found only on the page, under the diagram.
-- **Skill, as a Claude Code plugin:**
+**Add the MCP server**
 
-  ```sh
-  claude plugin marketplace add koedame/mermaid-stepper
-  claude plugin install mermaid-stepper@mermaid-stepper
-  ```
+| Agent | Add the MCP server |
+|---|---|
+| Claude Code | `claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp` |
+| Codex (CLI, IDE extension) | `codex mcp add mermaid-stepper --url https://mermaid-stepper.koeda.me/mcp` |
+| Gemini CLI | `gemini mcp add --scope user --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp` |
+| GitHub Copilot CLI | In `~/.copilot/mcp-config.json`: `{"mcpServers":{"mermaid-stepper":{"type":"http","url":"https://mermaid-stepper.koeda.me/mcp","tools":["*"]}}}` |
+| VS Code (GitHub Copilot) | In `.vscode/mcp.json`: `{"servers":{"mermaid-stepper":{"type":"http","url":"https://mermaid-stepper.koeda.me/mcp"}}}` |
+| Cursor | In `.cursor/mcp.json`: `{"mcpServers":{"mermaid-stepper":{"url":"https://mermaid-stepper.koeda.me/mcp"}}}`, or open the [link that adds it](cursor://anysphere.cursor-deeplink/mcp/install?name=mermaid-stepper&config=eyJ1cmwiOiJodHRwczovL21lcm1haWQtc3RlcHBlci5rb2VkYS5tZS9tY3AifQ%3D%3D) |
+| Windsurf (Devin Desktop) | In `mcp_config.json` (`~/.codeium/windsurf/`, or `~/.config/devin/` in newer versions): `{"mcpServers":{"mermaid-stepper":{"serverUrl":"https://mermaid-stepper.koeda.me/mcp"}}}` |
+| OpenCode | `opencode mcp add mermaid-stepper --url https://mermaid-stepper.koeda.me/mcp` |
+| Claude Desktop, claude.ai | Customize, Connectors, Add custom connector; give the address https://mermaid-stepper.koeda.me/mcp |
+| ChatGPT | Plugins page, Add custom MCP server; give the address https://mermaid-stepper.koeda.me/mcp and choose no authentication |
+| Any other agent | A client that takes the address of a Streamable HTTP server: https://mermaid-stepper.koeda.me/mcp |
 
-- **Skill, by hand:** [`skills/mermaid-stepper/`](./skills/mermaid-stepper/SKILL.md) covers how to design a diagram, the syntax in short, how to put it on a page, and how to check a script with `parse()`. Copy the `skills/mermaid-stepper` folder into the folder your agent loads skills from.
+**Install the skill**
+
+| Agent | Install the skill |
+|---|---|
+| Claude Code | `claude plugin marketplace add koedame/mermaid-stepper`, then `claude plugin install mermaid-stepper@mermaid-stepper` |
+| Codex (CLI, IDE extension) | `codex plugin marketplace add koedame/mermaid-stepper`, then `codex plugin add mermaid-stepper@mermaid-stepper` |
+| Gemini CLI | `gemini extensions install https://github.com/koedame/mermaid-stepper` (the skill and the server together) |
+| GitHub Copilot CLI | `copilot plugin marketplace add koedame/mermaid-stepper`, then `copilot plugin install mermaid-stepper@mermaid-stepper` |
+| VS Code (GitHub Copilot) | `npx skills add koedame/mermaid-stepper -a github-copilot` |
+| Cursor | `npx skills add koedame/mermaid-stepper -a cursor` |
+| Windsurf (Devin Desktop) | `npx skills add koedame/mermaid-stepper -a windsurf` |
+| OpenCode | `npx skills add koedame/mermaid-stepper -a opencode` |
+| Claude Desktop, claude.ai | Zip the `skills/mermaid-stepper` folder; Customize, Skills, upload the zip |
+| Any other agent | `npx skills add koedame/mermaid-stepper` asks which agents to install for; or copy `skills/mermaid-stepper` to `~/.agents/skills/` |
+
+- **Skill, by hand:** [`skills/mermaid-stepper/`](./skills/mermaid-stepper/SKILL.md) covers how to design a diagram, the syntax in short, how to put it on a page, and how to check a script with `parse()`. Copy the `skills/mermaid-stepper` folder into the folder your agent loads skills from: `~/.agents/skills/` is read by Codex, Gemini CLI, Cursor, GitHub Copilot, OpenCode and Windsurf, and Claude Code reads `~/.claude/skills/`. The folder works on its own: its links go to the repository.
 - [`docs/syntax.md`](./docs/syntax.md) has the whole syntax on one page, and [`llms.txt`](./llms.txt) points to these files and the examples. The skill, the syntax page and `llms.txt` are also in the npm package.
 
 ## Getting started
