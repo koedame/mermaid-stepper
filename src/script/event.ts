@@ -68,7 +68,7 @@ function onePart(words: Words, shown: string, line: number | null, missing: stri
 const isErr = (v: PartName | ScriptError): v is ScriptError => typeof v === 'object';
 
 /**
- * Reads the parts listed after `focus`, `spotlight`, `show`, `hide` or `@hide`. Each is named once, however
+ * Reads the parts listed after `focus`, `spotlight`, `zoom`, `show`, `hide` or `@hide`. Each is named once, however
  * often it is written. Returns the mistake for the line instead when one cannot be read.
  */
 export function partList(words: Words, report: (m: NameMistake) => ScriptError, tooMany: () => ScriptError): PartName[] | ScriptError {
@@ -84,7 +84,7 @@ export function partList(words: Words, report: (m: NameMistake) => ScriptError, 
   return parts;
 }
 
-/** Reads `busy x …`, `flag x …`, `note x …`, `focus x…`, `show x…` and `hide x…`. */
+/** Reads `busy x …`, `flag x …`, `note x …`, `focus x…`, `zoom x…`, `show x…` and `hide x…`. */
 function nodeEvent(head: NodeEventWord, words: Words, shown: string, line: number | null, kind: KindSyntax): Parsed {
   switch (head) {
     case 'busy': {
@@ -118,14 +118,20 @@ function nodeEvent(head: NodeEventWord, words: Words, shown: string, line: numbe
     }
     case 'focus':
     case 'spotlight':
+    case 'zoom':
     case 'show':
     case 'hide': {
-      const parts = partList(words, (m) => nameMistake(shown, line, m), () => ({ kind: 'over-limit', line, message: `At most ${LIMITS.partsPerLine} parts can be named in one focus, spotlight, show, hide or @hide line` }));
+      // `zoom -` goes back to the whole diagram; `-` is not a part name there, and nothing may follow it.
+      if (head === 'zoom' && words.peek() === '-') {
+        words.word();
+        return words.done() ? { type: 'zoom', parts: [], line } : badDo(shown, line, 'write "zoom -" with nothing after the "-", or "zoom <part> [<part>…]"');
+      }
+      const parts = partList(words, (m) => nameMistake(shown, line, m), () => ({ kind: 'over-limit', line, message: `At most ${LIMITS.partsPerLine} parts can be named in one focus, spotlight, zoom, show, hide or @hide line` }));
       if (!Array.isArray(parts)) return parts;
       if (parts.includes('->') || parts.includes('~>')) {
         return badDo(shown, line, `"${head}" is the name of an event, so an item cannot be called "${head}": rename the item`);
       }
-      const verb = head === 'focus' || head === 'spotlight' ? 'light' : head;
+      const verb = head === 'focus' || head === 'spotlight' ? 'light' : head === 'zoom' ? 'zoom to (or write - to go back to the whole diagram)' : head;
       if (parts.length === 0) return badDo(shown, line, `"${head}" needs at least one part to ${verb}`);
       return { type: head, parts, line };
     }

@@ -45,6 +45,8 @@ export interface StepPlan {
   focused: string[];
   /** True when the step has a `spotlight`: every part it does not light is dimmed for the step. */
   spotlit: boolean;
+  /** The parts a `zoom` of the step moves the view to (none for `zoom -`), or `null` when the step has no `zoom`. */
+  zoomed: string[] | null;
   shown: string[];
   hidden: string[];
   flags: Map<string, Mark>;
@@ -96,6 +98,7 @@ export class Planner {
     const hidden = new Set<string>();
     let hasAlt = false;
     let spotlit = false;
+    let zoomed: string[] | null = null;
     for (const e of step.events) {
       switch (e.type) {
         case 'move':
@@ -154,6 +157,10 @@ export class Planner {
           // A part named twice in a step is read out once.
           for (const p of e.parts) (e.type === 'show' ? shown : focused).add(p);
           break;
+        case 'zoom':
+          // The view moves; no part is lit by it. The last `zoom` of a step is the one that counts.
+          zoomed = [...e.parts];
+          break;
         case 'hide':
           for (const p of e.parts) hidden.add(p);
           break;
@@ -175,7 +182,7 @@ export class Planner {
         if (source) moves.push({ item: id, from: source, to, via: null, not: [], copy: true });
       }
     }
-    const plan: StepPlan = { step, touches, moves, active: [...active], focused: [...focused], spotlit, shown: [...shown], hidden: [...hidden], flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
+    const plan: StepPlan = { step, touches, moves, active: [...active], focused: [...focused], spotlit, zoomed, shown: [...shown], hidden: [...hidden], flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
     this.plans.push(plan);
     return plan;
   }

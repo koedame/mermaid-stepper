@@ -52,6 +52,8 @@ const EVENT = {
 const SVG_ATTRS = ['viewBox', 'width', 'height', 'style', 'role', 'aria-label'] as const;
 /** Added to the label of a diagram that hides parts. */
 const HIDDEN_PARTS = 'Some parts appear in later steps; the Mermaid view shows the whole diagram.';
+/** Added to the label of a diagram whose view moves to parts of it. */
+const ZOOMS = 'The view moves to parts of the diagram in some steps; the Mermaid view shows the whole diagram.';
 /** How many parts a sentence read out names before it says how many more there are, and how long a name it reads. */
 const SAID_PARTS = 5;
 const SAID_NAME = 40;
@@ -78,6 +80,8 @@ function nextPlayerNumber(): number {
 }
 /** Said once a page: a drawing without a viewBox cannot be widened to hold the items beside its outer nodes. */
 let warnedViewBox = false;
+/** Said once a page: a drawing without a viewBox cannot be zoomed. */
+let warnedZoom = false;
 
 const reducedMotion = (): boolean => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -112,7 +116,7 @@ export class Player {
   private readonly budget = new Budget();
   /** Characters given to `push` so far. */
   private pushedText = 0;
-  /** How many parts the script and the pushed steps name in their focus, spotlight, show, hide and @hide lines. */
+  /** How many parts the script and the pushed steps name in their focus, spotlight, zoom, show, hide and @hide lines. */
   private named = 0;
   /** Mistakes `push` has added to the list so far. */
   private pushMistakes = 0;
@@ -197,7 +201,9 @@ export class Player {
     this.stage.appendChild(svg);
     // A diagram that hides parts says that the Mermaid view has them all.
     const hiding = this.script.hidden.length > 0 || this.script.steps.some((s) => s.events.some((e) => e.type === 'show' || e.type === 'hide'));
-    const label = `${title || 'Diagram'}${hiding ? `${/[.!?]$/.test(title ?? '') ? '' : '.'} ${HIDDEN_PARTS}` : ''}`;
+    const zooming = this.script.steps.some((s) => s.events.some((e) => e.type === 'zoom'));
+    const sentences = [hiding ? HIDDEN_PARTS : '', zooming ? ZOOMS : ''].filter((s) => s !== '');
+    const label = `${title || 'Diagram'}${sentences.length > 0 ? `${/[.!?]$/.test(title ?? '') ? '' : '.'} ${sentences.join(' ')}` : ''}`;
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', label);
     if (this.controlsShown) {
@@ -553,6 +559,11 @@ export class Player {
     const vb = (original ?? '').trim().split(/[\s,]+/).map(Number);
     if (!this.overlay) return;
     if (vb.length !== 4 || !vb.every(Number.isFinite)) {
+      this.overlay.setWholeView(null);
+      if (!warnedZoom && this.script.steps.some((s) => s.events.some((e) => e.type === 'zoom'))) {
+        warnedZoom = true;
+        console.warn('mermaid-stepper: a diagram has no viewBox, so its view cannot be moved: its zoom events do nothing.');
+      }
       if (!warnedViewBox) {
         warnedViewBox = true;
         console.warn('mermaid-stepper: a diagram has no viewBox, so the drawing cannot be widened, and items beside its outer nodes may be cut off.');
@@ -568,6 +579,7 @@ export class Player {
     const nw = x1 - x0;
     const nh = y1 - y0;
     this.svg.setAttribute('viewBox', `${x0} ${y0} ${nw} ${nh}`);
+    this.overlay.setWholeView([x0, y0, nw, nh]);
     const scale = (attr: 'width' | 'height', factor: number) => {
       const v = this.saved.attrs.get(attr);
       if (v && /^[\d.]+(px)?$/.test(v)) this.svg.setAttribute(attr, String(parseFloat(v) * factor));
@@ -974,6 +986,7 @@ export class Player {
       return more > 0 ? `${said.join(', ')} and ${more} more` : said.length > 1 ? `${said.slice(0, -1).join(', ')} and ${said[said.length - 1]}` : said.join('');
     };
     const out: string[] = [];
+    if (plan.zoomed !== null) out.push(plan.zoomed.length > 0 ? `Zoomed to: ${names(plan.zoomed)}.` : 'Zoomed out: the whole diagram.');
     if (plan.focused.length > 0) out.push(`Look at: ${names(plan.focused)}.`);
     if (plan.shown.length > 0) out.push(`Now shown: ${names(plan.shown)}.`);
     if (plan.hidden.length > 0) out.push(`No longer shown: ${names(plan.hidden)}.`);

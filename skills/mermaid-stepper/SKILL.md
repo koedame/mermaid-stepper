@@ -169,10 +169,11 @@ Events after `@do` (`A`, `B` are items; `x`, `y`, `z` are nodes; `[x]` is where 
 | Change / remove the note of x | `note x <text>` / `note x -` |
 | Light parts, this step only | `focus x [y…]` |
 | Light parts and dim the rest, this step only | `spotlight x [y…]` |
+| Move the view to parts, from this step on / back to the whole diagram | `zoom x [y…]` / `zoom -` |
 | Show hidden parts (lit this step) / hide parts | `show x [y…]` / `hide x [y…]` |
 
 <!-- list: node-event-words -->
-Reserved words: a first word of `busy`, `flag`, `note`, `focus`, `spotlight`, `show` or `hide` starts an event about parts, so these seven cannot be item IDs.
+Reserved words: a first word of `busy`, `flag`, `note`, `focus`, `spotlight`, `zoom`, `show` or `hide` starts an event about parts, so these eight cannot be item IDs.
 
 <!-- list: item-event-words -->
 After an item ID, these second words name the event: `=` `ok` `ng` `wait` `clear` `tone` `at` `end` `lost` `copy` `->` `~>`.
@@ -327,7 +328,7 @@ Where the mermaid-stepper MCP server is connected (`claude mcp add --transport h
 | `script-in-directive` | Move the script line out of the `%%{ … }%%` directive |
 | `script-without-space` | Write `%% @`, with a space, at the start of an agentflow's script line |
 | `unsupported-diagram` | Use one of the types in the table at the top. Use case diagrams and agentflows need Mermaid 12 |
-| `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, 50,000 characters given to `push()` in all, 1,000 free places from `@cap` in all, 100 parts in one `focus`, `spotlight`, `show`, `hide` or `@hide` line, or 1,000,000 parts named in all of those lines and in pushed steps (a range counting the parts it reaches). Split the diagram |
+| `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, 50,000 characters given to `push()` in all, 1,000 free places from `@cap` in all, 100 parts in one `focus`, `spotlight`, `zoom`, `show`, `hide` or `@hide` line, or 1,000,000 parts named in all of those lines and in pushed steps (a range counting the parts it reaches). Split the diagram |
 | `unreadable-diagram` | No node could be read from the drawing. Give the diagram nodes; remove `look: handDrawn` (not supported); give each drawing on the page its own id; make the first word of the source the type Mermaid draws; use Mermaid 11.16.1 or later, or 12.2.0 or later. When the message starts "What Mermaid drew could not be matched with the source, because", it says which line of the source or which part of the drawing did not match: write that line in the plain form of Mermaid's documentation |
 | `sandboxed` | The page draws Mermaid in sandboxed frames (`securityLevel: 'sandbox'`), and nothing can be laid over them: the diagram stays a plain picture there. Leave the page's `securityLevel` as it is: it is the page owner's choice, and it may be what keeps diagrams written by others from doing harm |
 | `internal` | A fault in mermaid-stepper. Report it with the source |

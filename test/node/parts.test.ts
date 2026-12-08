@@ -40,6 +40,30 @@ describe('focus, show, hide and @hide', () => {
     expect(kinds(flow('%% @item spotlight', '%% @step s'))).toEqual([['bad-value', 3]]);
   });
 
+  test('when zoom names parts, it lists them as written, each once; "zoom -" is the whole diagram, with no parts', () => {
+    expect(events(flow('%% @step s', '%% @do zoom a b a', '%% @step t', '%% @do zoom -'))).toEqual([
+      { type: 'zoom', parts: ['a', 'b'], line: 4 },
+      { type: 'zoom', parts: [], line: 6 },
+    ]);
+  });
+
+  test('when zoom names no part, or a "-" has something after it, or an arrow follows, it is bad-do', () => {
+    expect(kinds(flow('%% @step s', '%% @do zoom'))).toEqual([['bad-do', 4]]);
+    expect(kinds(flow('%% @step s', '%% @do zoom - a'))).toEqual([['bad-do', 4]]);
+    expect(kinds(flow('%% @step s', '%% @do zoom -> b'))).toEqual([['bad-do', 4]]);
+    expect(event('zoom x -> y')).toMatchObject({ kind: 'bad-do' });
+  });
+
+  test('when zoom is the name of an item, it is bad-value, as focus is', () => {
+    expect(kinds(flow('%% @item zoom', '%% @step s'))).toEqual([['bad-value', 3]]);
+  });
+
+  test('when zoom names a part that is hidden, it is hidden-part and is dropped', () => {
+    const { errors, script } = parse(flow('%% @hide b', '%% @step s', '%% @do zoom b'));
+    expect(errors.map((e) => [e.kind, e.line])).toEqual([['hidden-part', 5]]);
+    expect(script?.steps.map((s) => s.events.length)).toEqual([0]);
+  });
+
   test('when @hide is written on several lines, each line is kept, with its parts', () => {
     expect(read(flow('%% @hide b', '%% @hide c "Make tea"', '%% @step s')).hidden).toEqual([
       { parts: ['b'], line: 3 },
