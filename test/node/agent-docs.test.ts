@@ -274,5 +274,9 @@ describe('the way in for AI agents', () => {
     expect(wrangler).toMatch(/"main"\s*:\s*"\.\/worker\/index\.js"/);
     expect(wrangler).toMatch(/"run_worker_first"\s*:\s*\["\/mcp"\]/);
     expect(wrangler).toMatch(/"binding"\s*:\s*"ASSETS"/);
+    // The limits: the body (check_script takes 50,000 characters, at most 4 bytes each) and calls from one address.
+    expect(Number(/"MCP_MAX_BODY_BYTES"\s*:\s*"(\d+)"/.exec(wrangler)?.[1])).toBeGreaterThanOrEqual(LIMITS.sourceLength * 4);
+    expect(wrangler).toMatch(/"name"\s*:\s*"MCP_RATE_LIMITER"[^}]*"limit"\s*:\s*60\s*,\s*"period"\s*:\s*60/);
+    expect(wrangler).toMatch(/"workers_dev"\s*:\s*false/);
   });
 });
