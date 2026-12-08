@@ -4,6 +4,7 @@ import path from 'node:path';
 import { test, expect, waitForDiagrams, ROOT } from './support/fixtures';
 import { scriptPage, type AddOn } from './support/pages';
 import { codeBlocks } from '../support/markdown';
+import { hashOf, keepDrawing } from './support/kept-drawing';
 import { parse } from '../../src/script/parse';
 
 /*
@@ -182,8 +183,19 @@ for (const { where, source, init } of CASES) {
         return { pictures: out, errors: player.errors };
       }, except);
     };
-    const before = await pictures('baseline030');
+    const summarize = (drawn: Awaited<ReturnType<typeof pictures>>) => ({ errors: drawn.errors, hashes: drawn.pictures.map(hashOf) });
+    const kept = await keepDrawing({
+      page,
+      mermaid,
+      kind: 'script-file-of-0.3.0',
+      inputs: { source, init, except },
+      files: ['test/e2e/same-as-0.3.spec.ts', 'test/e2e/support/pages.ts', BASELINE],
+      draw: () => pictures('baseline030'),
+      summarize,
+    });
     const after = await pictures('sync');
+    if (JSON.stringify(summarize(after)) === JSON.stringify(kept.summary)) return;
+    const before = kept.drawn ?? (await pictures('baseline030'));
     expect(after.errors).toEqual(before.errors);
     expect(after.pictures.length).toBe(before.pictures.length);
     after.pictures.forEach((svg, k) => expect(firstDifference(svg, before.pictures[k] as string), `picture ${k}`).toBe(''));
