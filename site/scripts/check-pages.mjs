@@ -825,7 +825,7 @@ for (const address of ['/', '/syntax/', '/examples/', '/playground', '/no-such-p
       return {
         whole: inView(document.querySelector('.ms-agents')),
         rows: rows.map((r) => ({ text: r.textContent, inView: inView(r) })),
-        label: document.querySelector('.ms-agents-label')?.textContent ?? '',
+        address: document.querySelector('.ms-agents-label code')?.textContent ?? '',
         href: more?.getAttribute('href') ?? '',
         moreInView: more ? inView(more) : false,
         overflow: document.documentElement.scrollWidth > window.innerWidth,
@@ -833,7 +833,7 @@ for (const address of ['/', '/syntax/', '/examples/', '/playground', '/no-such-p
     });
     if (!seen.whole) problems.push(`${where}: the entry for AI agents is not wholly in view in the first screen of 1280x800`);
     if (seen.overflow) problems.push(`${where}: the home page is wider than the screen`);
-    if (!seen.label.includes('https://mermaid-stepper.koeda.me/mcp')) problems.push(`${where}: the entry does not show the address of the MCP server`);
+    if (seen.address !== 'https://mermaid-stepper.koeda.me/mcp') problems.push(`${where}: the entry shows "${seen.address}" as the address of the MCP server`);
     if (seen.rows[0]?.text !== 'claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp') problems.push(`${where}: the first line is "${seen.rows[0]?.text}", not the line that adds the MCP server`);
     if (!seen.rows[1]?.text.includes('claude plugin marketplace add koedame/mermaid-stepper') || !seen.rows[1]?.text.includes('claude plugin install mermaid-stepper@mermaid-stepper')) problems.push(`${where}: the second block is "${seen.rows[1]?.text}", not the lines that install the skill`);
     if (!seen.moreInView) problems.push(`${where}: the link to the page for AI agents is not in view`);
