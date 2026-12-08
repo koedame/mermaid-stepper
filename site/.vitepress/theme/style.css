@@ -668,8 +668,8 @@
 @media (min-width: 960px) {
   .ms-hero {
     grid-template-columns: minmax(0, 6fr) minmax(0, 7fr);
-    gap: 24px 48px;
-    padding: 32px 0 40px;
+    gap: 16px 48px;
+    padding: 24px 0 40px;
   }
   .ms-hero h1 {
     font-size: 44px;
@@ -695,10 +695,16 @@
   line-height: 24px;
   font-weight: 700;
 }
+.ms-agents-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 16px;
+}
 .vp-doc .ms-agents-lead {
-  margin: 2px 0 0;
+  margin: 0;
   font-size: 14px;
-  line-height: 22px;
+  line-height: 24px;
   color: var(--vp-c-text-2);
 }
 .ms-agents-row {
@@ -706,7 +712,7 @@
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 4px 8px;
   align-items: start;
-  margin: 10px 0 0;
+  margin: 8px 0 0;
 }
 .vp-doc .ms-agents-label {
   grid-column: 1 / -1;
@@ -746,8 +752,15 @@
 .ms-agents-copy:hover {
   border-color: var(--vp-c-brand-1);
 }
-.vp-doc .ms-agents-more {
-  margin: 10px 0 0;
+.vp-doc a.ms-agents-more {
+  margin-left: auto;
+  font-size: 14px;
+  line-height: 24px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.vp-doc .ms-agents-failed {
+  margin: 8px 0 0;
   font-size: 14px;
   line-height: 22px;
 }

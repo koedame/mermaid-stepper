@@ -26,8 +26,11 @@ async function copy(which: 'mcp' | 'skill', text: string): Promise<void> {
 
 <template>
   <section class="ms-agents" aria-labelledby="ms-agents-title">
-    <h2 id="ms-agents-title" class="ms-agents-title">For AI agents</h2>
-    <p class="ms-agents-lead">Read the documentation and check a script from your agent: a read-only MCP server (no sign-in), and the skill.</p>
+    <div class="ms-agents-head">
+      <h2 id="ms-agents-title" class="ms-agents-title">For AI agents</h2>
+      <p class="ms-agents-lead">A read-only MCP server (no sign-in) and the skill: read the documentation and check a script from your agent.</p>
+      <a class="ms-agents-more" href="/reference/ai-agents">More for AI agents</a>
+    </div>
     <div class="ms-agents-rows">
     <div class="ms-agents-row">
       <span class="ms-agents-label">MCP server <code>{{ MCP_URL }}</code></span>
@@ -40,6 +43,6 @@ async function copy(which: 'mcp' | 'skill', text: string): Promise<void> {
       <button type="button" class="ms-agents-copy" @click="copy('skill', SKILL_ADD)">{{ copied === 'skill' ? 'Copied' : 'Copy' }}<span class="ms-visually-hidden"> the lines that install the skill</span></button>
     </div>
     </div>
-    <p class="ms-agents-more"><a href="/reference/ai-agents">More for AI agents</a><span v-if="copied === 'failed'" role="status"> · The text could not be copied: select it by hand.</span></p>
+    <p v-if="copied === 'failed'" class="ms-agents-failed" role="status">The text could not be copied: select it by hand.</p>
   </section>
 </template>

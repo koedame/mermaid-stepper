@@ -821,7 +821,7 @@ for (const address of ['/', '/syntax/', '/examples/', '/playground', '/no-such-p
         return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
       };
       const rows = [...document.querySelectorAll('.ms-agents-code')];
-      const more = document.querySelector('.ms-agents-more a');
+      const more = document.querySelector('a.ms-agents-more');
       return {
         whole: inView(document.querySelector('.ms-agents')),
         rows: rows.map((r) => ({ text: r.textContent, inView: inView(r) })),
