@@ -61,15 +61,21 @@ const boxesAt = (page: Page, step: number, progress: number): Promise<Box[]> => 
     });
 }, [step, progress]);
 
+const centre = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
+
+const LIT_OUTLINE = 2;
+
 const drift = (start: Box[], now: Box[], label: string): string[] => start.flatMap((a, i) => {
   const b = now[i]!;
-  return (['x', 'y', 'w', 'h'] as const)
-    .filter((key) => Math.abs(a[key] - b[key]) > 1)
-    .map((key) => `${label}: ${a.name} ${key} ${a[key].toFixed(1)} -> ${b[key].toFixed(1)}`);
+  const [from, to] = [centre(a), centre(b)];
+  return [
+    ...(['x', 'y'] as const).filter((key) => Math.abs(from[key] - to[key]) > 1).map((key) => `${label}: ${a.name} centre ${key} ${from[key].toFixed(1)} -> ${to[key].toFixed(1)}`),
+    ...(['w', 'h'] as const).filter((key) => Math.abs(a[key] - b[key]) > LIT_OUTLINE).map((key) => `${label}: ${a.name} ${key} ${a[key].toFixed(1)} -> ${b[key].toFixed(1)}`),
+  ];
 });
 
 for (const [name, source] of [['a flowchart', FLOW], ['a sequence diagram', SEQUENCE]] as const) {
-  test(`when ${name} steps with @hide, show, hide, focus and spotlight, forward, in the middle of a step and back, every element of the drawing keeps its place and size to within 1 px of step 0`, { tag: '@engines' }, async ({ page, site }) => {
+  test(`when ${name} steps with @hide, show, hide, focus and spotlight, forward, in the middle of a step and back, every element of the drawing keeps its centre to within 1 px and its size to within the outline of a lit part (2 px) of step 0`, { tag: '@engines' }, async ({ page, site }) => {
     await site.open(scriptPage({ diagrams: [source] }));
     await waitForDiagrams(page);
     const steps = await page.evaluate(() => window.mermaidStepper.players[0]!.state.total);
