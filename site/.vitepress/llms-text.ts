@@ -1,4 +1,5 @@
 // /llms.txt (llmstxt.org) of the website, made from the pages the build wrote (build-end.ts).
+import { mcpTable, skillTable } from './agent-install.js';
 import { REPO_URL, SITE_URL, TAGLINE } from './site.js';
 
 export const MCP_ADD = `claude mcp add --transport http mermaid-stepper ${SITE_URL}/mcp`;
@@ -35,6 +36,14 @@ export function llmsText(pages: Page[]): string {
     `- [MCP server](${SITE_URL}/mcp): read-only, no sign-in, Streamable HTTP. Tools: search, get_page and list_pages for these pages, and check_script, which lists the mistakes of a script by line number. The skill is served as the resource skill://mermaid-stepper/SKILL.md. Add it to Claude Code with \`${MCP_ADD}\``,
     `- [Skill for AI agents](${REPO_URL}/blob/main/skills/mermaid-stepper/SKILL.md): as a Claude Code plugin, \`${PLUGIN_ADD}\` then \`${PLUGIN_INSTALL}\``,
     `- [For AI agents](${SITE_URL}/reference/ai-agents): the MCP server, the skill and how to check a script`,
+    '',
+    'How each agent adds the MCP server:',
+    '',
+    ...mcpTable(),
+    '',
+    'How each agent installs the skill:',
+    '',
+    ...skillTable(),
     '',
   ];
   for (const [prefix, heading] of SECTIONS) {

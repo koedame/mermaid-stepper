@@ -1,0 +1,10 @@
+{
+  "name": "mermaid-stepper",
+  "version": "0.5.0",
+  "description": "Design, write and check step-by-step Mermaid diagrams: the mermaid-stepper skill, and a read-only MCP server with the documentation and a script checker.",
+  "mcpServers": {
+    "mermaid-stepper": {
+      "httpUrl": "https://mermaid-stepper.koeda.me/mcp"
+    }
+  }
+}
