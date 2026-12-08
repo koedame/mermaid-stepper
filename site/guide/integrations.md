@@ -28,7 +28,7 @@ flowchart LR
   %% @do A -&gt; w
 </pre>
 <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.5.0/dist/mermaid-stepper.min.js" integrity="sha384-hvIov+VTouHOUizZFTN1SRZxLtyUToVBMwPNRBcxlu8+N7vX3pkb3dA6ElIa9jwY" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.6.0/dist/mermaid-stepper.min.js" integrity="sha384-sFSQUoSFEXCBW39fwCEzQmsOznvCSqdjqGrYO1Y3qzDOElg8jS9UHHzheI8EoCHC" crossorigin="anonymous"></script>
 ```
 
 Checked with Mermaid 12.4.0 and mermaid-stepper 0.1.0 (the same two files, served from the page's own site).

@@ -1,6 +1,6 @@
 {
   "name": "mermaid-stepper",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Step-by-step animation for Mermaid diagrams, written as %% @ comment lines",
   "keywords": [
     "mermaid",

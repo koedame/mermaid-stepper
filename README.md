@@ -87,7 +87,7 @@ Pick your agent; each row is meant to be copied as it stands.
 |---|---|
 | Claude Code | `claude plugin marketplace add koedame/mermaid-stepper`, then `claude plugin install mermaid-stepper@mermaid-stepper` |
 | Codex (CLI, IDE extension) | `codex plugin marketplace add koedame/mermaid-stepper`, then `codex plugin add mermaid-stepper@mermaid-stepper` |
-| Gemini CLI | `gemini extensions install https://github.com/koedame/mermaid-stepper --ref main` (the skill and the server together) |
+| Gemini CLI | `gemini extensions install https://github.com/koedame/mermaid-stepper` (the skill and the server together) |
 | GitHub Copilot CLI | `copilot plugin marketplace add koedame/mermaid-stepper`, then `copilot plugin install mermaid-stepper@mermaid-stepper` |
 | VS Code (GitHub Copilot) | `npx skills add koedame/mermaid-stepper -a github-copilot` |
 | Cursor | `npx skills add koedame/mermaid-stepper -a cursor` |
@@ -95,8 +95,6 @@ Pick your agent; each row is meant to be copied as it stands.
 | OpenCode | `npx skills add koedame/mermaid-stepper -a opencode` |
 | Claude Desktop, claude.ai | Zip the `skills/mermaid-stepper` folder; Customize, Skills, upload the zip |
 | Any other agent | `npx skills add koedame/mermaid-stepper` asks which agents to install for; or copy `skills/mermaid-stepper` to `~/.agents/skills/` |
-
-Gemini CLI installs the latest release of an extension unless it is given a ref, so `--ref main` takes the files of the main branch; drop it once the latest release has `gemini-extension.json`.
 
 - **Skill, by hand:** [`skills/mermaid-stepper/`](./skills/mermaid-stepper/SKILL.md) covers how to design a diagram, the syntax in short, how to put it on a page, and how to check a script with `parse()`. Copy the `skills/mermaid-stepper` folder into the folder your agent loads skills from: `~/.agents/skills/` is read by Codex, Gemini CLI, Cursor, GitHub Copilot, OpenCode and Windsurf, and Claude Code reads `~/.claude/skills/`. The folder works on its own: its links go to the repository.
 - [`docs/syntax.md`](./docs/syntax.md) has the whole syntax on one page, and [`llms.txt`](./llms.txt) points to these files and the examples. The skill, the syntax page and `llms.txt` are also in the npm package.
@@ -107,7 +105,7 @@ Gemini CLI installs the latest release of an extension unless it is given a ref,
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.5.0/dist/mermaid-stepper.min.js" integrity="sha384-hvIov+VTouHOUizZFTN1SRZxLtyUToVBMwPNRBcxlu8+N7vX3pkb3dA6ElIa9jwY" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.6.0/dist/mermaid-stepper.min.js" integrity="sha384-sFSQUoSFEXCBW39fwCEzQmsOznvCSqdjqGrYO1Y3qzDOElg8jS9UHHzheI8EoCHC" crossorigin="anonymous"></script>
 ```
 
 The second line may be plain, `async` or `defer`, as long as it comes after Mermaid. It attaches to `window.mermaid` when it loads, so diagrams Mermaid draws from then on (on page load, or when the page calls `mermaid.run()` or `mermaid.init()`) get the controls. If it loads after Mermaid has already drawn the page, it says so in the console and those diagrams stay static.
