@@ -8,3 +8,4 @@ screenshots/
 *.tgz
 site/.vitepress/cache/
 site/.wrangler/
+.baseline-cache/
