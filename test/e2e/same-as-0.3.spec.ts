@@ -63,6 +63,7 @@ const EXTRA_SEQUENCES: [string, string][] = [
   ],
 ];
 const NEW_EXAMPLES = new Set(['sequence-login', 'sequence-alt']);
+const THE_TIME_BOTH_DRAWINGS_ARE_MADE_AT = new Date('2026-12-02T09:00:00Z');
 
 test('when the script file of 0.3.0 kept to compare with is hashed, it is the one the changelog gives the integrity of', () => {
   const hash = `sha384-${createHash('sha384').update(readFileSync(path.join(ROOT, BASELINE))).digest('base64')}`;
@@ -145,6 +146,7 @@ for (const { where, source, init } of CASES) {
     // A C4 diagram's ground is the page's, and the tones and whether they are the dark ones follow the ground: a C4 context diagram, whose elements are mostly dark blue, was taken for a dark one.
     const except = kind === 'sequenceDiagram' ? ['--ms-ink', '--ms-muted'] : kind === 'c4' ? ['dark', '--ms-t1', '--ms-t2', '--ms-t3', '--ms-t4', '--ms-t5', '--ms-t6', '--ms-surface', '--ms-ink', '--ms-muted'] : [];
     const pictures = async (addOn: AddOn) => {
+      await page.clock.setFixedTime(THE_TIME_BOTH_DRAWINGS_ARE_MADE_AT);
       await site.open(scriptPage({ diagrams: [source], addOn, init: { startOnLoad: true, deterministicIds: true, handDrawnSeed: 1, ...init } }));
       try {
         await waitForDiagrams(page);
