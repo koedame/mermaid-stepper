@@ -256,6 +256,17 @@ describe('the way in for AI agents', () => {
     expect(existsSync(path.join(ROOT, 'site/reference/ai-agents.md'))).toBe(true);
   });
 
+  test('when the plugins are read, each is named koedame and its marketplace is named after the repository, so the skill shows as koedame:mermaid-stepper', () => {
+    for (const dir of ['.claude-plugin', '.cursor-plugin']) {
+      const p = JSON.parse(read(`${dir}/plugin.json`));
+      const m = JSON.parse(read(`${dir}/marketplace.json`));
+      expect(p.name, dir).toBe('koedame');
+      expect(m.name, dir).toBe('mermaid-stepper');
+      expect(m.plugins.map((x: { name: string }) => x.name), dir).toEqual(['koedame']);
+    }
+    expect(PLUGIN_INSTALL).toBe('claude plugin install koedame@mermaid-stepper');
+  });
+
   test('when the plugin is read, the plugin install line names a plugin the marketplace has, in the repository root where the skills are', () => {
     expect(PLUGIN_INSTALL).toBe(`claude plugin install ${plugin.name}@${marketplace.name}`);
     expect(marketplace.plugins.map((p) => p.name)).toContain(plugin.name);

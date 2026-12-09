@@ -85,10 +85,10 @@ Pick your agent; each row is meant to be copied as it stands.
 
 | Agent | Install the skill |
 |---|---|
-| Claude Code | `claude plugin marketplace add koedame/mermaid-stepper`, then `claude plugin install mermaid-stepper@mermaid-stepper` |
-| Codex (CLI, IDE extension) | `codex plugin marketplace add koedame/mermaid-stepper`, then `codex plugin add mermaid-stepper@mermaid-stepper` |
+| Claude Code | `claude plugin marketplace add koedame/mermaid-stepper`, then `claude plugin install koedame@mermaid-stepper` |
+| Codex (CLI, IDE extension) | `codex plugin marketplace add koedame/mermaid-stepper`, then `codex plugin add koedame@mermaid-stepper` |
 | Gemini CLI | `gemini extensions install https://github.com/koedame/mermaid-stepper` (the skill and the server together) |
-| GitHub Copilot CLI | `copilot plugin marketplace add koedame/mermaid-stepper`, then `copilot plugin install mermaid-stepper@mermaid-stepper` |
+| GitHub Copilot CLI | `copilot plugin marketplace add koedame/mermaid-stepper`, then `copilot plugin install koedame@mermaid-stepper` |
 | VS Code (GitHub Copilot) | `npx skills add koedame/mermaid-stepper -a github-copilot` |
 | Cursor | `npx skills add koedame/mermaid-stepper -a cursor` |
 | Windsurf (Devin Desktop) | `npx skills add koedame/mermaid-stepper -a windsurf` |

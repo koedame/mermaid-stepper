@@ -7,7 +7,7 @@ mermaid-stepper is a JavaScript library that turns an ordinary Mermaid diagram (
 ## For AI agents
 
 - [MCP server](https://mermaid-stepper.koeda.me/mcp): read-only, no sign-in. Tools: search, get_page and list_pages for the documentation, and check_script, which lists the mistakes of a script by line number. Add it to Claude Code with `claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp`
-- [Skill for AI agents](skills/mermaid-stepper/SKILL.md): as a Claude Code plugin, `claude plugin marketplace add koedame/mermaid-stepper` then `claude plugin install mermaid-stepper@mermaid-stepper`
+- [Skill for AI agents](skills/mermaid-stepper/SKILL.md): as a Claude Code plugin, `claude plugin marketplace add koedame/mermaid-stepper` then `claude plugin install koedame@mermaid-stepper`
 - [For AI agents on the website](https://mermaid-stepper.koeda.me/reference/ai-agents): the MCP server, the skill and how to check a script
 
 How each agent adds the MCP server:
@@ -30,10 +30,10 @@ How each agent installs the skill:
 
 | Agent | Install the skill |
 |---|---|
-| Claude Code | `claude plugin marketplace add koedame/mermaid-stepper`, then `claude plugin install mermaid-stepper@mermaid-stepper` |
-| Codex (CLI, IDE extension) | `codex plugin marketplace add koedame/mermaid-stepper`, then `codex plugin add mermaid-stepper@mermaid-stepper` |
+| Claude Code | `claude plugin marketplace add koedame/mermaid-stepper`, then `claude plugin install koedame@mermaid-stepper` |
+| Codex (CLI, IDE extension) | `codex plugin marketplace add koedame/mermaid-stepper`, then `codex plugin add koedame@mermaid-stepper` |
 | Gemini CLI | `gemini extensions install https://github.com/koedame/mermaid-stepper` (the skill and the server together) |
-| GitHub Copilot CLI | `copilot plugin marketplace add koedame/mermaid-stepper`, then `copilot plugin install mermaid-stepper@mermaid-stepper` |
+| GitHub Copilot CLI | `copilot plugin marketplace add koedame/mermaid-stepper`, then `copilot plugin install koedame@mermaid-stepper` |
 | VS Code (GitHub Copilot) | `npx skills add koedame/mermaid-stepper -a github-copilot` |
 | Cursor | `npx skills add koedame/mermaid-stepper -a cursor` |
 | Windsurf (Devin Desktop) | `npx skills add koedame/mermaid-stepper -a windsurf` |
