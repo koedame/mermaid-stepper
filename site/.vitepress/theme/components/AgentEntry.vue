@@ -7,7 +7,7 @@ import { ref } from 'vue';
 
 const MCP_URL = 'https://mermaid-stepper.koeda.me/mcp';
 const MCP_ADD = `claude mcp add --transport http mermaid-stepper ${MCP_URL}`;
-const SKILL_ADD = 'claude plugin marketplace add koedame/mermaid-stepper\nclaude plugin install mermaid-stepper@mermaid-stepper';
+const SKILL_ADD = 'claude plugin marketplace add koedame/mermaid-stepper\nclaude plugin install koedame@mermaid-stepper';
 
 const copied = ref<'mcp' | 'skill' | 'failed' | null>(null);
 let timer: ReturnType<typeof setTimeout> | undefined;

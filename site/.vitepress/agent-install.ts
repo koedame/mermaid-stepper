@@ -16,12 +16,12 @@ export const AGENT_ROWS: AgentRow[] = [
   {
     agent: 'Claude Code',
     mcp: `\`claude mcp add --transport http mermaid-stepper ${MCP_URL}\``,
-    skill: `\`claude plugin marketplace add ${REPO}\`, then \`claude plugin install mermaid-stepper@mermaid-stepper\``,
+    skill: `\`claude plugin marketplace add ${REPO}\`, then \`claude plugin install koedame@mermaid-stepper\``,
   },
   {
     agent: 'Codex (CLI, IDE extension)',
     mcp: `\`codex mcp add mermaid-stepper --url ${MCP_URL}\``,
-    skill: `\`codex plugin marketplace add ${REPO}\`, then \`codex plugin add mermaid-stepper@mermaid-stepper\``,
+    skill: `\`codex plugin marketplace add ${REPO}\`, then \`codex plugin add koedame@mermaid-stepper\``,
   },
   {
     agent: 'Gemini CLI',
@@ -31,7 +31,7 @@ export const AGENT_ROWS: AgentRow[] = [
   {
     agent: 'GitHub Copilot CLI',
     mcp: `In \`~/.copilot/mcp-config.json\`: \`{"mcpServers":{"mermaid-stepper":{"type":"http","url":"${MCP_URL}","tools":["*"]}}}\``,
-    skill: `\`copilot plugin marketplace add ${REPO}\`, then \`copilot plugin install mermaid-stepper@mermaid-stepper\``,
+    skill: `\`copilot plugin marketplace add ${REPO}\`, then \`copilot plugin install koedame@mermaid-stepper\``,
   },
   {
     agent: 'VS Code (GitHub Copilot)',

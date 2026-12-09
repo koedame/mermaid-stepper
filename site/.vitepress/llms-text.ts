@@ -4,7 +4,7 @@ import { REPO_URL, SITE_URL, TAGLINE } from './site.js';
 
 export const MCP_ADD = `claude mcp add --transport http mermaid-stepper ${SITE_URL}/mcp`;
 export const PLUGIN_ADD = 'claude plugin marketplace add koedame/mermaid-stepper';
-export const PLUGIN_INSTALL = 'claude plugin install mermaid-stepper@mermaid-stepper';
+export const PLUGIN_INSTALL = 'claude plugin install koedame@mermaid-stepper';
 
 export interface Page {
   url: string;
