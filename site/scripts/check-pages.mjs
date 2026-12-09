@@ -835,7 +835,7 @@ for (const address of ['/', '/syntax/', '/examples/', '/playground', '/no-such-p
     if (seen.overflow) problems.push(`${where}: the home page is wider than the screen`);
     if (seen.address !== 'https://mermaid-stepper.koeda.me/mcp') problems.push(`${where}: the entry shows "${seen.address}" as the address of the MCP server`);
     if (seen.rows[0]?.text !== 'claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp') problems.push(`${where}: the first line is "${seen.rows[0]?.text}", not the line that adds the MCP server`);
-    if (!seen.rows[1]?.text.includes('claude plugin marketplace add koedame/mermaid-stepper') || !seen.rows[1]?.text.includes('claude plugin install mermaid-stepper@mermaid-stepper')) problems.push(`${where}: the second block is "${seen.rows[1]?.text}", not the lines that install the skill`);
+    if (!seen.rows[1]?.text.includes('claude plugin marketplace add koedame/mermaid-stepper') || !seen.rows[1]?.text.includes('claude plugin install koedame@mermaid-stepper')) problems.push(`${where}: the second block is "${seen.rows[1]?.text}", not the lines that install the skill`);
     if (!seen.moreInView) problems.push(`${where}: the link to the page for AI agents is not in view`);
     if (!pages.includes(seen.href)) problems.push(`${where}: the link leads to ${seen.href}, which is not a page of the site`);
     const buttons = page.locator('.ms-agents-copy');

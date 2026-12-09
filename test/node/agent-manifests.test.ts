@@ -36,11 +36,10 @@ describe('the manifests that let other AI agents install the repository', () => 
   const cursor = json<Manifest>('.cursor-plugin/plugin.json');
   const gemini = json<Manifest>('gemini-extension.json');
 
-  test('when the plugin manifests of Claude Code (also read by Codex, GitHub Copilot CLI and Windsurf), Cursor and the Gemini CLI extension are read, they name the package, say the same thing about it, and are valid names', () => {
-    for (const manifest of [claude, cursor, gemini]) {
-      expect(manifest.name).toBe(pkg.name);
-      expect(manifest.name).toMatch(KEBAB);
-    }
+  test('when the plugin manifests of Claude Code (also read by Codex, GitHub Copilot CLI and Windsurf), Cursor and the Gemini CLI extension are read, the plugins are named koedame and the extension names the package, they say the same thing about it, and are valid names', () => {
+    for (const manifest of [claude, cursor]) expect(manifest.name).toBe('koedame');
+    expect(gemini.name).toBe(pkg.name);
+    for (const manifest of [claude, cursor, gemini]) expect(manifest.name).toMatch(KEBAB);
     expect(cursor.description).toBe(gemini.description);
     expect(gemini.description).toContain('MCP server');
     expect(claude.description).not.toContain('MCP');
@@ -56,12 +55,12 @@ describe('the manifests that let other AI agents install the repository', () => 
     expect(gemini.version).toBe(pkg.version);
   });
 
-  test('when the marketplaces of Claude Code and Cursor are read, each lists the plugin at the repository root, where skills/ is', () => {
+  test('when the marketplaces of Claude Code and Cursor are read, is named after the package and lists the koedame plugin at the repository root, where skills/ is', () => {
     for (const [file, plugin] of [['.claude-plugin/marketplace.json', claude], ['.cursor-plugin/marketplace.json', cursor]] as const) {
       const marketplace = json<Marketplace>(file);
       expect(marketplace.name, file).toBe(pkg.name);
       expect(marketplace.owner.name, file).toBe('koedame');
-      expect(marketplace.plugins.map((p) => p.name), file).toEqual([pkg.name]);
+      expect(marketplace.plugins.map((p) => p.name), file).toEqual([plugin.name]);
       expect(marketplace.plugins[0]?.source, file).toBe('./');
       expect(marketplace.plugins[0]?.description, file).toBe(plugin.description);
     }
@@ -132,7 +131,7 @@ describe('the table that says how each agent adds the server and installs the sk
 
   test('when the commands that install the plugin are read, the marketplace and the plugin they name are the ones the repository has', () => {
     const marketplace = json<Marketplace>('.claude-plugin/marketplace.json');
-    const install = `${pkg.name}@${marketplace.name}`;
+    const install = `${json<Manifest>('.claude-plugin/plugin.json').name}@${marketplace.name}`;
     for (const agent of ['Claude Code', 'Codex (CLI, IDE extension)', 'GitHub Copilot CLI']) {
       const row = AGENT_ROWS.find((r) => r.agent === agent);
       expect(row?.skill, agent).toContain('koedame/mermaid-stepper');
