@@ -1,9 +1,14 @@
 {
   "name": "koedame",
+  "displayName": "mermaid-stepper",
+  "version": "0.6.0",
   "description": "Design, write and check step-by-step Mermaid diagrams: the mermaid-stepper skill, and a read-only MCP server with the documentation and a script checker.",
   "author": { "name": "koedame" },
   "homepage": "https://mermaid-stepper.koeda.me/",
   "repository": "https://github.com/koedame/mermaid-stepper",
   "license": "MIT",
-  "keywords": ["mermaid", "diagram", "animation", "step-by-step"]
+  "logo": "assets/logo.svg",
+  "category": "developer-tools",
+  "keywords": ["mermaid", "diagram", "animation", "step-by-step"],
+  "skills": "./skills/"
 }
