@@ -84,7 +84,43 @@ export function partList(words: Words, report: (m: NameMistake) => ScriptError, 
   return parts;
 }
 
-/** Reads `busy x …`, `flag x …`, `note x …`, `focus x…`, `zoom x…`, `show x…` and `hide x…`. */
+/** The largest number `value` takes: written out in full, a number this large still has no exponent. */
+export const MAX_VALUE = 1e15;
+
+const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
+
+/** Reads `value <part> <number> [series <n>]`. */
+function valueEvent(words: Words, shown: string, line: number | null, kind: KindSyntax): Parsed {
+  const usage = 'write "value <part> <number> [series <n>]"';
+  const node = onePart(words, shown, line, usage);
+  if (isErr(node)) return node;
+  const number = words.word();
+  if (number === undefined || !DECIMAL.test(number)) return badDo(shown, line, usage);
+  const value = toNumber(number);
+  let series = 1;
+  let named: string | undefined;
+  if (!words.done()) {
+    if (words.peek() !== 'series') return badDo(shown, line, usage);
+    words.word();
+    named = words.word();
+    if (named === undefined || !DECIMAL.test(named) || !words.done()) return badDo(shown, line, usage);
+  }
+  if (!kind.values) {
+    return { kind: 'unsupported-event', line, message: `@do ${shown}: "value" cannot be used in ${kind.name}: only a pie chart and an XY chart have values written in their source to change` };
+  }
+  if (value === null || !Number.isFinite(value) || Math.abs(value) > MAX_VALUE) {
+    return badValue(shown, line, `"${number}" is not a number from -${MAX_VALUE} to ${MAX_VALUE} (write it in full, without an exponent)`);
+  }
+  if (named !== undefined) {
+    if (!kind.values.series) return badValue(shown, line, `${kind.name} has one series: leave "series" out`);
+    const k = toNumber(named);
+    if (k === null || !Number.isInteger(k) || k < 1 || k > LIMITS.series) return badValue(shown, line, `the series must be an integer from 1 to ${LIMITS.series}`);
+    series = k;
+  }
+  return { type: 'value', node, value, series, line };
+}
+
+/** Reads `busy x …`, `flag x …`, `note x …`, `focus x…`, `zoom x…`, `show x…`, `hide x…` and `value x …`. */
 function nodeEvent(head: NodeEventWord, words: Words, shown: string, line: number | null, kind: KindSyntax): Parsed {
   switch (head) {
     case 'busy': {
@@ -116,6 +152,8 @@ function nodeEvent(head: NodeEventWord, words: Words, shown: string, line: numbe
       const value = rest.join(' ');
       return { type: 'note', node, text: value === '-' ? null : value, line };
     }
+    case 'value':
+      return valueEvent(words, shown, line, kind);
     case 'focus':
     case 'spotlight':
     case 'zoom':

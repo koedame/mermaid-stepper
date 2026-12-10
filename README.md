@@ -210,7 +210,7 @@ Where a script names a part of the diagram (a node, a subgraph, a task, a messag
 | `@option` | `@option <name> <value>` | A display setting (below) |
 
 <!-- list: effects -->
-The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` `bounce` `flag` `note` `copy` `gone` `drop`.
+The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` `bounce` `flag` `note` `copy` `gone` `drop` `value`.
 
 <!-- list: options -->
 | Option | Values | Default | Meaning |
@@ -265,6 +265,7 @@ The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` 
 | Zoom | `zoom x [y…]` / `zoom -` | Moves the view to the parts from this step on, or back to the whole diagram |
 | Show | `show x [y…]` | Shows hidden parts from this step on; they fade in and are lit during the step |
 | Hide | `hide x [y…]` | Hides parts from this step on; they fade out |
+| Value | `value x <number>` / `value x <number> series <n>` | Sets the value of a slice of a pie chart, or of a column of an XY chart (in series `n`, 1 without it), from this step on; Mermaid draws the diagram again with it, and the picture moves from the old drawing to the new one |
 
 Hiding takes a part out of the picture (it is not read out, and Tab does not reach a link in it), with the parts in it, its notes and the lines that end at it; the layout stays as Mermaid drew it. The Mermaid view and the overview always show every part. An event that touches a hidden part, or hiding a part an item is on, is a `hidden-part`.
 
@@ -273,7 +274,7 @@ Items follow Mermaid's edge between two nodes, in either direction; without an e
 In a sequence diagram an item rides a message: `A -> #3` sends A along the third message (`#n` counts the messages in the order written), `A -> #3 not #4` leaves message 4 dashed with an ×, `A ~> #3` rides it and comes back, `A copy B -> #3` sends a copy, and `A at <participant>` puts A at a participant. An item can ride a message only from the participant it is at (`wrong-sender` otherwise); `@cap` and `busy` cannot be used. See [the sequence diagram page](https://mermaid-stepper.koeda.me/diagrams/sequence).
 
 <!-- list: node-event-words -->
-The words `busy`, `flag`, `note`, `focus`, `spotlight`, `zoom`, `show` and `hide` start events about parts, so they cannot be item IDs.
+The words `busy`, `flag`, `note`, `focus`, `spotlight`, `zoom`, `show`, `hide` and `value` start events about parts, so they cannot be item IDs.
 
 When a node has the same ID as an event word (for example a node called `ok`), split "appear and move" into `A at ok` and `A -> y`. The full syntax, with every value range, is in [docs/syntax.md](./docs/syntax.md).
 
@@ -339,6 +340,8 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Characters in the source (Mermaid's own default limit) | 50,000 |
 | Nodes with a note, from `@note` or `note` | 200 |
 | Different paths not taken in one `-> y not …` | 20 |
+| Steps that give a value with `value` | 50 |
+| Series of an XY chart a `value … series` can name | 20 |
 | Characters in one script line, or in one event given to `push()` | 2,000 |
 | Characters of all the text given to `push()`, added up | 50,000 |
 | Free places from `@cap`, added up over the nodes | 1,000 |

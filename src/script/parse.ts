@@ -309,6 +309,7 @@ function dropNumbers(script: Script, why: string, errors: ScriptError[]): Script
       case 'at': case 'busy': case 'flag': case 'note': return [e.node];
       case 'copy': return [e.to];
       case 'focus': case 'spotlight': case 'zoom': case 'show': case 'hide': return e.parts;
+      case 'value': return [e.node];
       default: return [];
     }
   };
@@ -368,6 +369,8 @@ class Reader {
   private stopped = false;
   /** Free places from `@cap` so far. */
   private places = 0;
+  /** The steps that give a part a value so far. */
+  private readonly valueSteps = new Set<Step>();
 
   constructor(
     private readonly syntax: KindSyntax,
@@ -585,6 +588,10 @@ class Reader {
       return this.overLimit(line, `More than ${LIMITS.eventsPerStep} "@do" lines in one step; the diagram is left static`);
     }
     if (!this.count(this.budget.takeEvents([event]), line)) return;
+    if (event.type === 'value' && !this.valueSteps.has(this.current)) {
+      if (this.valueSteps.size >= LIMITS.valueSteps) return this.overLimit(line, `More than ${LIMITS.valueSteps} steps give a value; the diagram is left static`);
+      this.valueSteps.add(this.current);
+    }
     this.current.events.push(event);
   }
 }

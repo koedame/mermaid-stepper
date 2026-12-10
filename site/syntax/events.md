@@ -363,6 +363,43 @@ flowchart LR
   %% @do o -> c
 ```
 
+## Changing a value
+
+### Value
+
+<!-- @row events: Value -->
+
+In a pie chart and an XY chart the numbers are written in the source. `value` sets one of them from that step on: `value "Billing" 35` gives the slice the number 35 (a slice is named by its label, or by `#n`), and in an XY chart `value "feb" 90 series 2` gives the column of the second `bar` or `line` line (the lines are counted together, in the order written; without `series`, the first). Mermaid draws the diagram again with the new numbers, and the picture moves from the old drawing to the new one. The number is the new value, not a change to the one before.
+
+```mermaid
+pie showData title Support tickets in March
+  "Login page" : 46
+  "Billing" : 21
+  "Mobile app" : 18
+
+  %% @step Fixed: the login page is fixed
+  %% @do value "Login page" 12
+  %% @step New ones: billing grows
+  %% @do value "Billing" 40
+```
+
+An XY chart needs a range on its y-axis (`y-axis "Orders" 0 --> 100`): without one, Mermaid draws the axis from the numbers, and every number would change the whole picture. A number outside the range is a mistake.
+
+```mermaid
+xychart-beta
+  title "Orders"
+  x-axis [jan, feb, mar]
+  y-axis "Orders" 0 --> 100
+  bar [40, 70, 55]
+
+  %% @step February: the best month
+  %% @do value "feb" 95
+  %% @step March catches up
+  %% @do value "mar" 90
+```
+
+A step added with `push()` cannot have `value`, and a script can give a value in 50 steps at most.
+
 <!-- @rows-covered events -->
 
 ## All events, and the rules

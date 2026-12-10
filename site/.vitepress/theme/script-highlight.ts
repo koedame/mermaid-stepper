@@ -96,6 +96,7 @@ export const FORMS: Record<Directive, [body: string, kinds: Capture[]][]> = {
   dur: [[`\\s+${WORD}`, ['value']]],
   do: [
     [`\\s+(busy)\\s+${NAME}(?:\\s+(${NUM})(?=\\s|$))?(?:\\s+${TEXT})?`, ['word', 'node', 'value', 'text']],
+    [`\\s+(value)\\s+${NAME}\\s+(${NUM})(?:\\s+(series)\\s+(${NUM}))?`, ['word', 'node', 'value', 'word', 'value']],
     [`\\s+(flag)\\s+${NAME}(?:\\s+(${oneOf(FLAG_MARKS)}))?`, ['word', 'node', 'word']],
     [`\\s+(note)\\s+${NAME}\\s+(?:(-)(?=\\s*$)|${TEXT})`, ['word', 'node', 'word', 'text']],
     [`\\s+(zoom)\\s+(-)(?=\\s*$)`, ['word', 'word']],

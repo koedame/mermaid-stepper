@@ -720,6 +720,14 @@ export class Overlay {
   }
 
   /** Takes the overlay out of the drawing, and the marks off Mermaid's elements: the drawing is as Mermaid drew it. */
+  dropOutlines(): void {
+    for (const g of this.outlines.values()) g.remove();
+    this.outlines.clear();
+    this.outlineHeads.clear();
+    this.shownOutlines = new Map();
+    this.litFor = null;
+  }
+
   remove(): void {
     this.mark(null, 1, 1);
     this.dim(undefined, 1);

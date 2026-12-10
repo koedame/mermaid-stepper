@@ -80,6 +80,7 @@ function sources(): [string, string][] {
     if (!script || errors.length > 0) return;
     // In 0.3.0 a sequence diagram could not have items: a script that has them (or an event that moves one) is new.
     if (script.kind === 'sequenceDiagram' && (script.items.length > 0 || script.steps.some((s) => s.events.some((e) => ITEM_EVENTS.has(e.type))))) return;
+    if (script.steps.some((s) => s.events.some((e) => e.type === 'value'))) return;
     out.push([where, source]);
   };
   for (const file of readdirSync(path.join(ROOT, 'examples')).filter((f) => f.endsWith('.mmd')).sort()) {

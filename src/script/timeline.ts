@@ -22,7 +22,16 @@ export interface World {
   hidden: ReadonlySet<string>;
   /** The parts the view is zoomed to from this step on; empty for the whole diagram. Never changed once its step is played out. */
   zoom: readonly string[];
+  /**
+   * The values `value` has given, by the key `valueKey` makes of the part and the series. Never
+   * changed once its step is played out: a step that gives values makes a new map, and the steps
+   * that do not share the one before them.
+   */
+  values: ReadonlyMap<string, number>;
 }
+
+/** How `World.values` names a value: the part and the series it is in. */
+export const valueKey = (part: string, series: number): string => `${series}:${part}`;
 
 /**
  * What the timeline knows about the parts of the drawing. When the script is read without its
@@ -125,7 +134,7 @@ function cloneWorld(w: World): World {
   for (const [id, s] of w.items) items.set(id, { ...s });
   const queues = new Map<string, string[]>();
   for (const [node, q] of w.queues) queues.set(node, q.slice());
-  return { items, queues, hidden: w.hidden, zoom: w.zoom };
+  return { items, queues, hidden: w.hidden, zoom: w.zoom, values: w.values };
 }
 
 function freshState(decl: ItemDecl | undefined, id: string, node: string): ItemState {
@@ -203,7 +212,7 @@ export class TimelinePlayer {
   constructor(script: Script, private readonly parts: Parts = script.kind === 'sequenceDiagram' ? WRITTEN_SEQUENCE : WRITTEN) {
     this.base = script;
     for (const d of script.items) this.decls.set(d.id, d);
-    const first: World = { items: new Map(), queues: new Map(), hidden: new Set(script.hidden.flatMap((h) => h.parts)), zoom: [] };
+    const first: World = { items: new Map(), queues: new Map(), hidden: new Set(script.hidden.flatMap((h) => h.parts)), zoom: [], values: new Map() };
     for (const n of script.notes) this.notes.set(n.node, 0, n.value);
     this.items = script.items.map((d) => {
       if (d.at === null || isDrawn(first, parts, d.at)) return d;
@@ -329,6 +338,9 @@ function startRide(w: World, e: ScriptEvent, item: string, from: string | null, 
 /** The set of hidden parts each world being played out has made of its own, which its events may change. */
 const ownHidden = new WeakMap<World, Set<string>>();
 
+/** The values each world being played out has made of its own, which its events may change. */
+const ownValues = new WeakMap<World, Map<string, number>>();
+
 /** Shows or hides parts (`show`, `hide`). Returns the mistake that keeps it from applying, or `null`. */
 function showOrHide(w: World, e: PartsEvent, parts: Parts): ScriptError | null {
   const hidden = w.hidden;
@@ -383,6 +395,17 @@ function apply(w: World, e: ScriptEvent, decls: Map<string, ItemDecl>, parts: Pa
     case 'zoom':
       w.zoom = e.parts;
       return null;
+    case 'value': {
+      // A new map the first time a step gives a value: the steps before it keep theirs.
+      let own = ownValues.get(w);
+      if (own !== w.values) {
+        own = new Map(w.values);
+        ownValues.set(w, own);
+      }
+      own.set(valueKey(e.node, e.series), e.value);
+      w.values = own;
+      return null;
+    }
     case 'move':
     case 'bounce': {
       const target = e.type === 'move' ? e.to : e.via;

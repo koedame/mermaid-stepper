@@ -4,7 +4,7 @@ description: Animating Mermaid XY charts with mermaid-stepper - the bars of each
 
 # XY chart
 
-`xychart` and `xychart-beta` charts can be animated. Nothing moves in an XY chart: a step lights, shows or hides its columns, the bars and the category at one place on the x-axis.
+`xychart` and `xychart-beta` charts can be animated. A step lights, shows or hides its columns, the bars and the category at one place on the x-axis, and can give a column a new value with `value`: the bars and lines move to it.
 
 ```mermaid
 <!--@include: ../../examples/xychart.mmd-->
@@ -18,6 +18,7 @@ description: Animating Mermaid XY charts with mermaid-stepper - the bars of each
 - A lit column is outlined around its bars, so their colours stay as they are. A column of a line only is outlined by a box around its category and its points.
 - A line is one path in Mermaid's drawing: hiding a column takes away its bars and its category, but not its point on a line.
 - Items, `@cap` and `busy` cannot be used (`unsupported-event`). `focus`, `show`, `hide`, `note` and `flag` can.
+- `value "feb" 95` gives a column a new value, from that step on; `value "feb" 95 series 2` names the second bar or line statement (series count in the order written, bars and lines together). The chart must give a range on its y-axis (`y-axis "n" 0 --> 100`), and a value outside it is a mistake. Mermaid draws the chart again with the new values, and the bars and lines move from one drawing to the next.
 - A horizontal chart (`xychart horizontal`) works the same way.
 
 ## Examples
