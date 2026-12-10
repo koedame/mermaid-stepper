@@ -1,5 +1,5 @@
 ---
-description: Putting mermaid-stepper diagrams on a site - a plain HTML page, React and Vue components, a VitePress site and a Docusaurus site - with the versions each was checked with.
+description: Putting mermaid-stepper diagrams on a site - a plain HTML page, React and Vue components, a VitePress site, Slidev slides and a Docusaurus site - with the versions each was checked with.
 ---
 
 # Using it on a site
@@ -124,6 +124,42 @@ The rules of the page win over the controls' own styles, which the library write
 <<< ../.vitepress/theme/style.css#player-lists
 
 Checked with VitePress 2.0.0-alpha.21 and Mermaid 12.4.0: this site.
+
+## Slidev
+
+[Slidev](https://sli.dev) slides are Markdown, and a code block in the language `mermaid` is a diagram. Slidev's own component for it does not give the diagram its controls, for two reasons: it puts the drawing into a shadow root, where mermaid-stepper cannot find the element that holds it (`attach()` says it has no source), and it loads Mermaid as a module, so `window.mermaid` does not exist for the `<script>` file. A component of your project with the name of a built-in one replaces it, so put this one in `components/Mermaid.vue` and the blocks of your slides stay ordinary Mermaid:
+
+<<< ../../examples/slidev/components/Mermaid.vue
+
+Slidev styles the lists of a slide as prose, which numbers the list of steps twice. Put this in `style.css` next to `slides.md`:
+
+<<< ../../examples/slidev/style.css
+
+Then write the diagram in a block, with its script:
+
+````md
+```mermaid {scale: 0.8}
+flowchart LR
+  src[Client] --> q[Queue] --> w[Worker] --> done[Done]
+
+  %% @step Arrive: request A joins the queue
+  %% @do A src -> q
+  %% @step Start: the worker picks up A
+  %% @do A -> w
+```
+````
+
+- A plain block has the controls of mermaid-stepper: the list of steps, **Previous**, **Next**, **Play**.
+- Write `{clicks: true}` after the language (as in `mermaid {clicks: true}`) and the steps are tied to the clicks of the slide: click *n* shows step *n*, and before the first click the diagram is as it starts. The component tells Slidev how many clicks the script needs, so the slide needs no `clicks:` of its own. Add `%% @option controls off` when the clicks are the only control.
+- `{scale: 0.55}` makes the diagram that part of the width of the slide; a tall one, a sequence diagram say, does not fit a slide without it.
+
+The component imports `mermaid/dist/mermaid.esm.mjs`, the build Slidev bundles, and passes it to `install()`. `import mermaid from 'mermaid-stepper/mermaid'` does not load in Slidev's development server (the console shows `The requested module 'dayjs' does not provide an export named 'default'`). The component also imports `lz-string`, which Slidev uses to pass the source to the component, and `mermaid` itself, so the example's `package.json` lists both.
+
+The component relies on Slidev's own Mermaid component: the properties it takes (`codeLz`, `scale`, `theme`) are Slidev's, not a public API, so check it after a new Slidev release.
+
+Checked with Slidev 53.2.1, Vue 3.5.47 and Mermaid 12.4.1, in the development server and in a production build (`slidev build`): a flowchart stepped with **Next**, and a sequence diagram stepped forward and back by the arrow keys of the slide. Not checked: export to PDF, the presenter view, dark mode, other package managers.
+
+A complete project, with two slides, is in [`examples/slidev`](https://github.com/koedame/mermaid-stepper/tree/main/examples/slidev) (`npm install`, then `npm run dev`). CI builds it with the mermaid-stepper of the commit and steps through it in Chromium (`npm run check:slidev`), so the code above stays working.
 
 ## Docusaurus
 

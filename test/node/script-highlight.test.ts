@@ -179,7 +179,8 @@ describe('the colours of script lines', () => {
 
   test('when the examples of the website, the docs and the skill are coloured, no line of a script without mistakes has a part in the comment colour', () => {
     const files = [
-      ...readdirSync(path.join(ROOT, 'examples')).map((f) => `examples/${f}`),
+      // The folders in examples/ (the Slidev example) are projects, not sources.
+      ...readdirSync(path.join(ROOT, 'examples'), { withFileTypes: true }).filter((f) => f.isFile()).map((f) => `examples/${f.name}`),
       ...readdirSync(path.join(ROOT, 'site/examples')).filter((f) => f.endsWith('.mmd')).map((f) => `site/examples/${f}`),
     ];
     const sources = files.map((f) => readFileSync(path.join(ROOT, f), 'utf8'));

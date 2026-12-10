@@ -1,0 +1,21 @@
+{
+  "name": "mermaid-stepper-slidev-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "slidev",
+    "build": "slidev build"
+  },
+  "dependencies": {
+    "@slidev/cli": "53.2.1",
+    "@slidev/theme-default": "0.25.0",
+    "lz-string": "1.5.0",
+    "mermaid": "12.4.1",
+    "mermaid-stepper": "0.6.0",
+    "vue": "3.5.47"
+  },
+  "overrides": {
+    "dompurify": "3.5.1",
+    "image-size": "2.3.0"
+  }
+}

@@ -61,7 +61,8 @@
     "test:package": "vitest run --config vitest.package.config.ts",
     "screenshots": "node scripts/screenshots.mjs",
     "audit": "node scripts/audit.mjs",
-    "prepublishOnly": "node scripts/prepublish.mjs"
+    "prepublishOnly": "node scripts/prepublish.mjs",
+    "check:slidev": "node scripts/check-slidev.mjs"
   },
   "peerDependencies": {
     "mermaid": "^11.16.1 || ^12.2.0"
