@@ -369,7 +369,7 @@ flowchart LR
 
 <!-- @row events: Value -->
 
-In a pie chart and an XY chart the numbers are written in the source. `value` sets one of them from that step on: `value "Billing" 35` gives the slice the number 35 (a slice is named by its label, or by `#n`), and in an XY chart `value "feb" 90 series 2` gives the column of the second `bar` or `line` line (the lines are counted together, in the order written; without `series`, the first). Mermaid draws the diagram again with the new numbers, and the picture moves from the old drawing to the new one. The number is the new value, not a change to the one before.
+In a pie chart, an XY chart, a radar chart, a Sankey diagram and a treemap the numbers are written in the source. `value` sets one of them from that step on: `value "Billing" 35` gives the slice the number 35 (a slice is named by its label, or by `#n`), and in an XY chart `value "feb" 90 series 2` gives the column of the second `bar` or `line` line (the lines are counted together, in the order written; without `series`, the first). Mermaid draws the diagram again with the new numbers, and the picture moves from the old drawing to the new one. The number is the new value, not a change to the one before.
 
 ```mermaid
 pie showData title Support tickets in March
@@ -397,6 +397,60 @@ xychart-beta
   %% @step March catches up
   %% @do value "mar" 90
 ```
+
+A radar chart needs a `max` (and a `min`, if it is not 0) for the same reason, and a number must be inside that range. A curve has one number on each axis, so `value` names the axis too: `value pg 5 axis speed` gives the curve `pg` the number 5 on the axis `speed`.
+
+```mermaid
+radar-beta
+  title Two databases
+  axis speed["Speed"], scale["Scale"], ops["Easy to run"]
+  curve pg["Postgres"]{4, 3, 5}
+  curve cass["Cassandra"]{4, 5, 2}
+  max 5
+  min 0
+
+  %% @step Postgres is slow to scale
+  %% @do value pg 1 axis scale
+  %% @step Cassandra is quicker to run
+  %% @do value cass 4 axis ops
+```
+
+In a Sankey diagram a flow has the value, a node has none: `value #3 1800` gives the third row written the number 1800 (the rows are counted in the order written, and the number must not be negative). The sizes of the nodes and the paths of the flows move between the two drawings. A node's text shows the total of its flows, which Mermaid writes again, so it changes halfway through the step.
+
+```mermaid
+sankey-beta
+
+Salary,Budget,3000
+Freelance,Budget,800
+Budget,Rent,1200
+Budget,Savings,1000
+Budget,Food,600
+
+%% @step A raise
+%% @do value #1 4000
+%% @step A cheaper flat
+%% @do value #3 900
+```
+
+In a treemap a leaf has the value, named by its text or `#n` (a section has none, and a leaf written without a number cannot be given one). Mermaid draws the leaves in order of their value, so a value that changes the order switches the whole picture halfway rather than slide one leaf into another's place.
+
+```mermaid
+treemap-beta
+"Page weight"
+    "Scripts"
+        "Framework": 180
+        "App code": 120
+    "Images"
+        "Hero image": 400
+    "Fonts": 60
+
+%% @step The app grows
+%% @do value "App code" 260
+%% @step Fonts are added
+%% @do value "Fonts" 200
+```
+
+A Gantt chart and a packet diagram cannot have `value`: the length of a task moves the dates drawn on the time axis of a Gantt chart, and the width of a field changes how the rows of a packet diagram are laid out. The drawing before and after are made of different parts, so no step between them can be drawn, and the line is `unsupported-event`, with the reason.
 
 A step added with `push()` cannot have `value`, and a script can give a value in 50 steps at most.
 

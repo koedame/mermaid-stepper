@@ -165,15 +165,17 @@ export interface PartsEvent extends EventBase {
 }
 
 /**
- * `value <part> <number> [series <n>]`: the part (a slice of a pie chart, a column of an XY chart)
+ * `value <part> <number> [series <n> | axis <axis>]`: the part (a slice of a pie chart, a column of an XY chart, a flow of a Sankey diagram, a leaf of a treemap, a curve of a radar chart)
  * has this value from this step on. The value is absolute, and stays until another `value` sets it.
  */
 export interface ValueEvent extends EventBase {
   type: 'value';
   node: PartName;
   value: number;
-  /** The series of an XY chart, counted from 1 over its `bar` and `line` lines together; 1 for a pie chart. */
+  /** The series of an XY chart, counted from 1 over its `bar` and `line` lines together; 1 for the other charts. */
   series: number;
+  /** The axis a radar chart's value is on, as named in the script; `null` for the other charts. Resolved into `series` (the axis's place, from 1) before the event is played. */
+  axis: PartName | null;
 }
 
 export type ItemEvent =

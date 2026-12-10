@@ -71,9 +71,9 @@ describe('the package', () => {
     expect(installedPkg.license).toBe('MIT');
   });
 
-  test('when the script file is measured and searched, it is at most 224 KB and holds none of Mermaid’s code', () => {
+  test('when the script file is measured and searched, it is at most 232 KB and holds none of Mermaid’s code', () => {
     const file = path.join(ROOT, 'dist/mermaid-stepper.min.js');
-    expect(statSync(file).size).toBeLessThanOrEqual(224 * 1024);
+    expect(statSync(file).size).toBeLessThanOrEqual(232 * 1024);
     const text = readFileSync(file, 'utf8');
     for (const marker of MERMAID_MARKERS) expect(text.includes(marker), marker).toBe(false);
   });

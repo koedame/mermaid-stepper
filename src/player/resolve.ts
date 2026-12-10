@@ -269,8 +269,19 @@ export function resolveParts(script: Script, map: DiagramMap, errors: ScriptErro
       case 'value': {
         const node = mark(e.node, e.line, '@do value:');
         if (node === null) return null;
-        const why = typeof values === 'string' ? values : values === null ? 'this diagram has no values in its source to change' : values.check(Number(node.slice(node.lastIndexOf(':') + 1)), e.series, e.value);
-        if (why === null) return { ...e, node };
+        let series = e.series;
+        if (e.axis !== null) {
+          const key = mark(e.axis, e.line, '@do value: axis');
+          if (key === null) return null;
+          const part = parts.get(key) as Part;
+          if (part.role !== 'axis') {
+            errors.push({ kind: 'bad-do', line: e.line, message: `@do value: axis ${shownName(e.axis)} is a ${part.role} of ${syntaxOf(script.kind).name}, not an axis` });
+            return null;
+          }
+          series = Number(key.slice(key.lastIndexOf(':') + 1));
+        }
+        const why = typeof values === 'string' ? values : values === null ? 'this diagram has no values in its source to change' : values.check(node, series, e.value);
+        if (why === null) return { ...e, node, series, axis: null };
         errors.push({ kind: 'unsupported-event', line: e.line, message: `@do value: ${why}` });
         return null;
       }

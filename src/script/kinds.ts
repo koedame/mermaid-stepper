@@ -35,9 +35,11 @@ export interface KindSyntax {
   without?: { later: boolean; busy: string; cap?: string };
   /**
    * Present where a part's value can be set with `value` (the source gives it a number Mermaid
-   * draws from): `series` says whether the kind has several series to choose from.
+   * draws from): `series` says whether the kind has several series to choose from, and `axis`
+   * whether a part has one value on each of the kind's axes, so that the axis must be named.
    */
-  values?: { series: boolean };
+  values?: { series: boolean; axis?: boolean };
+  noValue?: string;
 }
 
 const graph = (kind: DiagramKind, words: string[], direction: KindSyntax['direction'], fallback: Direction, name: string): KindSyntax => ({
@@ -55,19 +57,19 @@ export const KINDS: readonly KindSyntax[] = [
   graph('usecase', ['usecase-beta'], 'lines', 'LR', 'a use case diagram'),
   graph('agentflow', ['agentflow-beta', 'agentflow'], 'header', 'TB', 'an agentflow'),
   { kind: 'sequenceDiagram', words: ['sequenceDiagram'], direction: 'none', fallback: 'LR', name: 'a sequence diagram', numbered: { one: 'message', many: 'messages' }, ids: true, items: true, without: { later: false, busy: 'an activation bar shows that a participant is working', cap: 'items wait at the end of a message, and a participant\'s box is at the top and bottom of the diagram, away from where things happen' } },
-  { kind: 'gantt', words: ['gantt'], direction: 'none', fallback: 'TB', name: 'a Gantt chart', numbered: { one: 'task', many: 'tasks' }, ids: true, items: true },
+  { kind: 'gantt', words: ['gantt'], direction: 'none', fallback: 'TB', name: 'a Gantt chart', numbered: { one: 'task', many: 'tasks' }, ids: true, items: true, noValue: 'the length of a task moves the dates drawn on its time axis, so two drawings of it are made of different parts and no step between them can be drawn' },
   { kind: 'journey', words: ['journey'], direction: 'none', fallback: 'LR', name: 'a user journey', numbered: { one: 'task', many: 'tasks' }, ids: false, items: true },
   { kind: 'timeline', words: ['timeline'], direction: 'none', fallback: 'LR', name: 'a timeline', numbered: { one: 'time point', many: 'time points' }, ids: false, items: true },
   { kind: 'gitGraph', words: ['gitGraph'], direction: 'header', fallback: 'LR', name: 'a git graph', numbered: { one: 'commit', many: 'commits' }, ids: true, items: true },
   { kind: 'pie', words: ['pie'], direction: 'none', fallback: 'LR', name: 'a pie chart', numbered: { one: 'slice', many: 'slices' }, ids: false, items: false, values: { series: false }, without: { later: false, busy: 'its slices are shares of a whole, where no work is done' } },
   { kind: 'xychart', words: ['xychart-beta', 'xychart'], direction: 'none', fallback: 'LR', name: 'an XY chart', numbered: { one: 'column', many: 'columns' }, ids: false, items: false, values: { series: true }, without: { later: false, busy: 'its columns are values, where no work is done' } },
   { kind: 'quadrantChart', words: ['quadrantChart'], direction: 'none', fallback: 'LR', name: 'a quadrant chart', numbered: { one: 'point', many: 'points' }, ids: false, items: true },
-  { kind: 'radar', words: ['radar-beta'], direction: 'none', fallback: 'LR', name: 'a radar chart', numbered: { one: 'curve', many: 'curves' }, ids: true, items: false, without: { later: false, busy: 'its curves are values, where no work is done' } },
-  { kind: 'packet', words: ['packet-beta', 'packet'], direction: 'none', fallback: 'LR', name: 'a packet diagram', numbered: { one: 'field', many: 'fields' }, ids: false, items: false, without: { later: false, busy: 'its fields are bits of a packet, where no work is done' } },
+  { kind: 'radar', words: ['radar-beta'], direction: 'none', fallback: 'LR', name: 'a radar chart', numbered: { one: 'curve', many: 'curves' }, ids: true, items: false, values: { series: false, axis: true }, without: { later: false, busy: 'its curves are values, where no work is done' } },
+  { kind: 'packet', words: ['packet-beta', 'packet'], direction: 'none', fallback: 'LR', name: 'a packet diagram', numbered: { one: 'field', many: 'fields' }, ids: false, items: false, without: { later: false, busy: 'its fields are bits of a packet, where no work is done' }, noValue: 'the width of a field changes how the rows are laid out, so two drawings of it are made of different parts and no step between them can be drawn' },
   { kind: 'venn', words: ['venn-beta'], direction: 'none', fallback: 'LR', name: 'a Venn diagram', numbered: null, ids: true, items: true },
   { kind: 'cynefin', words: ['cynefin-beta'], direction: 'none', fallback: 'LR', name: 'a Cynefin diagram', numbered: null, ids: false, items: true },
-  { kind: 'sankey', words: ['sankey-beta', 'sankey'], direction: 'none', fallback: 'LR', name: 'a Sankey diagram', numbered: { one: 'flow', many: 'flows' }, ids: false, items: true },
-  { kind: 'treemap', words: ['treemap-beta', 'treemap'], direction: 'none', fallback: 'LR', name: 'a treemap', numbered: null, ids: false, items: false, without: { later: false, busy: 'its sections are shares of a whole, where no work is done' } },
+  { kind: 'sankey', words: ['sankey-beta', 'sankey'], direction: 'none', fallback: 'LR', name: 'a Sankey diagram', numbered: { one: 'flow', many: 'flows' }, ids: false, items: true, values: { series: false } },
+  { kind: 'treemap', words: ['treemap-beta', 'treemap'], direction: 'none', fallback: 'LR', name: 'a treemap', numbered: null, ids: false, items: false, values: { series: false }, without: { later: false, busy: 'its sections are shares of a whole, where no work is done' } },
   { kind: 'kanban', words: ['kanban'], direction: 'none', fallback: 'TB', name: 'a kanban board', numbered: { one: 'card', many: 'cards' }, ids: true, items: true },
   { kind: 'mindmap', words: ['mindmap'], direction: 'none', fallback: 'LR', name: 'a mindmap', numbered: { one: 'node', many: 'nodes' }, ids: true, items: true },
   { kind: 'treeView', words: ['treeView-beta'], direction: 'none', fallback: 'TB', name: 'a tree view', numbered: { one: 'entry', many: 'entries' }, ids: false, items: true },

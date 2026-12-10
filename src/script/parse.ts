@@ -309,7 +309,7 @@ function dropNumbers(script: Script, why: string, errors: ScriptError[]): Script
       case 'at': case 'busy': case 'flag': case 'note': return [e.node];
       case 'copy': return [e.to];
       case 'focus': case 'spotlight': case 'zoom': case 'show': case 'hide': return e.parts;
-      case 'value': return [e.node];
+      case 'value': return e.axis === null ? [e.node] : [e.node, e.axis];
       default: return [];
     }
   };
