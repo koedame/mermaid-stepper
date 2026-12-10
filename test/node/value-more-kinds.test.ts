@@ -213,6 +213,15 @@ describe('the source of a radar chart with values written in', () => {
     expect(out?.split('\n').slice(3, 5)).toEqual(['  curve pg["Postgres"]{4, 1.5, 5}', '  curve cass["Cassandra"]{speed: 4, ops: 0, scale: 4} %% keyed']);
   });
 
+  test('when a curve has a very long run of digits that is not a number, the source is read in a time that does not grow with its square', () => {
+    const digits = '1'.repeat(60000);
+    const started = Date.now();
+    for (const body of [`${digits}x, 2`, `2, ${digits}x`, `${digits} 2, 3`, `${digits}.${digits}.5, 1`]) {
+      valueSourceOf('radar', ['radar-beta', '  axis a, b', `  curve x{${body}}`, '  max 9', '  %% @step s'].join('\n'))?.check('@curve:1', 1, 3);
+    }
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
   test('when two curves are on one line, each value goes to its own curve', () => {
     const source = valueSourceOf('radar', ['radar-beta', '  axis a, b', '  curve x{1, 2}, y["Why, not"]{3, 4}', '  max 9'].join('\n'));
     const out = source?.sourceWith(new Map([[valueKey('@curve:1', 2), 8], [valueKey('@curve:2', 1), 7]]));

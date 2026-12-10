@@ -2,6 +2,8 @@ import { pieces, radarWritten, RADAR_LINES, type Named } from '../kinds/radar.js
 import { sourceLines } from '../kinds/drawn.js';
 import { inFull, NUMBER, numberOf, partOfKey, seriesOf, splitLines, type ValueSource } from '../value-source.js';
 
+const NUMBER_ONLY = new RegExp(`^${NUMBER}$`, 'i');
+
 interface Place {
   line: number;
   from: number;
@@ -24,12 +26,15 @@ function cellsOf(curve: Named, axes: Named[], all: string[], texts: Map<number, 
   const byAxis: (Place | null)[] = axes.map(() => null);
   let start = open + 1;
   pieces(raw.slice(open + 1, shut)).forEach((item, k) => {
-    const number = new RegExp(`(${NUMBER})\\s*$`, 'i').exec(item);
+    const text = item.trimEnd();
+    let cut = text.length;
+    while (cut > 0 && !/[\s:]/.test(text[cut - 1] as string)) cut--;
+    const token = text.slice(cut);
     const key = /^\s*([^\s:,]+)\s*:/.exec(item)?.[1];
     const axis = curve.values instanceof Map ? axes.findIndex((a) => a.id === key) : k;
-    if (number && axis >= 0 && axis < axes.length) {
-      const first = start + (number.index as number);
-      byAxis[axis] = { line: line - 1, from: first, to: first + (number[1] as string).length };
+    if (NUMBER_ONLY.test(token) && axis >= 0 && axis < axes.length) {
+      const first = start + cut;
+      byAxis[axis] = { line: line - 1, from: first, to: first + token.length };
     }
     start += item.length + 1;
   });
