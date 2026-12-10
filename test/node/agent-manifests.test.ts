@@ -99,7 +99,7 @@ describe('the entry of the MCP Registry (server.json)', () => {
     expect(server.repository).toEqual({ url: REPO_URL, source: 'github' });
   });
 
-  test('when server.json is read, the name is in the namespace of the GitHub owner of the repository (the one the publishing workflow proves), and the fields fit what the schema allows', () => {
+  test('when server.json is read, the name is in the namespace of the GitHub owner of the repository (the one the registry checks when GitHub proves it), and the fields fit what the schema allows', () => {
     expect(server.name).toBe(`io.github.koedame/${pkg.name}`);
     expect(server.description.length).toBeGreaterThan(0);
     expect(server.description.length).toBeLessThanOrEqual(100);
