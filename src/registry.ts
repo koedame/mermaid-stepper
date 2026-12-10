@@ -6,7 +6,8 @@ import { hasSize, readDiagram } from './diagram/read.js';
 import { Player } from './player/player.js';
 import { namedParts, tooManyNamed } from './player/resolve.js';
 import { LIMITS } from './script/types.js';
-import { internalError, SANDBOXED, showStaticErrors, UNREADABLE_REASONS, unreadableDiagram } from './report.js';
+import { internalError, SANDBOXED, showStaticErrors, UNREADABLE_REASONS, unreadableDiagram, unsupportedVersion } from './report.js';
+import { markPrepared, noticeStranded } from './detached.js';
 import { dedent } from './intercept/source.js';
 
 /** The players on the page, in the order they were attached. */
@@ -56,6 +57,7 @@ export function pageOptions(written: Partial<Options>): Options {
 
 /** Keeps the source of an element that Mermaid is about to replace with its drawing. */
 export function rememberSource(element: Element, source: string): void {
+  markPrepared(element);
   sourcesByElement.set(element, source);
 }
 
@@ -228,6 +230,7 @@ export function watchPage(): void {
   if (observer || typeof MutationObserver !== 'function' || typeof document === 'undefined') return;
   observer = new MutationObserver((records) => {
     try {
+      noticeStranded(records);
       if (records.some((r) => r.removedNodes.length > 0)) prune();
       for (const record of records) {
         for (const node of Array.from(record.addedNodes)) {
@@ -282,13 +285,16 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
       return null;
     });
     if (!map) {
+      const unsupported = unsupportedVersion(svg);
       if (!warnedUnreadable) {
         warnedUnreadable = true;
-        console.warn(reason === null
+        console.warn(unsupported !== null
+          ? `mermaid-stepper: could not read a diagram Mermaid drew, so it stays static: ${unsupported}.`
+          : reason === null
           ? `mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static. The likely reasons: ${UNREADABLE_REASONS}.`
           : `mermaid-stepper: could not match a diagram Mermaid drew with its source, so it stays static: ${reason}.`);
       }
-      showStaticErrors(host, [...result.errors, unreadableDiagram(reason)], svg);
+      showStaticErrors(host, [...result.errors, unreadableDiagram(reason, unsupported)], svg);
       return null;
     }
     if (!hasSize(map) && typeof ResizeObserver !== 'function') {

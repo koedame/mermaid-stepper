@@ -5,6 +5,7 @@ import { WORD_SINCE } from '../script/kinds.js';
 import { isOptionName, optionRange, readOption } from '../script/options.js';
 import { attachInserted, attachRendered, internalError, isDrawing, pageOptions, rememberSandboxed, rememberSource, renderFinished, sandboxedInserted, setDefaults, setRendering, showStaticErrors, watchPage } from '../registry.js';
 import { SANDBOXED } from '../report.js';
+import { INSTALLED } from '../detached.js';
 import { elementSource, hasWideSpacing, withWideSpacing } from './source.js';
 
 /* The parts of Mermaid's object this library uses. */
@@ -27,7 +28,6 @@ interface MermaidLike {
   detectType?: (text: string) => string;
 }
 
-const INSTALLED = Symbol.for('mermaid-stepper.installed');
 
 function isMermaid(value: unknown): value is MermaidLike {
   return (typeof value === 'object' || typeof value === 'function') && value !== null
@@ -444,5 +444,6 @@ export function install<T>(mermaid: T, options?: InstallOptions): T {
   };
 
   Object.defineProperty(m, INSTALLED, { value: true });
+  watchPage();
   return mermaid;
 }

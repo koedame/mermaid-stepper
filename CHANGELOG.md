@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Added: the console warns when mermaid-stepper has lost the Mermaid it was attached to, where before diagrams were drawn without controls and nothing was said. The `<script>` file warns once when `window.mermaid` is given another object that nothing is attached to (a Mermaid that replaces itself after it loads does this), and any build warns once when a diagram with a script is drawn into an element by a copy of Mermaid it is not attached to (for example, the page's own ES module copy, next to the `<script>` file's). Both name the fix: `mermaidStepper.install(mermaid)` on the Mermaid that draws, or `import mermaid from 'mermaid-stepper/mermaid'`. Pages that draw with the Mermaid mermaid-stepper is attached to get no new warning.
+- Changed: a diagram that could not be read, drawn by a Mermaid the library does not support, names that Mermaid. The drawing says its version in `data-mermaid-version`; when that is outside the supported range, the `unreadable-diagram` mistake and the console warning say, for example, "it was drawn by Mermaid 13.0.0-beta.5, and Mermaid 13.x is not supported (supported: ^11.16.1 || ^12.2.0)", instead of listing the likely reasons.
+
 ## 0.6.0 (2026-12-09)
 
 - Added: the skill and the MCP server can be installed from more AI agents than Claude Code. The repository is also a Gemini CLI extension (`gemini-extension.json`) and a Cursor plugin (`.cursor-plugin/`, `mcp.json`); Codex and GitHub Copilot CLI install the plugin from `.claude-plugin/`. The README, `llms.txt` and the AI agents page have a table of how Claude Code, Codex, Gemini CLI, GitHub Copilot, Cursor, Windsurf, OpenCode, Claude Desktop and ChatGPT add the server and install the skill. The links in `SKILL.md` now go to the repository, so the skill folder works when it is copied out on its own, and its description fits the 1,024 characters the Agent Skills format allows.
