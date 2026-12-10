@@ -33,6 +33,11 @@ export interface KindSyntax {
    * left out, and `cap` says why `@cap` cannot be used.
    */
   without?: { later: boolean; busy: string; cap?: string };
+  /**
+   * Present where a part's value can be set with `value` (the source gives it a number Mermaid
+   * draws from): `series` says whether the kind has several series to choose from.
+   */
+  values?: { series: boolean };
 }
 
 const graph = (kind: DiagramKind, words: string[], direction: KindSyntax['direction'], fallback: Direction, name: string): KindSyntax => ({
@@ -54,8 +59,8 @@ export const KINDS: readonly KindSyntax[] = [
   { kind: 'journey', words: ['journey'], direction: 'none', fallback: 'LR', name: 'a user journey', numbered: { one: 'task', many: 'tasks' }, ids: false, items: true },
   { kind: 'timeline', words: ['timeline'], direction: 'none', fallback: 'LR', name: 'a timeline', numbered: { one: 'time point', many: 'time points' }, ids: false, items: true },
   { kind: 'gitGraph', words: ['gitGraph'], direction: 'header', fallback: 'LR', name: 'a git graph', numbered: { one: 'commit', many: 'commits' }, ids: true, items: true },
-  { kind: 'pie', words: ['pie'], direction: 'none', fallback: 'LR', name: 'a pie chart', numbered: { one: 'slice', many: 'slices' }, ids: false, items: false, without: { later: false, busy: 'its slices are shares of a whole, where no work is done' } },
-  { kind: 'xychart', words: ['xychart-beta', 'xychart'], direction: 'none', fallback: 'LR', name: 'an XY chart', numbered: { one: 'column', many: 'columns' }, ids: false, items: false, without: { later: false, busy: 'its columns are values, where no work is done' } },
+  { kind: 'pie', words: ['pie'], direction: 'none', fallback: 'LR', name: 'a pie chart', numbered: { one: 'slice', many: 'slices' }, ids: false, items: false, values: { series: false }, without: { later: false, busy: 'its slices are shares of a whole, where no work is done' } },
+  { kind: 'xychart', words: ['xychart-beta', 'xychart'], direction: 'none', fallback: 'LR', name: 'an XY chart', numbered: { one: 'column', many: 'columns' }, ids: false, items: false, values: { series: true }, without: { later: false, busy: 'its columns are values, where no work is done' } },
   { kind: 'quadrantChart', words: ['quadrantChart'], direction: 'none', fallback: 'LR', name: 'a quadrant chart', numbered: { one: 'point', many: 'points' }, ids: false, items: true },
   { kind: 'radar', words: ['radar-beta'], direction: 'none', fallback: 'LR', name: 'a radar chart', numbered: { one: 'curve', many: 'curves' }, ids: true, items: false, without: { later: false, busy: 'its curves are values, where no work is done' } },
   { kind: 'packet', words: ['packet-beta', 'packet'], direction: 'none', fallback: 'LR', name: 'a packet diagram', numbered: { one: 'field', many: 'fields' }, ids: false, items: false, without: { later: false, busy: 'its fields are bits of a packet, where no work is done' } },

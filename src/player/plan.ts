@@ -49,6 +49,8 @@ export interface StepPlan {
   zoomed: string[] | null;
   shown: string[];
   hidden: string[];
+  /** The parts that get a value in the step (`value`), in the order written. */
+  valued: string[];
   flags: Map<string, Mark>;
   /** The tone of the first item the step touches (1 when none). */
   tone: number;
@@ -96,6 +98,7 @@ export class Planner {
     const focused = new Set<string>();
     const shown = new Set<string>();
     const hidden = new Set<string>();
+    const valued = new Set<string>();
     let hasAlt = false;
     let spotlit = false;
     let zoomed: string[] | null = null;
@@ -164,6 +167,10 @@ export class Planner {
         case 'hide':
           for (const p of e.parts) hidden.add(p);
           break;
+        case 'value':
+          active.add(e.node);
+          valued.add(e.node);
+          break;
       }
     }
     const moves: Move[] = [];
@@ -182,7 +189,7 @@ export class Planner {
         if (source) moves.push({ item: id, from: source, to, via: null, not: [], copy: true });
       }
     }
-    const plan: StepPlan = { step, touches, moves, active: [...active], focused: [...focused], spotlit, zoomed, shown: [...shown], hidden: [...hidden], flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
+    const plan: StepPlan = { step, touches, moves, active: [...active], focused: [...focused], spotlit, zoomed, shown: [...shown], hidden: [...hidden], valued: [...valued], flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
     this.plans.push(plan);
     return plan;
   }
@@ -230,5 +237,6 @@ export function addEffects(used: Set<Effect>, step: Step): void {
     if (e.type === 'lost') used.add('drop');
     if (e.type === 'show') used.add('show');
     if (e.type === 'hide') used.add('hide');
+    if (e.type === 'value') used.add('value');
   }
 }

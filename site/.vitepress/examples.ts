@@ -81,6 +81,7 @@ export const ORDER: [id: string, shape: string][] = [
   ['pie', 'Other diagram types'],
   ['pie-budget', 'Other diagram types'],
   ['pie-devices', 'Other diagram types'],
+  ['pie-value', 'Other diagram types'],
   ['xychart', 'Other diagram types'],
   ['xychart-bugs', 'Other diagram types'],
   ['xychart-sales', 'Other diagram types'],

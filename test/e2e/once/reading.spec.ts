@@ -96,6 +96,7 @@ const CASES: { name: string; source: string; nodes: string[]; edges: string[]; s
   { name: 'packet diagram (udp)', source: kindExample('packet-udp'), nodes: [...keys('field', 4)], edges: [] },
   { name: 'pie chart (budget)', source: kindExample('pie-budget'), nodes: [...keys('slice', 6)], edges: [] },
   { name: 'pie chart (devices)', source: kindExample('pie-devices'), nodes: [...keys('slice', 5)], edges: [] },
+  { name: 'pie chart (value)', source: kindExample('pie-value'), nodes: [...keys('slice', 4)], edges: [] },
   { name: 'quadrant chart (channels)', source: kindExample('quadrant-channels'), nodes: [...keys('point', 5), ...keys('quadrant', 4)], edges: [] },
   { name: 'quadrant chart (triage)', source: kindExample('quadrant-triage'), nodes: [...keys('point', 4), ...keys('quadrant', 4)], edges: [] },
   { name: 'radar chart (laptops)', source: kindExample('radar-laptops'), nodes: [...keys('axis', 5), ...keys('curve', 3)], edges: [] },

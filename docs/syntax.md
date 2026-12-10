@@ -111,7 +111,7 @@ The parts a script can name, how, and what `#n` counts. In the types not listed 
 - A git graph's direction is written after its first word (`gitGraph TB:`, `gitGraph BT:`); without one, it is left to right. The other new types have none: items wait above the parts of a user journey and a timeline, and to the right of those of a Gantt chart and a kanban board, or on another side where they would cover something.
 - Charts of values and regions (pie, XY, quadrant, radar, packet, Venn, Cynefin, Sankey and treemap):
   - Their parts are outlined by their own shapes: a wedge of a pie (with its row in the legend), the bars of a column, a curve, the circle of a set and the lens of an overlap, the blocks of a field that spans two rows, the two edges of a flow. A fill that shows a value keeps its colour.
-  - In a pie, XY, radar, packet or treemap chart nothing moves: items, `@cap` and `busy` cannot be used there (`unsupported-event`); `focus`, `spotlight`, `zoom`, `show`, `hide`, `note` and `flag` can. Hiding a slice leaves a gap: the other slices keep their angles.
+  - In a pie, XY, radar, packet or treemap chart nothing moves: items, `@cap` and `busy` cannot be used there (`unsupported-event`); `focus`, `spotlight`, `zoom`, `show`, `hide`, `note` and `flag` can, and `value` can in a pie and an XY chart. Hiding a slice leaves a gap: the other slices keep their angles.
   - A line of an XY chart is one path: hiding a column hides its bars, the texts over them and its category, not its point on a line. A horizontal chart is read the same, whether its first line (`xychart-beta horizontal`) or the configuration (`xyChart.chartOrientation`) makes it so: its categories are then on the left, and the numbers along the top are never taken for them.
   - The quadrants of a quadrant chart and the domains of a Cynefin diagram are the background of the chart: they can be lit, and items can go there (they wait by its name), but `show`, `hide` and `@hide` cannot name them (`unsupported-event`). A point of a quadrant chart cannot move: hide it, and move an item with its name.
   - A part is named by its text as drawn. A category of an XY chart written without quotes loses its spaces when drawn (`[A long name]` is drawn `Alongname`). A slice is named by its label, without the value `showData` adds; a node of a Sankey diagram by its name, without its value. A section of a treemap is named by the name written, as Mermaid cuts long ones to fit (`A section with a v...`).
@@ -254,6 +254,7 @@ What can follow `@do`. Words are separated by spaces. `A` and `B` are item IDs; 
 | Zoom | `zoom x [y…]` / `zoom -` | Moves the view to the parts, from this step on, until the next `zoom`: the picture moves and scales to a view that holds all the parts named, with some room round them, in the first half of the step. `zoom -` goes back to the whole diagram. Nothing is lit by it (use `focus` or `spotlight` for that) |
 | Show | `show x [y…]` | Shows hidden parts from this step on: they fade in, and are lit during this step |
 | Hide | `hide x [y…]` | Hides parts from this step on: they fade out |
+| Value | `value x <number>` / `value x <number> series <n>` | Sets the value written in the source for one part, from this step on, until the next `value` for it: `x` is the slice of a pie chart or the column of an XY chart, `<number>` is written in full (`-1e15` to `1e15`, a pie chart takes no negative one), and `series` (an XY chart only, from 1, counting the `bar` and `line` lines in the order written; 1 without it) is the line of the column. The value is the new value itself, not a change to the one before. Mermaid draws the diagram again from the source with the values written in, and the picture moves from the old drawing to the new one: a pie chart's slices turn from the old angles to the new, the bars and lines of an XY chart grow or shrink; where the two drawings have different shapes (a slice that comes or goes) it switches halfway. The step lights the part. An XY chart needs a range on its y-axis (`y-axis "n" 0 --> 100`), and a value must be in it; the source's own values are the first ones, and the Mermaid view shows them. A step added with `push()` cannot have `value` |
 
 - Items follow Mermaid's edge between the two nodes, in either direction. Without an edge, they go in a straight line.
 - Items wait at a node in a row above it in a left-to-right or right-to-left diagram, and in a column to its right in a top-down or bottom-up one; the first in the queue is the one nearest the way the diagram flows. Where they would cover another node, the text on an edge, the title of a subgraph or composite state, the text under another node (its note, or the label of its bar), or the items or free places of a node near it, they wait elsewhere. The places are tried in this order: each side at full size, then each side at three quarters, then at half size, with the sides in this order: above, below, right, left in a left-to-right diagram; above, below, left, right in a right-to-left one; right, left, below, above in a top-down one; right, left, above, below in a bottom-up one. At each size, they wait on the first side that has room and that no edge passes through, or else on the first side that has room; only when no side has room at that size is the next size tried. An edge passing through never makes items smaller. A place is chosen this way for each number of items a node has (or of its free places, when it has more of those), so crowding a node at one step does not shrink or move its items at the steps where it has fewer; when the number changes, the items move to their new places during the step. Each item takes the room of the widest item that is ever on that node. Where items wait depends only on the drawing and the script, so a step always looks the same.
@@ -275,7 +276,7 @@ What can follow `@do`. Words are separated by spaces. `A` and `B` are item IDs; 
 ### Reserved words
 
 <!-- list: node-event-words -->
-A first word of `busy`, `flag`, `note`, `focus`, `spotlight`, `zoom`, `show` or `hide` starts an event about parts. These eight cannot be item IDs.
+A first word of `busy`, `flag`, `note`, `focus`, `spotlight`, `zoom`, `show`, `hide` or `value` starts an event about parts. These nine cannot be item IDs.
 
 <!-- list: item-event-words -->
 Otherwise the first word is an item ID, and these second words name the event: `=` `ok` `ng` `wait` `clear` `tone` `at` `end` `lost` `copy` `->` `~>`.
@@ -421,6 +422,8 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Characters in the source (Mermaid's own default limit) | 50,000 |
 | Nodes with a note, from `@note` or `note` | 200 |
 | Different paths not taken in one `-> y not …` | 20 |
+| Steps that give a value with `value` | 50 |
+| Series of an XY chart a `value … series` can name | 20 |
 | Characters in one script line, or in one event given to `push()` | 2,000 |
 | Characters of all the text given to `push()`, added up | 50,000 |
 | Free places from `@cap`, added up over the nodes | 1,000 |
@@ -450,6 +453,7 @@ The legend lists only the effects a diagram uses. `@legend <effect> <text>` rewo
 | `copy` | `copy` | A tag coming out of another tag is a copy; the original stays. |
 | `gone` | `end` | A tag that fades out has done its part and left. |
 | `drop` | `lost` | A tag that disappears and leaves × was lost. |
+| `value` | `value` | A part whose value changes is drawn again by Mermaid with the new value; the picture moves from the old drawing to the new one. The Mermaid view shows the first values. |
 
 ## About this page
 

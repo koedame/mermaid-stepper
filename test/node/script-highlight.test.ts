@@ -50,6 +50,7 @@ function eventKinds(event: ScriptEvent, words: string[]): Kind[] {
     case 'end':
     case 'lost': return ['item', 'word'];
     case 'busy': return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(words[2] ?? '') ? ['word', 'node', 'value', ...rest(3, 'text')] : ['word', 'node', ...rest(2, 'text')];
+    case 'value': return words.length > 3 ? ['word', 'node', 'value', 'word', 'value'] : ['word', 'node', 'value'];
     case 'flag': return words.length === 3 ? ['word', 'node', 'word'] : ['word', 'node'];
     case 'note': return event.text === null ? ['word', 'node', 'word'] : ['word', 'node', ...rest(2, 'text')];
     case 'focus':
@@ -106,7 +107,7 @@ describe('the colours of script lines', () => {
   test('when the forms are compared with the parser’s words, there is one for each directive, and the event forms name every event word', () => {
     expect(Object.keys(FORMS).sort()).toEqual([...DIRECTIVES].sort());
     expect(Object.values(ITEM_EVENT_FORMS).flat().sort()).toEqual([...ITEM_EVENT_WORDS].sort());
-    for (const word of NODE_EVENT_WORDS) expect(wordKinds(`%% @do ${word} x ok`)[2], word).toBe('word');
+    for (const word of NODE_EVENT_WORDS) expect(wordKinds(`%% @do ${word} x ${word === 'value' ? '1' : 'ok'}`)[2], word).toBe('word');
     for (const mark of ['ok', 'ng', 'wait', 'clear', 'done']) {
       const read = parseEvent(`flag x ${mark}`, 1);
       expect((FLAG_MARKS as readonly string[]).includes(mark), mark).toBe(!isError(read));
@@ -254,7 +255,7 @@ const HEADS = [
   `%% @option ${OPTION_NAMES[0]} `,
   '%% @cap a ',
   '%% @note a ',
-  ...['busy', 'flag', 'note', ...PART_EVENT_WORDS].map((w) => `%% @do ${w} `),
+  ...['busy', 'flag', 'note', 'value', ...PART_EVENT_WORDS].map((w) => `%% @do ${w} `),
   '%% @do busy a ',
   '%% @do busy a 2 ',
   '%% @do note a ',

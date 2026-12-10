@@ -136,6 +136,7 @@ A diagram is animated when its first line starts with one of the words below (af
 - [Pie](examples/pie.mmd): where support tickets start (pie chart)
 - [Pie, budget](examples/pie-budget.mmd): rent and food take most of it; cutting the small subscriptions would change little (pie chart)
 - [Pie, devices](examples/pie-devices.mmd): phones bring more than half of the visits, so the site has to be built for a small screen first (pie chart)
+- [Pie, value](examples/pie-value.mmd): moving people to chat takes load off email and phone without adding tickets (pie chart)
 - [XY](examples/xychart.mmd): one month broke the trend (XY chart)
 - [XY, bugs](examples/xychart-bugs.mmd): each later stage finds fewer bugs, and the few that reach production are the ones that cost most (XY chart)
 - [XY, sales](examples/xychart-sales.mmd): the first two quarters fell short of the target; the last two beat it, and by a wider margin each time (XY chart)

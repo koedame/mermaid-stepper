@@ -9,6 +9,7 @@ import { syntaxOf, type KindSyntax } from '../script/kinds.js';
 import { collapse, readName } from '../script/parts.js';
 import { isGraphKind } from '../diagram/kinds/graph.js';
 import type { Parts } from '../script/timeline.js';
+import type { ValueSource } from '../diagram/values.js';
 
 /** Where a part is named: where items are (a place), where a note, a flag or a bar goes (a mark), or in a list of parts. */
 type Use = 'place' | 'mark' | 'list';
@@ -218,7 +219,7 @@ export function tooManyNamed(n: number): ScriptError {
  * events that name no part, or a part that cannot be used there, are left out and listed in
  * `errors` (for `@item … at=`, only `at` is left out).
  */
-export function resolveParts(script: Script, map: DiagramMap, errors: ScriptError[]): Script {
+export function resolveParts(script: Script, map: DiagramMap, errors: ScriptError[], values: ValueSource | string | null = null): Script {
   const r = new Resolver(map, script, errors);
   const parts = new Map(map.parts.map((p) => [p.key, p]));
   const place = (name: PartName, line: number | null, what = 'Node') => r.one(name, line, what, 'place');
@@ -264,6 +265,14 @@ export function resolveParts(script: Script, map: DiagramMap, errors: ScriptErro
       case 'note': {
         const node = mark(e.node, e.line);
         return node === null ? null : { ...e, node };
+      }
+      case 'value': {
+        const node = mark(e.node, e.line, '@do value:');
+        if (node === null) return null;
+        const why = typeof values === 'string' ? values : values === null ? 'this diagram has no values in its source to change' : values.check(Number(node.slice(node.lastIndexOf(':') + 1)), e.series, e.value);
+        if (why === null) return { ...e, node };
+        errors.push({ kind: 'unsupported-event', line: e.line, message: `@do value: ${why}` });
+        return null;
       }
       case 'focus':
       case 'spotlight':

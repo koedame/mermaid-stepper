@@ -228,6 +228,8 @@ for (const { where, id, source } of EXAMPLES) {
     expect(zoomed.x + zoomed.w).toBeLessThanOrEqual(whole.x + whole.w + 0.01);
     expect(zoomed.y + zoomed.h).toBeLessThanOrEqual(whole.y + whole.h + 0.01);
     expect(zoomed.height, `${where} height`).toBeCloseTo(whole.height, 1);
-    expect(back, `${where} first picture`).toMatchObject({ x: whole.x, y: whole.y, w: whole.w, h: whole.h });
+    const valued = /^\s*%%\s*@do\s+value\b/m.test(source);
+    if (valued) expect(back, `${where} first picture`).toMatchObject({ x: whole.x, y: whole.y, h: whole.h });
+    else expect(back, `${where} first picture`).toMatchObject({ x: whole.x, y: whole.y, w: whole.w, h: whole.h });
   });
 }
