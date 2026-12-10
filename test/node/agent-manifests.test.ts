@@ -75,6 +75,39 @@ describe('the manifests that let other AI agents install the repository', () => 
   });
 });
 
+describe('the entry of the MCP Registry (server.json)', () => {
+  interface ServerJson {
+    $schema: string;
+    name: string;
+    description: string;
+    version: string;
+    websiteUrl?: string;
+    repository?: { url: string; source: string };
+    remotes?: { type: string; url: string }[];
+    packages?: unknown;
+  }
+  const server = json<ServerJson>('server.json');
+
+  test('when server.json is read, its version is the package version, so a release that moves one moves both', () => {
+    expect(server.version).toBe(pkg.version);
+  });
+
+  test('when server.json is read, it names the server the site runs: one Streamable HTTP remote at the MCP address, and nothing to install', () => {
+    expect(server.remotes).toEqual([{ type: 'streamable-http', url: MCP_URL }]);
+    expect(server.packages).toBeUndefined();
+    expect(server.websiteUrl).toBe(SITE_URL);
+    expect(server.repository).toEqual({ url: REPO_URL, source: 'github' });
+  });
+
+  test('when server.json is read, the name is in the namespace of the GitHub owner of the repository (the one the publishing workflow proves), and the fields fit what the schema allows', () => {
+    expect(server.name).toBe(`io.github.koedame/${pkg.name}`);
+    expect(server.description.length).toBeGreaterThan(0);
+    expect(server.description.length).toBeLessThanOrEqual(100);
+    expect(server.$schema).toMatch(/^https:\/\/static\.modelcontextprotocol\.io\/schemas\/[\d-]+\/server\.schema\.json$/);
+    expect(server.version).toMatch(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/);
+  });
+});
+
 describe('the skill folder, copied out on its own', () => {
   test('when each skill folder is read, its name is the folder name and its description fits what the Agent Skills format allows', () => {
     expect(skillFolders).toEqual([pkg.name]);
