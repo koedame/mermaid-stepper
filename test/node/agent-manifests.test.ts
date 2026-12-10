@@ -19,7 +19,7 @@ interface Manifest {
   homepage?: string;
   repository?: string;
   license?: string;
-  mcpServers?: Record<string, { url?: string; httpUrl?: string }>;
+  mcpServers?: Record<string, { url?: string; type?: string }>;
   displayName?: string;
   logo?: string;
   category?: string;
@@ -74,7 +74,7 @@ describe('the manifests that let other AI agents install the repository', () => 
 
   test('when the MCP settings that the extension and the Cursor plugin carry are read, each points at the server the site runs', () => {
     expect(claude.mcpServers).toBeUndefined();
-    expect(gemini.mcpServers).toEqual({ 'mermaid-stepper': { httpUrl: MCP_URL } });
+    expect(gemini.mcpServers).toEqual({ 'mermaid-stepper': { url: MCP_URL, type: 'http' } });
     expect(json<Manifest>('mcp.json').mcpServers).toEqual({ 'mermaid-stepper': { url: MCP_URL } });
     expect(MCP_URL).toBe(`${SITE_URL}/mcp`);
   });
