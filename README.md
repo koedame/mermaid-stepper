@@ -411,6 +411,8 @@ Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: {
 
 mermaid-stepper makes no network requests and sends nothing anywhere.
 
+The library is the only thing meant here. The website [mermaid-stepper.koeda.me](https://mermaid-stepper.koeda.me) sets no cookies, runs no analytics and loads nothing from other sites. Its MCP server (`/mcp`) receives what a client sends it, such as the Mermaid source (up to 50,000 characters) given to `check_script`, only to answer that call; the source is not stored and not logged. It counts the calls from one IP address (at most 60 in 60 seconds, using Cloudflare's rate limiting) and uses the address for nothing else. The site is served by Cloudflare, which keeps access records of the requests it handles under its own terms.
+
 ## Contributing
 
 Pull requests are not accepted yet. Issues with ideas and use cases are welcome.
