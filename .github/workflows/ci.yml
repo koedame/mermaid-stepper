@@ -130,3 +130,31 @@ jobs:
       # Content-Security-Policy, no request to another site, every diagram drawn without mistakes.
       - name: Pages in Chromium
         run: npm run check:pages
+
+  slidev:
+    name: Slidev example (audit, build, steps in Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            examples/slidev/package-lock.json
+      - run: npm ci
+      # The example has its own dependencies, apart from the library's.
+      - name: Dependency audit of the example
+        run: node scripts/audit.mjs examples/slidev
+      - name: Build
+        run: npm run build
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      # Puts the mermaid-stepper built above into the example, builds the slides with Slidev, and uses them in
+      # Chromium: the controls, the steps by Next and by the clicks of the slide, and no console error or warning.
+      - name: The example in Chromium
+        run: npm run check:slidev
