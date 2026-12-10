@@ -34,7 +34,7 @@ function resolved(source: string[], map: DiagramMap, kind: DiagramKind) {
 
 describe('the value event', () => {
   test('when a value is given to a slice by its label, the event has the part and the number', () => {
-    expect(events([...PIE, '  %% @step s', '  %% @do value "Login" 12.5'])).toEqual([{ type: 'value', node: '"Login"', value: 12.5, series: 1, line: 6 }]);
+    expect(events([...PIE, '  %% @step s', '  %% @do value "Login" 12.5'])).toEqual([{ type: 'value', node: '"Login"', value: 12.5, series: 1, axis: null, line: 6 }]);
   });
 
   test('when a value is given to a column of the second series, the event has the series', () => {
@@ -180,7 +180,7 @@ describe('the range of the y-axis', () => {
   test('when the y-axis line is made of a very long run of digits, the line is read at once', () => {
     const source = ['xychart-beta', `  y-axis "${'1'.repeat(40000)}" x 0 -- 100`, '  bar [1, 2]'].join('\n');
     const started = Date.now();
-    const reason = valueSourceOf('xychart', source)?.check(1, 1, 5) ?? '';
+    const reason = valueSourceOf('xychart', source)?.check('@column:1', 1, 5) ?? '';
     expect(reason).toMatch(/y-axis/);
     expect(Date.now() - started).toBeLessThan(500);
   });
@@ -188,7 +188,7 @@ describe('the range of the y-axis', () => {
   test('when the y-axis gives its range after a title, the range is read', () => {
     const source = ['xychart-beta', '  y-axis "n" -10 --> 100.5', '  bar [1, 2]'].join('\n');
     const of = valueSourceOf('xychart', source);
-    expect(of?.check(1, 1, 100.5)).toBeNull();
-    expect(of?.check(1, 1, -11)).toMatch(/outside the range/);
+    expect(of?.check('@column:1', 1, 100.5)).toBeNull();
+    expect(of?.check('@column:1', 1, -11)).toMatch(/outside the range/);
   });
 });

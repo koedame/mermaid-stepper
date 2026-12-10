@@ -20,11 +20,20 @@
 import { boxer, distanceToBox, keyOf, ownElements, partsMap, quoted, unasked, rootTransform, type DiagramEdge, type DiagramMap, type Part, type Point, type Why } from './common.js';
 import { sourceLines } from './drawn.js';
 
-/** The fields of one CSV row, as Mermaid's grammar reads them (quotes, "" for a quote), or `null`. */
-function csv(line: string): string[] | null {
-  const out: string[] = [];
+/** A field of a CSV row: what it says, and where it is in the row (`start` to `end`, quotes and all). */
+export interface CsvField {
+  text: string;
+  start: number;
+  end: number;
+  quoted: boolean;
+}
+
+/** The fields of one CSV row, as Mermaid's grammar reads them (quotes, "" for a quote), with where each is, or `null`. */
+export function csvFields(line: string): CsvField[] | null {
+  const out: CsvField[] = [];
   let i = 0;
   for (;;) {
+    const start = i;
     if (line[i] === '"') {
       let v = '';
       for (i++; ; i++) {
@@ -35,18 +44,20 @@ function csv(line: string): string[] | null {
         } else if (line[i] === '"') break;
         else v += line[i];
       }
-      out.push(v);
       i++;
+      out.push({ text: v, start, end: i, quoted: true });
       if (i < line.length && line[i] !== ',') return null;
     } else {
       const end = line.indexOf(',', i);
-      out.push(line.slice(i, end < 0 ? line.length : end));
       i = end < 0 ? line.length : end;
+      out.push({ text: line.slice(start, i), start, end: i, quoted: false });
     }
     if (i >= line.length) return out;
     i++;
   }
 }
+
+const csv = (line: string): string[] | null => csvFields(line)?.map((f) => f.text) ?? null;
 
 /**
  * The rows of a Sankey diagram's source, as the places of their two nodes in the order the nodes

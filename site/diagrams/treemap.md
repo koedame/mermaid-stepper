@@ -17,7 +17,8 @@ description: Animating Mermaid treemaps with mermaid-stepper - sections and leav
 - Sections and leaves are not numbered.
 - A leaf or a section in a section is drawn only while that section is.
 - Mermaid draws the parts sorted by value, not as written; the source is read to match them, and a treemap whose parts do not match its source stays static.
-- Items, `@cap` and `busy` cannot be used (`unsupported-event`). `focus`, `show`, `hide`, `note` and `flag` can.
+- Items, `@cap` and `busy` cannot be used (`unsupported-event`). `focus`, `show`, `hide`, `note`, `flag` and `value` can.
+- `value "App code" 260` gives a leaf a new value (a leaf written without a number cannot be given one, a section has none, and the number must not be negative). Mermaid draws the leaves by value, so a value that changes their order switches the whole picture halfway through the step.
 
 ## Examples
 

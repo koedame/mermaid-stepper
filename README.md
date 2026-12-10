@@ -265,7 +265,7 @@ The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` 
 | Zoom | `zoom x [y…]` / `zoom -` | Moves the view to the parts from this step on, or back to the whole diagram |
 | Show | `show x [y…]` | Shows hidden parts from this step on; they fade in and are lit during the step |
 | Hide | `hide x [y…]` | Hides parts from this step on; they fade out |
-| Value | `value x <number>` / `value x <number> series <n>` | Sets the value of a slice of a pie chart, or of a column of an XY chart (in series `n`, 1 without it), from this step on; Mermaid draws the diagram again with it, and the picture moves from the old drawing to the new one |
+| Value | `value x <number>` / `value x <number> series <n>` / `value <curve> <number> axis <axis>` | Sets the value of a slice of a pie chart, a column of an XY chart (in series `n`, 1 without it), a flow of a Sankey diagram (`#n`), a leaf of a treemap or one value of a curve of a radar chart (`value pg 4 axis speed`, with a `max` in the chart), from this step on; Mermaid draws the diagram again with it, and the picture moves from the old drawing to the new one |
 
 Hiding takes a part out of the picture (it is not read out, and Tab does not reach a link in it), with the parts in it, its notes and the lines that end at it; the layout stays as Mermaid drew it. The Mermaid view and the overview always show every part. An event that touches a hidden part, or hiding a part an item is on, is a `hidden-part`.
 

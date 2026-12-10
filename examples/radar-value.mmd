@@ -1,0 +1,17 @@
+radar-beta
+  title Two databases
+  axis speed["Speed"], scale["Scale"], ops["Easy to run"], cost["Low cost"], tools["Tooling"]
+  curve pg["Postgres"]{4, 3, 5, 4, 5}
+  curve cass["Cassandra"]{4, 5, 2, 3, 2}
+  max 5
+  min 0
+
+  %% @title Which database fits a team that must grow
+  %% @claim Once scale is what the team needs, Postgres loses on the axis that Cassandra wins
+  %% @step Today: Postgres is easy to run and well supported
+  %% @do focus pg
+  %% @step Growth: Postgres is rated again on scale and on cost
+  %% @do value pg 1 axis scale
+  %% @do value pg 2 axis cost
+  %% @step Cassandra is the one that scales
+  %% @do focus cass

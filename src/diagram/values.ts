@@ -1,23 +1,12 @@
 import type { DiagramKind } from '../script/types.js';
 import { sourceLines } from './kinds/drawn.js';
+import { inFull, NUMBER, numberOf, partOfKey, seriesOf, splitLines, type ValueSource } from './value-source.js';
+import { radarSource } from './value-sources/radar.js';
+import { sankeySource } from './value-sources/sankey.js';
+import { treemapSource } from './value-sources/treemap.js';
 
-export interface ValueSource {
-  check(n: number, series: number, value: number): string | null;
-  sourceWith(values: ReadonlyMap<string, number>): string;
-}
-
+export type { ValueSource } from './value-source.js';
 export { valueKey } from '../script/timeline.js';
-
-const seriesOf = (key: string): number => Number(key.slice(0, key.indexOf(':')));
-const numberOf = (key: string): number => Number(key.slice(key.lastIndexOf(':') + 1));
-
-function inFull(n: number): string {
-  const s = String(n);
-  return /e/i.test(s) ? n.toFixed(12).replace(/0+$/, '').replace(/\.$/, '') : s;
-}
-
-const NUMBER = '[-+]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:e[-+]?\\d+)?';
-const splitLines = (source: string): string[] => source.replace(/\r\n?/g, '\n').split('\n');
 
 function pieSource(source: string): ValueSource | null {
   const body = sourceLines(source, /^pie\b/, { descriptions: true });
@@ -36,7 +25,9 @@ function pieSource(source: string): ValueSource | null {
     sections.push(line - 1);
   }
   return {
-    check(n, _series, value) {
+    check(key, _series, value) {
+      const { role, n } = partOfKey(key);
+      if (role !== 'slice') return `a ${role} of a pie chart has no value of its own: name a slice`;
       if (n < 1 || n > sections.length) return `the pie chart has ${sections.length} section(s), and there is no slice ${n}`;
       if (value < 0) return 'a section of a pie chart cannot be negative';
       if (!alone.test(all[sections[n - 1] as number] as string)) return `section ${n} is not written alone on its line, as "label" : number`;
@@ -82,7 +73,9 @@ function xySource(source: string): ValueSource | null {
     if (found) range = found;
   }
   return {
-    check(n, s, value) {
+    check(key, s, value) {
+      const { role, n } = partOfKey(key);
+      if (role !== 'column') return `a ${role} of an XY chart has no value of its own: name a column`;
       if (!range) return 'an XY chart needs a range on its y-axis ("y-axis 0 --> 100") to change its values: without one the axis is drawn from the values, and every value changes the whole picture';
       const st = series[s - 1];
       if (!st) return `the chart has ${series.length} bar and line statement(s), and there is no series ${s}`;
@@ -111,6 +104,9 @@ function xySource(source: string): ValueSource | null {
 export function valueSourceOf(kind: DiagramKind, source: string): ValueSource | null {
   if (kind === 'pie') return pieSource(source);
   if (kind === 'xychart') return xySource(source);
+  if (kind === 'sankey') return sankeySource(source);
+  if (kind === 'treemap') return treemapSource(source);
+  if (kind === 'radar') return radarSource(source);
   return null;
 }
 
@@ -152,7 +148,7 @@ function drawn(root: Element): Element[] {
 }
 
 export function shapeOf(root: Element): string {
-  return drawn(root).map((e) => `${e.tagName}.${e.getAttribute('class') ?? ''}`).join(' ');
+  return drawn(root).map((e) => `${e.tagName}.${e.getAttribute('class') ?? ''}${e.matches('text.treemapLabel') ? `=${e.textContent}` : ''}`).join(' ');
 }
 
 function mixed(el: Element, name: string, p: string, q: string, u: number): string {
@@ -169,6 +165,13 @@ export function mixValue(p: string, q: string, u: number): string {
   return u < 0.5 ? p : q;
 }
 
+const REFERENCE = /url\(#[^)]*\)/g;
+
+function samePaint(p: string, q: string): boolean {
+  const bare = (s: string): string => s.replace(REFERENCE, 'url(#)');
+  return p.includes('url(#') && bare(p) === bare(q);
+}
+
 export function mixDrawings(live: Element, from: Element, to: Element, u: number): void {
   const l = drawn(live);
   const a = drawn(from);
@@ -181,6 +184,7 @@ export function mixDrawings(live: Element, from: Element, to: Element, u: number
       if (name === 'class' || name === 'id') continue;
       const p = x.getAttribute(name);
       const q = y.getAttribute(name);
+      if (p !== null && q !== null && samePaint(p, q)) continue;
       const next = p === q ? p : p === null || q === null ? (u < 0.5 ? p : q) : mixed(el, name, p, q, u);
       if (next === null) el.removeAttribute(name);
       else if (el.getAttribute(name) !== next) el.setAttribute(name, next);

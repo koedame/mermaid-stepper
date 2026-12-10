@@ -171,7 +171,7 @@ Events after `@do` (`A`, `B` are items; `x`, `y`, `z` are nodes; `[x]` is where 
 | Light parts and dim the rest, this step only | `spotlight x [y…]` |
 | Move the view to parts, from this step on / back to the whole diagram | `zoom x [y…]` / `zoom -` |
 | Show hidden parts (lit this step) / hide parts | `show x [y…]` / `hide x [y…]` |
-| Change the value of a pie slice or an XY chart column, from this step on (an XY chart needs `y-axis "n" 0 --> 100`) | `value x <number>` / `value x <number> series <n>` |
+| Change the value of a pie slice, an XY chart column, a Sankey flow (`#n`) or a treemap leaf, or a curve's value on one axis of a radar chart, from this step on (an XY chart needs `y-axis "n" 0 --> 100`, a radar chart a `max`) | `value x <number>` / `value x <number> series <n>` / `value <curve> <number> axis <axis>` |
 
 <!-- list: node-event-words -->
 Reserved words: a first word of `busy`, `flag`, `note`, `focus`, `spotlight`, `zoom`, `show`, `hide` or `value` starts an event about parts, so these nine cannot be item IDs.

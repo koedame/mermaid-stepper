@@ -22,6 +22,7 @@ description: Animating Mermaid Gantt charts with mermaid-stepper - tasks and mil
 - When tasks share rows (`displayMode: compact`), or the drawing does not match the source as it is read, `#n` cannot be used (`number-unavailable`). Name tasks by ID or by text instead; sections are then those the drawing shows.
 - Two tasks given one ID cannot be named by it (`ambiguous-id`): name them by number or text.
 - `spacing wide` does not change a Gantt chart.
+- `value` cannot be used (`unsupported-event`): the length of a task moves the dates drawn on the time axis, so the drawings before and after are made of different parts and no step between them can be drawn.
 - A lit task is outlined in the item's colour, so the fill that shows its bar stays as it is.
 
 ## Examples

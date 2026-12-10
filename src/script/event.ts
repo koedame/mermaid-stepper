@@ -89,9 +89,15 @@ export const MAX_VALUE = 1e15;
 
 const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/;
 
-/** Reads `value <part> <number> [series <n>]`. */
+/** The kinds `value` can be used in, as a sentence: "a pie chart, an XY chart and a radar chart". */
+function valueKinds(): string {
+  const names = KINDS.filter((k) => k.values).map((k) => k.name);
+  return names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}`;
+}
+
+/** Reads `value <part> <number> [series <n> | axis <axis>]`. */
 function valueEvent(words: Words, shown: string, line: number | null, kind: KindSyntax): Parsed {
-  const usage = 'write "value <part> <number> [series <n>]"';
+  const usage = `write "value <part> <number>${kind.values?.series ? ' [series <n>]' : kind.values?.axis ? ' axis <axis>' : ''}"`;
   const node = onePart(words, shown, line, usage);
   if (isErr(node)) return node;
   const number = words.word();
@@ -99,15 +105,27 @@ function valueEvent(words: Words, shown: string, line: number | null, kind: Kind
   const value = toNumber(number);
   let series = 1;
   let named: string | undefined;
+  let axis: PartName | null = null;
   if (!words.done()) {
-    if (words.peek() !== 'series') return badDo(shown, line, usage);
-    words.word();
-    named = words.word();
-    if (named === undefined || !DECIMAL.test(named) || !words.done()) return badDo(shown, line, usage);
+    const option = words.peek();
+    if (option === 'axis' && kind.values?.axis) {
+      words.word();
+      const found = onePart(words, shown, line, usage);
+      if (isErr(found)) return found;
+      if (!words.done()) return badDo(shown, line, usage);
+      axis = found;
+    } else {
+      if (option !== 'series') return badDo(shown, line, usage);
+      words.word();
+      named = words.word();
+      if (named === undefined || !DECIMAL.test(named) || !words.done()) return badDo(shown, line, usage);
+    }
   }
   if (!kind.values) {
-    return { kind: 'unsupported-event', line, message: `@do ${shown}: "value" cannot be used in ${kind.name}: only a pie chart and an XY chart have values written in their source to change` };
+    const why = kind.noValue ? `${kind.noValue}; only ${valueKinds()} can have a value changed` : `only ${valueKinds()} have values written in their source to change`;
+    return { kind: 'unsupported-event', line, message: `@do ${shown}: "value" cannot be used in ${kind.name}: ${why}` };
   }
+  if (kind.values.axis && axis === null) return badDo(shown, line, `${kind.name} gives a curve one value on each axis: write "value <curve> <number> axis <axis>"`);
   if (value === null || !Number.isFinite(value) || Math.abs(value) > MAX_VALUE) {
     return badValue(shown, line, `"${number}" is not a number from -${MAX_VALUE} to ${MAX_VALUE} (write it in full, without an exponent)`);
   }
@@ -117,7 +135,7 @@ function valueEvent(words: Words, shown: string, line: number | null, kind: Kind
     if (k === null || !Number.isInteger(k) || k < 1 || k > LIMITS.series) return badValue(shown, line, `the series must be an integer from 1 to ${LIMITS.series}`);
     series = k;
   }
-  return { type: 'value', node, value, series, line };
+  return { type: 'value', node, value, series, axis, line };
 }
 
 /** Reads `busy x …`, `flag x …`, `note x …`, `focus x…`, `zoom x…`, `show x…`, `hide x…` and `value x …`. */
