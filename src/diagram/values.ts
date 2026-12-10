@@ -54,6 +54,17 @@ function pieSource(source: string): ValueSource | null {
   };
 }
 
+const PLAIN = /^-?\d+(?:\.\d+)?$/;
+
+function rangeOf(text: string): [number, number] | null {
+  if (!/^\s*y-axis\b/i.test(text)) return null;
+  const arrow = text.indexOf('-->');
+  if (arrow < 0) return null;
+  const low = text.slice(0, arrow).trim().split(/\s+/).pop() as string;
+  const high = text.slice(arrow + 3).trim();
+  return PLAIN.test(low) && PLAIN.test(high) ? [Number(low), Number(high)] : null;
+}
+
 function xySource(source: string): ValueSource | null {
   const body = sourceLines(source, /^xychart(?:-beta)?\b/, { inline: true });
   if (!body) return null;
@@ -67,8 +78,8 @@ function xySource(source: string): ValueSource | null {
       series.push({ line: line - 1, count: (m[2] as string).split(',').length });
       continue;
     }
-    const y = /^\s*y-axis\b.*?(-?\d+(?:\.\d+)?)\s*-->\s*(-?\d+(?:\.\d+)?)\s*$/i.exec(text);
-    if (y) range = [Number(y[1]), Number(y[2])];
+    const found = rangeOf(text);
+    if (found) range = found;
   }
   return {
     check(n, s, value) {

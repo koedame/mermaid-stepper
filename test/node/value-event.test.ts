@@ -175,3 +175,20 @@ describe('the source with values written in', () => {
     expect(valueSourceOf('pie', 'flowchart LR\n a --> b')).toBeNull();
   });
 });
+
+describe('the range of the y-axis', () => {
+  test('when the y-axis line is made of a very long run of digits, the line is read at once', () => {
+    const source = ['xychart-beta', `  y-axis "${'1'.repeat(40000)}" x 0 -- 100`, '  bar [1, 2]'].join('\n');
+    const started = Date.now();
+    const reason = valueSourceOf('xychart', source)?.check(1, 1, 5) ?? '';
+    expect(reason).toMatch(/y-axis/);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
+  test('when the y-axis gives its range after a title, the range is read', () => {
+    const source = ['xychart-beta', '  y-axis "n" -10 --> 100.5', '  bar [1, 2]'].join('\n');
+    const of = valueSourceOf('xychart', source);
+    expect(of?.check(1, 1, 100.5)).toBeNull();
+    expect(of?.check(1, 1, -11)).toMatch(/outside the range/);
+  });
+});
