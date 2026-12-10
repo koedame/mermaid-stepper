@@ -31,7 +31,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 function serve(folder) {
   const server = createServer((req, res) => {
     const file = path.join(folder, decodeURIComponent(new URL(req.url, 'http://x').pathname));
-    const target = file.startsWith(folder) && existsSync(file) && statSync(file).isFile() ? file : path.join(folder, 'index.html');
+    const target = file.startsWith(folder + path.sep) && existsSync(file) && statSync(file).isFile() ? file : path.join(folder, 'index.html');
     res.writeHead(200, { 'content-type': MIME[path.extname(target)] ?? 'application/octet-stream' });
     res.end(readFileSync(target));
   });
