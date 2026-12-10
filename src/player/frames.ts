@@ -19,10 +19,11 @@ function frameOf(markup: string, tmpId: string, liveId: string, source: string):
   if (found.localName !== 'svg' || doc.querySelector('parsererror')) throw new Error('Mermaid did not return a drawing this library can read');
   if (doc.querySelector('script, foreignObject')) throw new Error('Mermaid drew a script or a foreignObject, which this library does not copy');
   for (const el of doc.querySelectorAll('*')) {
+    if (/^(animate|set)$/i.test(el.localName)) throw new Error('Mermaid drew an animate or set element, which this library does not copy');
     for (const attr of el.attributes) {
       const name = attr.name.toLowerCase();
       const isLink = name === 'href' || name.endsWith(':href');
-      if (name.startsWith('on') || (isLink && /^\s*javascript:/i.test(attr.value))) {
+      if (name.startsWith('on') || (isLink && /^javascript:/i.test(attr.value.replace(/[\u0000-\u0020]/g, '')))) {
         throw new Error('Mermaid drew an event handler or a javascript: link, which this library does not copy');
       }
     }
