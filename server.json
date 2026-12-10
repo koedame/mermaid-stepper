@@ -1,0 +1,18 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.koedame/mermaid-stepper",
+  "title": "mermaid-stepper",
+  "description": "Read-only docs search and a script checker for step-by-step Mermaid diagram animation.",
+  "version": "0.6.0",
+  "websiteUrl": "https://mermaid-stepper.koeda.me",
+  "repository": {
+    "url": "https://github.com/koedame/mermaid-stepper",
+    "source": "github"
+  },
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://mermaid-stepper.koeda.me/mcp"
+    }
+  ]
+}
