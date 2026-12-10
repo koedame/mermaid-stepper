@@ -20,6 +20,11 @@ interface Manifest {
   repository?: string;
   license?: string;
   mcpServers?: Record<string, { url?: string; httpUrl?: string }>;
+  displayName?: string;
+  logo?: string;
+  category?: string;
+  skills?: string;
+  keywords?: string[];
 }
 interface Marketplace {
   name: string;
@@ -105,6 +110,28 @@ describe('the entry of the MCP Registry (server.json)', () => {
     expect(server.description.length).toBeLessThanOrEqual(100);
     expect(server.$schema).toMatch(/^https:\/\/static\.modelcontextprotocol\.io\/schemas\/[\d-]+\/server\.schema\.json$/);
     expect(server.version).toMatch(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/);
+  });
+});
+
+describe('what the Cursor Marketplace asks of the plugin in this repository', () => {
+  const cursor = json<Manifest>('.cursor-plugin/plugin.json');
+
+  test('when the Cursor plugin manifest is read, it has the fields the Marketplace shows (a display name, a version, a category and keywords), and the version is the package version, so a release that moves one moves both', () => {
+    expect(cursor.displayName).toBe(pkg.name);
+    expect(cursor.version).toBe(pkg.version);
+    expect(cursor.category).toBe('developer-tools');
+    expect(cursor.keywords?.length).toBeGreaterThan(0);
+  });
+
+  test('when the logo and the skills folder that the Cursor plugin manifest names are looked up, each is a path inside the repository that exists', () => {
+    for (const field of [cursor.logo, cursor.skills] as const) {
+      expect(field, 'the field is set').toBeTruthy();
+      expect(field).not.toMatch(/^(\/|\.\.|[a-z]+:)/);
+      expect(existsSync(path.join(ROOT, field as string)), field).toBe(true);
+    }
+    expect(cursor.logo).toMatch(/\.svg$/);
+    expect(read(cursor.logo as string)).toMatch(/^<svg\b/);
+    expect(path.resolve(ROOT, cursor.skills as string)).toBe(path.join(ROOT, 'skills'));
   });
 });
 
