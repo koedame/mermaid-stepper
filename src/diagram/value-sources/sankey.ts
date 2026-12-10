@@ -35,7 +35,7 @@ export function sankeySource(source: string): ValueSource | null {
     const start = lead + value.start;
     const cell = text.slice(start, lead + value.end);
     const pad = /^\s*/.exec(cell)?.[0].length ?? 0;
-    const trail = /\s*$/.exec(cell)?.[0].length ?? 0;
+    const trail = cell.length - cell.trimEnd().length;
     rows.push({ line: line - 1, from: start + pad, to: lead + value.end - trail, why });
   }
   return {

@@ -114,6 +114,13 @@ describe('naming and checking the parts of a value in a Sankey diagram', () => {
 });
 
 describe('the source of a Sankey diagram with values written in', () => {
+  test('when a row has a very long run of spaces inside its last field, the source is read at once', () => {
+    const source = ['sankey-beta', `a,b,${' '.repeat(100000)}x`, '  %% @step s'].join('\n');
+    const started = Date.now();
+    valueSourceOf('sankey', source)?.check('@flow:1', 1, 5);
+    expect(Date.now() - started).toBeLessThan(500);
+  });
+
   test('when flows are given values, only the value of each row changes, with names in quotes and spaces kept', () => {
     const source = valueSourceOf('sankey', [...SANKEY, '  %% @step s'].join('\n'));
     const out = source?.sourceWith(new Map([[valueKey('@flow:2', 1), 950.5], [valueKey('@flow:4', 1), 0]]));

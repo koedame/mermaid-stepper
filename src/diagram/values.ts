@@ -93,7 +93,7 @@ function xySource(source: string): ValueSource | null {
         const n = numberOf(key) - 1;
         const raw = items[n];
         if (raw === undefined) continue;
-        items[n] = `${/^\s*/.exec(raw)?.[0] ?? ''}${inFull(value)}${/\s*$/.exec(raw)?.[0] ?? ''}`;
+        items[n] = `${/^\s*/.exec(raw)?.[0] ?? ''}${inFull(value)}${raw.slice(raw.trimEnd().length)}`;
         out[st.line] = `${m[1]}${items.join(',')}${m[3]}`;
       }
       return out.join('\n');
