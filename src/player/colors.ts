@@ -2,7 +2,7 @@ import type { DiagramMap, DiagramNode } from '../diagram/read.js';
 
 /** The six tones of items, in order: for a light surface, and lighter ones for a dark surface. */
 export const TONES = {
-  light: ['#2c6cb0', '#0f7a70', '#b0580c', '#6a4aa5', '#b02a5b', '#4a5868'],
+  light: ['#2c6cb1', '#0f7a70', '#b0580c', '#6a4aa5', '#b02a5b', '#4a5868'],
   dark: ['#7fb2ea', '#5cc9bd', '#e9a35c', '#b59cea', '#ee8db2', '#a9b5c3'],
 } as const;
 
