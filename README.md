@@ -61,7 +61,7 @@ More examples are in [`examples/`](./examples/).
 
 An AI agent can read the documentation and check a script without cloning anything: the website runs a read-only [MCP](https://modelcontextprotocol.io) server, and the repository is a plugin or extension, with the skill, for Claude Code, Codex, Gemini CLI, GitHub Copilot CLI and Cursor.
 
-The MCP server (Streamable HTTP, no sign-in, nothing is stored) is at `https://mermaid-stepper.koeda.me/mcp`. Its tools are `search`, `get_page` and `list_pages` for the documentation, and `check_script`, which reads the whole Mermaid source with `parse()` and lists the mistakes of its script by line number. The skill is served over MCP as the resource `skill://mermaid-stepper/SKILL.md`. `check_script` cannot see the drawing, so a node ID the diagram does not have is found only on the page, under the diagram.
+The MCP server (Streamable HTTP, no sign-in, nothing is stored) is at `https://mermaid-stepper.koeda.me/mcp`, and it is listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.koedame/mermaid-stepper`. Its tools are `search`, `get_page` and `list_pages` for the documentation, and `check_script`, which reads the whole Mermaid source with `parse()` and lists the mistakes of its script by line number. The skill is served over MCP as the resource `skill://mermaid-stepper/SKILL.md`. `check_script` cannot see the drawing, so a node ID the diagram does not have is found only on the page, under the diagram.
 
 Pick your agent; each row is meant to be copied as it stands.
 

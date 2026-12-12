@@ -33,7 +33,7 @@ export function llmsText(pages: Page[]): string {
     '',
     '## For AI agents',
     '',
-    `- [MCP server](${SITE_URL}/mcp): read-only, no sign-in, Streamable HTTP. Tools: search, get_page and list_pages for these pages, and check_script, which lists the mistakes of a script by line number. The skill is served as the resource skill://mermaid-stepper/SKILL.md. Add it to Claude Code with \`${MCP_ADD}\``,
+    `- [MCP server](${SITE_URL}/mcp): read-only, no sign-in, Streamable HTTP. Tools: search, get_page and list_pages for these pages, and check_script, which lists the mistakes of a script by line number. The skill is served as the resource skill://mermaid-stepper/SKILL.md. Listed in the MCP Registry as \`io.github.koedame/mermaid-stepper\`. Add it to Claude Code with \`${MCP_ADD}\``,
     `- [Skill for AI agents](${REPO_URL}/blob/main/skills/mermaid-stepper/SKILL.md): as a Claude Code plugin, \`${PLUGIN_ADD}\` then \`${PLUGIN_INSTALL}\``,
     `- [For AI agents](${SITE_URL}/reference/ai-agents): the MCP server, the skill and how to check a script`,
     '',

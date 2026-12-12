@@ -113,6 +113,15 @@ describe('the entry of the MCP Registry (server.json)', () => {
   });
 });
 
+describe('the name the entry of the MCP Registry is listed under', () => {
+  test('when the README, llms.txt and the llms.txt the site builds are read, each gives the name in server.json', () => {
+    const { name } = json<{ name: string }>('server.json');
+    for (const [file, text] of [['README.md', read('README.md')], ['llms.txt', read('llms.txt')], ['the llms.txt of the site', llmsText([])]] as const) {
+      expect(text, file).toContain(`\`${name}\``);
+    }
+  });
+});
+
 describe('what the Cursor Marketplace asks of the plugin in this repository', () => {
   const cursor = json<Manifest>('.cursor-plugin/plugin.json');
 
