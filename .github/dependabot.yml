@@ -20,6 +20,14 @@ updates:
     # Do not propose a version until it has been public for a week.
     cooldown:
       default-days: 7
+  # The Slidev example's own dependencies (examples/slidev/package-lock.json).
+  - package-ecosystem: npm
+    directory: /examples/slidev
+    schedule:
+      interval: weekly
+    # Do not propose a version until it has been public for a week.
+    cooldown:
+      default-days: 7
   - package-ecosystem: github-actions
     directory: /
     schedule:

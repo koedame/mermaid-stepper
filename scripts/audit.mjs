@@ -1,16 +1,18 @@
 // Runs `npm audit` and fails on any advisory that is not listed below with a reason, and when
 // the audit itself does not run. `node scripts/audit.mjs` audits the library's dependencies;
-// `node scripts/audit.mjs site` audits the website's (site/package-lock.json).
+// `node scripts/audit.mjs site` audits the website's (site/package-lock.json), and
+// `node scripts/audit.mjs examples/slidev` those of the Slidev example (examples/slidev/package-lock.json).
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 /**
- * Advisories accepted for now, for the library and for the website. Each entry names the advisory,
+ * Advisories accepted for now, for the library, for the website and for the Slidev example. Each entry names the advisory,
  * the package, the installed versions it is accepted for, and why it does not affect this project.
  * Remove an entry once the advisory no longer shows up.
  */
 export const ACCEPTED_SITE = [];
+export const ACCEPTED_SLIDEV = [];
 
 export const ACCEPTED = [
   {
@@ -77,11 +79,18 @@ function runAudit(cwd) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const site = process.argv[2] === 'site';
-  const folder = new URL(site ? '../site/' : '../', import.meta.url);
+  // The folder to audit, and what is accepted there: the library (no argument), the website or the Slidev example.
+  const TARGETS = { site: ['../site/', ACCEPTED_SITE], 'examples/slidev': ['../examples/slidev/', ACCEPTED_SLIDEV] };
+  const target = process.argv[2];
+  if (target !== undefined && !(target in TARGETS)) {
+    console.error(`audit: unknown target "${target}" (use ${Object.keys(TARGETS).join(' or ')}, or no argument for the library)`);
+    process.exit(2);
+  }
+  const [where, accepted] = target === undefined ? ['../', ACCEPTED] : TARGETS[target];
+  const folder = new URL(where, import.meta.url);
   const lock = JSON.parse(readFileSync(new URL('package-lock.json', folder), 'utf8'));
   const versionsOf = (path) => lock.packages?.[path]?.version ?? `unknown (${path})`;
-  const { failed, lines } = judge(JSON.parse(runAudit(fileURLToPath(folder))), versionsOf, site ? ACCEPTED_SITE : ACCEPTED);
+  const { failed, lines } = judge(JSON.parse(runAudit(fileURLToPath(folder))), versionsOf, accepted);
   for (const line of lines) (line.startsWith('NOT ACCEPTED') || failed ? console.error : console.log)(line);
   process.exit(failed ? 1 : 0);
 }

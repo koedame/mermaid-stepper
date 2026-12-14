@@ -147,6 +147,24 @@ If you need to attach by hand, call `attach(container, source)`. A copy of a dra
 
 A diagram that the page takes out and puts back (a tab that is detached while hidden, say) keeps its drawing, and gets a new player when it is back.
 
+### Slidev
+
+Slidev's own `mermaid` block leaves the diagram static: it draws into a shadow root and loads Mermaid as a module. Replace its component with one of your own, `components/Mermaid.vue`, that draws into an ordinary element and passes `install()` the build of Mermaid Slidev bundles:
+
+```js
+import mermaid from 'mermaid/dist/mermaid.esm.mjs'; // not 'mermaid-stepper/mermaid': it does not load in Slidev's dev server
+import { get, install } from 'mermaid-stepper';
+
+install(mermaid);
+// … in the component: draw, put the SVG into a plain element, then
+const { svg, bindFunctions } = await mermaid.render(id, source);
+host.innerHTML = svg;
+bindFunctions?.(host); // the diagram gets its controls
+const player = get(host); // player.goto(n) shows step n, for the clicks of the slide
+```
+
+With `{clicks: true}` after the language of the block (`mermaid {clicks: true}`), click *n* of the slide shows step *n*. The whole component (about 50 lines), the style for the step list and the way to write the slides are in [Using it on a site](https://mermaid-stepper.koeda.me/guide/integrations#slidev), and a project that runs is in [`examples/slidev`](./examples/slidev), which CI builds and steps through in Chromium.
+
 ## Diagram types
 
 A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are the parts items can be on; a script names them, and the other parts of a diagram, by their ID, their text in quotes or their number. Items follow the lines Mermaid draws between places, or go in a straight line where there is none. A place whose name has a space (a quoted requirement, element or entity name, a class name in backquotes) is named by its text in quotes (`"ORDER LINE"`). A generic class such as `List~T~` is named `List`, or `"List<T>"` in quotes. With Mermaid 11, a relation of a class, ER or requirement diagram from a node to itself cannot be followed (Mermaid draws it in pieces). "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
