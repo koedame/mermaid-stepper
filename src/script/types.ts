@@ -164,6 +164,20 @@ export interface PartsEvent extends EventBase {
   parts: PartName[];
 }
 
+/**
+ * `value <part> <number> [series <n> | axis <axis>]`: the part (a slice of a pie chart, a column of an XY chart, a flow of a Sankey diagram, a leaf of a treemap, a curve of a radar chart)
+ * has this value from this step on. The value is absolute, and stays until another `value` sets it.
+ */
+export interface ValueEvent extends EventBase {
+  type: 'value';
+  node: PartName;
+  value: number;
+  /** The series of an XY chart, counted from 1 over its `bar` and `line` lines together; 1 for the other charts. */
+  series: number;
+  /** The axis a radar chart's value is on, as named in the script; `null` for the other charts. Resolved into `series` (the axis's place, from 1) before the event is played. */
+  axis: PartName | null;
+}
+
 export type ItemEvent =
   | MoveEvent
   | BounceEvent
@@ -173,7 +187,7 @@ export type ItemEvent =
   | LabelEvent
   | ToneEvent
   | MarkEvent;
-export type NodeEvent = BusyEvent | FlagEvent | NoteEvent | PartsEvent;
+export type NodeEvent = BusyEvent | FlagEvent | NoteEvent | PartsEvent | ValueEvent;
 export type ScriptEvent = ItemEvent | NodeEvent;
 
 export interface Step {
@@ -222,6 +236,13 @@ export const LIMITS = {
   notedNodes: 200,
   /** Different paths not taken in one `-> y not …`. */
   untaken: 20,
+  /**
+   * Steps that give a part a value (`value`). Each different set of values is a drawing Mermaid makes
+   * again, so these are limited more tightly than steps.
+   */
+  valueSteps: 50,
+  /** The series an XY chart can have that `value` names: more than a chart is drawn with. */
+  series: 20,
   /** Characters in one script line, or in one event given to `push`. */
   lineLength: 2_000,
   /** Characters of all the text given to `push`, added up over every call. */

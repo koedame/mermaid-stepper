@@ -13,7 +13,7 @@ export type Directive = (typeof DIRECTIVES)[number];
  * First words of an `@do` line that start an event about parts of the diagram (nodes and the
  * other parts a kind has). They cannot be used as item IDs.
  */
-export const NODE_EVENT_WORDS = ['busy', 'flag', 'note', 'focus', 'spotlight', 'zoom', 'show', 'hide'] as const;
+export const NODE_EVENT_WORDS = ['busy', 'flag', 'note', 'focus', 'spotlight', 'zoom', 'show', 'hide', 'value'] as const;
 export type NodeEventWord = (typeof NODE_EVENT_WORDS)[number];
 
 /**
@@ -24,7 +24,7 @@ export const ITEM_EVENT_WORDS = ['=', 'ok', 'ng', 'wait', 'clear', 'tone', 'at',
 export type ItemEventWord = (typeof ITEM_EVENT_WORDS)[number];
 
 /** The effects the legend can list, in the order it lists them. `@legend` names them. */
-export const EFFECTS = ['item', 'move', 'active', 'show', 'hide', 'slot', 'work', 'alt', 'bounce', 'flag', 'note', 'copy', 'gone', 'drop'] as const;
+export const EFFECTS = ['item', 'move', 'active', 'show', 'hide', 'slot', 'work', 'alt', 'bounce', 'flag', 'note', 'copy', 'gone', 'drop', 'value'] as const;
 export type Effect = (typeof EFFECTS)[number];
 
 /** The kinds of mistakes the library reports. */

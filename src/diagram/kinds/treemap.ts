@@ -28,6 +28,10 @@ export interface Row {
   name: string;
   /** Its place among the rows written, from 0. */
   order: number;
+  /** The line of the source it is written on, from 1. */
+  line: number;
+  /** Whether it is written with a value (a section with nothing in it is drawn as a leaf, with none). */
+  valued: boolean;
   own: number;
   value: number;
   children: Row[];
@@ -50,7 +54,7 @@ export function treemapWritten(source: string, why: Why = unasked): Row[] | null
     const leaf = m[4] !== undefined;
     const own = leaf ? parseFloat((m[4] as string).replace(/,/g, '')) : 0;
     if (Number.isNaN(own)) return why(`the value on line ${line} of the source is not a number`);
-    const row: Row = { name: entities(m[2] ?? m[3] ?? '').replace(/\s+/g, ' ').trim(), order: order++, own, value: 0, children: [], parent: null };
+    const row: Row = { name: entities(m[2] ?? m[3] ?? '').replace(/\s+/g, ' ').trim(), order: order++, line, valued: leaf, own, value: 0, children: [], parent: null };
     while (open.length > 0 && (open[open.length - 1] as { indent: number }).indent >= indent) open.pop();
     const top = open[open.length - 1];
     if (top) {

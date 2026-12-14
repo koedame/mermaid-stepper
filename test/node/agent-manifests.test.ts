@@ -19,7 +19,7 @@ interface Manifest {
   homepage?: string;
   repository?: string;
   license?: string;
-  mcpServers?: Record<string, { url?: string; httpUrl?: string }>;
+  mcpServers?: Record<string, { url?: string; type?: string }>;
   displayName?: string;
   logo?: string;
   category?: string;
@@ -74,9 +74,51 @@ describe('the manifests that let other AI agents install the repository', () => 
 
   test('when the MCP settings that the extension and the Cursor plugin carry are read, each points at the server the site runs', () => {
     expect(claude.mcpServers).toBeUndefined();
-    expect(gemini.mcpServers).toEqual({ 'mermaid-stepper': { httpUrl: MCP_URL } });
+    expect(gemini.mcpServers).toEqual({ 'mermaid-stepper': { url: MCP_URL, type: 'http' } });
     expect(json<Manifest>('mcp.json').mcpServers).toEqual({ 'mermaid-stepper': { url: MCP_URL } });
     expect(MCP_URL).toBe(`${SITE_URL}/mcp`);
+  });
+});
+
+describe('the entry of the MCP Registry (server.json)', () => {
+  interface ServerJson {
+    $schema: string;
+    name: string;
+    description: string;
+    version: string;
+    websiteUrl?: string;
+    repository?: { url: string; source: string };
+    remotes?: { type: string; url: string }[];
+    packages?: unknown;
+  }
+  const server = json<ServerJson>('server.json');
+
+  test('when server.json is read, its version is the package version, so a release that moves one moves both', () => {
+    expect(server.version).toBe(pkg.version);
+  });
+
+  test('when server.json is read, it names the server the site runs: one Streamable HTTP remote at the MCP address, and nothing to install', () => {
+    expect(server.remotes).toEqual([{ type: 'streamable-http', url: MCP_URL }]);
+    expect(server.packages).toBeUndefined();
+    expect(server.websiteUrl).toBe(SITE_URL);
+    expect(server.repository).toEqual({ url: REPO_URL, source: 'github' });
+  });
+
+  test('when server.json is read, the name is in the namespace of the GitHub owner of the repository (the one the registry checks when GitHub proves it), and the fields fit what the schema allows', () => {
+    expect(server.name).toBe(`io.github.koedame/${pkg.name}`);
+    expect(server.description.length).toBeGreaterThan(0);
+    expect(server.description.length).toBeLessThanOrEqual(100);
+    expect(server.$schema).toMatch(/^https:\/\/static\.modelcontextprotocol\.io\/schemas\/[\d-]+\/server\.schema\.json$/);
+    expect(server.version).toMatch(/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/);
+  });
+});
+
+describe('the name the entry of the MCP Registry is listed under', () => {
+  test('when the README, llms.txt and the llms.txt the site builds are read, each gives the name in server.json', () => {
+    const { name } = json<{ name: string }>('server.json');
+    for (const [file, text] of [['README.md', read('README.md')], ['llms.txt', read('llms.txt')], ['the llms.txt of the site', llmsText([])]] as const) {
+      expect(text, file).toContain(`\`${name}\``);
+    }
   });
 });
 

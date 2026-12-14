@@ -35,7 +35,12 @@ export interface Named {
   label: string | null;
   /** The values of a curve: in the order written, or by the ID of their axis; `null` for an axis. */
   values: number[] | Map<string, number> | null;
+  /** Where it is written: the line of the source (from 1), and the place in the line, with a comment at its end cut off, where its text starts. */
+  at: { line: number; from: number };
 }
+
+/** The lines of the source a radar chart is read from, as `radarWritten` reads them. */
+export const RADAR_LINES = { comments: true, descriptions: true, inline: true } as const;
 
 /** The values in the braces of a curve, `{1, 2, 3}` or `{ a: 1, b: 2 }`, or `null` when they are not read. */
 function valuesOf(braces: string): Named['values'] {
@@ -54,7 +59,7 @@ function valuesOf(braces: string): Named['values'] {
 }
 
 /** The pieces of a list, split at the commas outside quotes, brackets and braces. In one pass, however long the line. */
-function pieces(list: string): string[] {
+export function pieces(list: string): string[] {
   const out: string[] = [];
   let depth = 0;
   let quote = '';
@@ -84,22 +89,25 @@ const NAMED = /^\s*([^\s,[\]{}"']+)(?:\s*\[\s*(?:"((?:[^"\\]|\\.)*)"|'((?:[^'\\]
  * chart, or when one of them cannot be read.
  */
 export function radarWritten(source: string, why: Why = unasked): RadarWritten | null {
-  const lines = sourceLines(source, /^radar-beta\b/, { comments: true, descriptions: true, inline: true });
+  const lines = sourceLines(source, /^radar-beta\b/, RADAR_LINES);
   if (!lines) return null;
   const axes: Named[] = [];
   const curves: Named[] = [];
-  for (const { text, line: at } of lines) {
+  for (const { text, line: lineNo } of lines) {
     const line = /^\s*(axis|curve)\b(.*)$/s.exec(text);
     if (!line) continue;
+    let from = text.length - (line[2] as string).length;
     for (const piece of pieces(line[2] as string)) {
+      const at = { line: lineNo, from };
+      from += piece.length + 1;
       const m = NAMED.exec(piece);
       const rest = (m?.[4] ?? '').trim();
       const label = m?.[2] ?? m?.[3];
       const values = line[1] === 'curve' ? valuesOf(rest) : null;
-      const named = { id: m?.[1] ?? '', label: label === undefined ? null : label.replace(/\\(.)/g, '$1'), values };
+      const named = { id: m?.[1] ?? '', label: label === undefined ? null : label.replace(/\\(.)/g, '$1'), values, at };
       if (m && line[1] === 'axis' && rest === '') axes.push(named);
       else if (m && line[1] === 'curve' && values !== null) curves.push(named);
-      else return why(`${line[1] === 'axis' ? 'an axis' : 'a curve'} on line ${at} of the source is not read (${quoted(piece.trim())}): write its ID, then maybe its label in brackets and quotes${line[1] === 'curve' ? ', then its values in braces' : ''}`);
+      else return why(`${line[1] === 'axis' ? 'an axis' : 'a curve'} on line ${lineNo} of the source is not read (${quoted(piece.trim())}): write its ID, then maybe its label in brackets and quotes${line[1] === 'curve' ? ', then its values in braces' : ''}`);
     }
   }
   return { axes, curves };

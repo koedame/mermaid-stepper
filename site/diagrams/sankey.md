@@ -16,6 +16,7 @@ description: Animating Mermaid Sankey diagrams with mermaid-stepper - nodes as p
 - Nodes and flows have no IDs. Name a node by its name in quotes (`"Budget"`, without the value drawn under it) and a flow by its number.
 - `#n` counts the flows, in the order of the rows. Nodes are not counted.
 - A flow is drawn only while both its nodes are: hiding a node hides its flows.
+- `value #3 1800` gives a flow a new value (the row's number must be plain, as written in a row of its own, and not negative). A node has no value of its own: Mermaid adds up its flows. The sizes and paths move; the number in a node's text switches halfway through the step.
 - A lit node is outlined around its bar, and a lit flow along its two edges, so their colours stay as they are.
 - Mermaid's Sankey diagram takes only plain ASCII names.
 

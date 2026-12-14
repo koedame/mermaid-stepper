@@ -128,7 +128,7 @@ describe('what the readers take from sources Mermaid reads alike', () => {
   });
 
   test('when an axis or a curve of a radar chart has its label in single quotes, is on the first line, or ends with a comment, it is read; one that cannot be read is said with its line, so that no later one takes its place', () => {
-    expect(radarWritten(lines('radar-beta axis m["Math"], s[\'Science\'] %% the axes', '  accDescr {', '    axis fake', '  }', "  curve a['Al, ice']{5, 2}, b{ m: 1, s: 2 } %% two"))).toEqual({ axes: [{ id: 'm', label: 'Math', values: null }, { id: 's', label: 'Science', values: null }], curves: [{ id: 'a', label: 'Al, ice', values: [5, 2] }, { id: 'b', label: null, values: new Map([['m', 1], ['s', 2]]) }] });
+    expect(radarWritten(lines('radar-beta axis m["Math"], s[\'Science\'] %% the axes', '  accDescr {', '    axis fake', '  }', "  curve a['Al, ice']{5, 2}, b{ m: 1, s: 2 } %% two"))).toMatchObject({ axes: [{ id: 'm', label: 'Math', values: null }, { id: 's', label: 'Science', values: null }], curves: [{ id: 'a', label: 'Al, ice', values: [5, 2] }, { id: 'b', label: null, values: new Map([['m', 1], ['s', 2]]) }] });
     expect(said(radarWritten, lines('radar-beta', '  axis m, s', '  curve a[Alice]{5, 2}, b{1, 2}'))).toEqual({ read: null, why: ['a curve on line 3 of the source is not read ("a[Alice]{5, 2}"): write its ID, then maybe its label in brackets and quotes, then its values in braces'] });
   });
 

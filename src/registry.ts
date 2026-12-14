@@ -4,6 +4,7 @@ import { hasScript, parse } from './script/parse.js';
 import { resolveOptions } from './script/options.js';
 import { hasSize, readDiagram } from './diagram/read.js';
 import { Player } from './player/player.js';
+import type { Redraw } from './player/frames.js';
 import { namedParts, tooManyNamed } from './player/resolve.js';
 import { LIMITS } from './script/types.js';
 import { internalError, SANDBOXED, showStaticErrors, UNREADABLE_REASONS, unreadableDiagram, unsupportedVersion } from './report.js';
@@ -44,6 +45,18 @@ const rendering = new Map<string, number>();
 /** SVGs put back by `destroy()`; seeing them inserted again must not attach a new player. */
 const released = new WeakSet<Element>();
 let warnedUnreadable = false;
+let redrawWith: Redraw | null = null;
+
+export function setRedraw(redraw: Redraw | null): void {
+  redrawWith = redraw;
+}
+
+function redrawOf(): Redraw | null {
+  if (redrawWith) return redrawWith;
+  const page = (globalThis as { mermaid?: { render?: (id: string, text: string) => Promise<{ svg: string }> } }).mermaid;
+  const render = page?.render;
+  return typeof render === 'function' ? (id, text) => render.call(page, id, text).then((r) => r.svg) : null;
+}
 
 export function setDefaults(options: Partial<Options>, enforce: Partial<Options> = {}): void {
   defaults = { ...defaults, ...options };
@@ -309,7 +322,7 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
       return null;
     }
     const options = pageOptions(result.script.options);
-    player = new Player(host, svg, result.script, result.errors, map, source, options, remove);
+    player = new Player(host, svg, result.script, result.errors, map, source, options, remove, redrawOf());
   } catch (error) {
     const entry = internalError(error, { phase: 'attach', element: host });
     restore(svg, snapshot);

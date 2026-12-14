@@ -27,3 +27,5 @@ The `integrity` value of each release is in the [changelog](/reference/changelog
 ## This website
 
 This website sets no cookies, runs no analytics and loads nothing from other sites. The playground keeps your source in the part of the address after `#`, which the browser does not send to the server.
+
+The one thing the website receives is a call to its MCP server at `/mcp`. A call to `check_script` carries the Mermaid source you give it, up to 50,000 characters, and the server reads it only to answer that call: the source is not stored, and the server's log holds no part of it (only the method name of a call that failed, and the error). The server counts the calls from one IP address, at most 60 in 60 seconds, and answers the rest with 429 (Cloudflare's rate limiting). The address is used only as the key of that count. The site is served by Cloudflare, which keeps access records of the requests it handles under its own terms.

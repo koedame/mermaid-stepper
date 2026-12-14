@@ -61,7 +61,7 @@ More examples are in [`examples/`](./examples/).
 
 An AI agent can read the documentation and check a script without cloning anything: the website runs a read-only [MCP](https://modelcontextprotocol.io) server, and the repository is a plugin or extension, with the skill, for Claude Code, Codex, Gemini CLI, GitHub Copilot CLI and Cursor.
 
-The MCP server (Streamable HTTP, no sign-in, nothing is stored) is at `https://mermaid-stepper.koeda.me/mcp`. Its tools are `search`, `get_page` and `list_pages` for the documentation, and `check_script`, which reads the whole Mermaid source with `parse()` and lists the mistakes of its script by line number. The skill is served over MCP as the resource `skill://mermaid-stepper/SKILL.md`. `check_script` cannot see the drawing, so a node ID the diagram does not have is found only on the page, under the diagram.
+The MCP server (Streamable HTTP, no sign-in, nothing is stored) is at `https://mermaid-stepper.koeda.me/mcp`, and it is listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.koedame/mermaid-stepper`. Its tools are `search`, `get_page` and `list_pages` for the documentation, and `check_script`, which reads the whole Mermaid source with `parse()` and lists the mistakes of its script by line number. The skill is served over MCP as the resource `skill://mermaid-stepper/SKILL.md`. `check_script` cannot see the drawing, so a node ID the diagram does not have is found only on the page, under the diagram.
 
 Pick your agent; each row is meant to be copied as it stands.
 
@@ -228,7 +228,7 @@ Where a script names a part of the diagram (a node, a subgraph, a task, a messag
 | `@option` | `@option <name> <value>` | A display setting (below) |
 
 <!-- list: effects -->
-The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` `bounce` `flag` `note` `copy` `gone` `drop`.
+The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` `bounce` `flag` `note` `copy` `gone` `drop` `value`.
 
 <!-- list: options -->
 | Option | Values | Default | Meaning |
@@ -283,6 +283,7 @@ The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` 
 | Zoom | `zoom x [y…]` / `zoom -` | Moves the view to the parts from this step on, or back to the whole diagram |
 | Show | `show x [y…]` | Shows hidden parts from this step on; they fade in and are lit during the step |
 | Hide | `hide x [y…]` | Hides parts from this step on; they fade out |
+| Value | `value x <number>` / `value x <number> series <n>` / `value <curve> <number> axis <axis>` | Sets the value of a slice of a pie chart, a column of an XY chart (in series `n`, 1 without it), a flow of a Sankey diagram (`#n`), a leaf of a treemap or one value of a curve of a radar chart (`value pg 4 axis speed`, with a `max` in the chart), from this step on; Mermaid draws the diagram again with it, and the picture moves from the old drawing to the new one |
 
 Hiding takes a part out of the picture (it is not read out, and Tab does not reach a link in it), with the parts in it, its notes and the lines that end at it; the layout stays as Mermaid drew it. The Mermaid view and the overview always show every part. An event that touches a hidden part, or hiding a part an item is on, is a `hidden-part`.
 
@@ -291,7 +292,7 @@ Items follow Mermaid's edge between two nodes, in either direction; without an e
 In a sequence diagram an item rides a message: `A -> #3` sends A along the third message (`#n` counts the messages in the order written), `A -> #3 not #4` leaves message 4 dashed with an ×, `A ~> #3` rides it and comes back, `A copy B -> #3` sends a copy, and `A at <participant>` puts A at a participant. An item can ride a message only from the participant it is at (`wrong-sender` otherwise); `@cap` and `busy` cannot be used. See [the sequence diagram page](https://mermaid-stepper.koeda.me/diagrams/sequence).
 
 <!-- list: node-event-words -->
-The words `busy`, `flag`, `note`, `focus`, `spotlight`, `zoom`, `show` and `hide` start events about parts, so they cannot be item IDs.
+The words `busy`, `flag`, `note`, `focus`, `spotlight`, `zoom`, `show`, `hide` and `value` start events about parts, so they cannot be item IDs.
 
 When a node has the same ID as an event word (for example a node called `ok`), split "appear and move" into `A at ok` and `A -> y`. The full syntax, with every value range, is in [docs/syntax.md](./docs/syntax.md).
 
@@ -357,6 +358,8 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Characters in the source (Mermaid's own default limit) | 50,000 |
 | Nodes with a note, from `@note` or `note` | 200 |
 | Different paths not taken in one `-> y not …` | 20 |
+| Steps that give a value with `value` | 50 |
+| Series of an XY chart a `value … series` can name | 20 |
 | Characters in one script line, or in one event given to `push()` | 2,000 |
 | Characters of all the text given to `push()`, added up | 50,000 |
 | Free places from `@cap`, added up over the nodes | 1,000 |
@@ -425,6 +428,8 @@ Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: {
 ## Privacy
 
 mermaid-stepper makes no network requests and sends nothing anywhere.
+
+The library is the only thing meant here. The website [mermaid-stepper.koeda.me](https://mermaid-stepper.koeda.me) sets no cookies, runs no analytics and loads nothing from other sites. Its MCP server (`/mcp`) receives what a client sends it, such as the Mermaid source (up to 50,000 characters) given to `check_script`, only to answer that call; the source is not stored and not logged. It counts the calls from one IP address (at most 60 in 60 seconds, using Cloudflare's rate limiting) and uses the address for nothing else. The site is served by Cloudflare, which keeps access records of the requests it handles under its own terms.
 
 ## Contributing
 

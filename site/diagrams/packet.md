@@ -18,6 +18,7 @@ description: Animating Mermaid packet diagrams with mermaid-stepper - fields lit
 - A lit field is outlined around each of its blocks. Hiding it takes away its blocks, its name and its bit numbers.
 - The source is read to tell which blocks make up a field; a diagram whose blocks do not match its source stays static.
 - Items, `@cap` and `busy` cannot be used (`unsupported-event`). `focus`, `show`, `hide`, `note` and `flag` can.
+- `value` cannot be used either: the width of a field changes how the rows are laid out, so the drawings before and after are made of different parts and no step between them can be drawn.
 
 ## Examples
 

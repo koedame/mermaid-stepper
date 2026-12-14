@@ -15,7 +15,9 @@ import { diagramColors, pageIsDark, type NodeColors } from './colors.js';
 import { ACTIVE_PARTS, fillLegend } from './legend.js';
 import { Overlay, type Scene } from './overlay.js';
 import type { Busy, StepPlan } from './plan.js';
-import { addEffects, Planner, usedEffects } from './plan.js';
+import { addEffects, ARRIVE, DEPART, Planner, usedEffects } from './plan.js';
+import { mixDrawings, mixValue, valueSourceOf } from '../diagram/values.js';
+import { Frames, valuesKey, type Frame, type Redraw } from './frames.js';
 import { edgeBetween } from './geometry.js';
 import { htmlEl, pageToneVar } from './svg.js';
 import { ensureStyles } from './styles.js';
@@ -53,6 +55,10 @@ const SVG_ATTRS = ['viewBox', 'width', 'height', 'style', 'role', 'aria-label'] 
 /** Added to the label of a diagram that hides parts. */
 const HIDDEN_PARTS = 'Some parts appear in later steps; the Mermaid view shows the whole diagram.';
 /** Added to the label of a diagram whose view moves to parts of it. */
+const VALUES = 'The values of some parts change in some steps; the Mermaid view shows the first values.';
+
+const NO_REDRAW = 'it needs Mermaid to draw the diagram again, and this page gave no way to call it (use install(mermaid), or have window.mermaid)';
+
 const ZOOMS = 'The view moves to parts of the diagram in some steps; the Mermaid view shows the whole diagram.';
 /** How many parts a sentence read out names before it says how many more there are, and how long a name it reads. */
 const SAID_PARTS = 5;
@@ -60,6 +66,11 @@ const SAID_NAME = 40;
 const PAD = 12;
 /** How many mistakes `push` adds to the list; after them, one entry says that later ones are not listed. @internal */
 export const PUSH_MISTAKES = 100;
+
+function easeValue(x: number): number {
+  const t = Math.max(0, Math.min(1, x));
+  return t * t * (3 - 2 * t);
+}
 /**
  * The shortest a step lasts while the diagram plays by itself, its movement and the pause after
  * it together, whatever `@dur`, `speed`, `stepMs` and `holdMs` say: a diagram cannot flash.
@@ -108,6 +119,13 @@ export class Player {
   private map: DiagramMap;
   /** The source Mermaid drew the diagram from, which some kinds are read with. */
   private readonly source: string;
+  private drawnSource: string;
+  private base: Map<string, string | null>;
+  private frames: Frames | null = null;
+  private shownFrame: Frame | null = null;
+  private mixed = false;
+  private liveShape = '';
+  private loadedFrames = new Set<string>();
   private overlay: Overlay | null = null;
   /** The colours of each node as Mermaid drew it, read when the diagram is laid out. */
   private colors: { nodes: Map<string, NodeColors>; dark: boolean } = { nodes: new Map(), dark: false };
@@ -162,12 +180,13 @@ export class Player {
   private readonly onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void;
 
   /** @internal Players are made by the library; pages get them from `attach`, `get` and `players`. */
-  constructor(host: HTMLElement, svg: SVGSVGElement, script: Script, errors: ScriptError[], map: DiagramMap, source: string, options: Options, onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void) {
+  constructor(host: HTMLElement, svg: SVGSVGElement, script: Script, errors: ScriptError[], map: DiagramMap, source: string, options: Options, onDestroy: (p: Player, svg: SVGSVGElement, released: boolean) => void, redraw: Redraw | null = null) {
     this.element = host;
     this.svg = svg;
     this.options = options;
     this.map = map;
     this.source = source;
+    this.drawnSource = source;
     this.onDestroy = onDestroy;
     this.errorList = errors.slice();
     this.speed = options.speed;
@@ -177,12 +196,15 @@ export class Player {
     this.budget.take(script.items.map((d) => d.id), script.notes.map((n) => n.node));
     for (const s of script.steps) this.budget.takeEvents(s.events);
     this.named = namedParts(script, map);
-    const checked = resolveParts(script, map, this.errorList);
+    const values = valueSourceOf(script.kind, source);
+    const checked = resolveParts(script, map, this.errorList, redraw === null ? NO_REDRAW : values);
     this.script = this.replay(checked);
     this.errorList = sortErrors(this.errorList);
 
     ensureStyles(host);
     this.saved = { attrs: new Map(SVG_ATTRS.map((a) => [a, svg.getAttribute(a)])), parent: svg.parentNode ?? host };
+    this.base = new Map(this.saved.attrs);
+    if (redraw !== null && values !== null && this.worlds.some((w) => w.values.size > 0)) this.frames = new Frames(svg, source, values, redraw);
     this.root = htmlEl('div', { class: 'ms-player', 'data-ms-player': nextPlayerNumber() });
     const title = this.script.title;
     if (title) htmlEl('div', { 'data-ms-part': 'title' }, title, this.root);
@@ -202,7 +224,7 @@ export class Player {
     // A diagram that hides parts says that the Mermaid view has them all.
     const hiding = this.script.hidden.length > 0 || this.script.steps.some((s) => s.events.some((e) => e.type === 'show' || e.type === 'hide'));
     const zooming = this.script.steps.some((s) => s.events.some((e) => e.type === 'zoom'));
-    const sentences = [hiding ? HIDDEN_PARTS : '', zooming ? ZOOMS : ''].filter((s) => s !== '');
+    const sentences = [hiding ? HIDDEN_PARTS : '', zooming ? ZOOMS : '', this.frames ? VALUES : ''].filter((s) => s !== '');
     const label = `${title || 'Diagram'}${sentences.length > 0 ? `${/[.!?]$/.test(title ?? '') ? '' : '.'} ${sentences.join(' ')}` : ''}`;
     svg.setAttribute('role', 'img');
     svg.setAttribute('aria-label', label);
@@ -224,6 +246,7 @@ export class Player {
       if (options.view === 'overview') this.setView('overview', options.group);
       else if (options.view === 'mermaid') this.setView('mermaid');
       else this.render();
+      this.loadFrames();
     } catch (error) {
       // The caller puts the drawing back; nothing of this player may carry on, nor stay on Mermaid's elements.
       this.resizeWatch?.disconnect();
@@ -390,7 +413,7 @@ export class Player {
       // Numbers the source says cannot be trusted are refused as in the script written in it, then
       // the names are matched with the drawing, which refuses numbers it does not keep.
       const read = dropUnavailableNumbers(this.source, { ...this.script, items: [], caps: [], notes: [], hidden: [], steps: [step] }, this.errorList);
-      const checked = resolveParts(read, this.map, this.errorList);
+      const checked = resolveParts(read, this.map, this.errorList, 'it cannot be used in a step pushed: the drawings of the values are made from the script as it is written');
       const added = checked.steps[0] as Step;
       const atEnd = this.stepNo === this.total && this.progress >= 1;
       const plan = this.extend(added);
@@ -444,6 +467,8 @@ export class Player {
       this.resizeWatch = null;
       this.overlay?.remove();
       this.overlay = null;
+      this.frames?.stop();
+      if (this.frames) this.svg.replaceChildren(...this.frames.original.root.cloneNode(true).childNodes);
       // The wrapper stands where the SVG was. When Mermaid replaced the drawing, the wrapper has no
       // parent; when the SVG itself was removed, it is no longer in the stage. Neither is put back.
       if (this.root.parentNode && this.svg.parentNode === this.stage) this.root.parentNode.insertBefore(this.svg, this.root);
@@ -555,7 +580,7 @@ export class Player {
 
   /** Grows the viewBox so items above or beside the outer nodes are not cut off, keeping the scale. */
   private fitViewBox(): void {
-    const original = this.saved.attrs.get('viewBox');
+    const original = this.base.get('viewBox');
     const vb = (original ?? '').trim().split(/[\s,]+/).map(Number);
     if (!this.overlay) return;
     if (vb.length !== 4 || !vb.every(Number.isFinite)) {
@@ -581,19 +606,19 @@ export class Player {
     this.svg.setAttribute('viewBox', `${x0} ${y0} ${nw} ${nh}`);
     this.overlay.setWholeView([x0, y0, nw, nh]);
     const scale = (attr: 'width' | 'height', factor: number) => {
-      const v = this.saved.attrs.get(attr);
+      const v = this.base.get(attr);
       if (v && /^[\d.]+(px)?$/.test(v)) this.svg.setAttribute(attr, String(parseFloat(v) * factor));
     };
     scale('width', nw / w);
     scale('height', nh / h);
-    const maxWidth = /max-width:\s*([\d.]+)px/.exec(this.saved.attrs.get('style') ?? '');
+    const maxWidth = /max-width:\s*([\d.]+)px/.exec(this.base.get('style') ?? '');
     if (maxWidth) this.svg.style.maxWidth = `${parseFloat(maxWidth[1] as string) * (nw / w)}px`;
   }
 
   /** A diagram drawn while hidden has no sizes yet; lay it out once it is shown. */
   private waitForSize(): void {
     this.resizeWatch = new ResizeObserver(() => this.guard('layout', () => {
-      const map = readDiagram(this.svg, this.script.kind, this.source);
+      const map = readDiagram(this.svg, this.script.kind, this.drawnSource);
       if (!map || !hasSize(map)) {
         // Shown, but still no node to read: the drawing has a shape this library does not know.
         const box = this.svg.getBoundingClientRect();
@@ -904,6 +929,7 @@ export class Player {
       return;
     }
     if (this.overlay) {
+      this.arrange();
       if (this.currentView === 'overview') this.overlay.draw(0, 1, this.overviewGroup);
       else if (this.currentView === 'anim') this.overlay.draw(this.stepNo, this.progress);
       if (this.overlay.waitsForLayout) this.drawWhenShown();
@@ -925,6 +951,78 @@ export class Player {
       this.render();
     }));
     this.resizeWatch.observe(this.svg);
+  }
+
+  /** Draws the values of the world shown: the drawing Mermaid made for them, and, while a step moves, the picture between two. */
+  private arrange(): void {
+    const frames = this.frames;
+    if (!frames || !this.overlay) return;
+    const step = this.currentView === 'anim' ? this.stepNo : 0;
+    const before = frames.frameFor(this.worlds[Math.max(0, step - 1)] as World);
+    const after = frames.frameFor(this.worlds[step] as World);
+    const depart = this.plans[step - 1]?.depart ?? DEPART;
+    const u = step === 0 ? 1 : easeValue((this.progress - depart) / (ARRIVE - depart));
+    if (before === after || u <= 0) this.exact(before);
+    else if (u >= 1) this.exact(after);
+    else if (before.shape !== after.shape) this.exact(u < 0.5 ? before : after);
+    else {
+      if (this.liveShape !== before.shape) this.exact(before);
+      mixDrawings(this.svg, before.root, after.root, u);
+      for (const name of ['viewBox', 'width', 'height', 'style']) {
+        const p = before.root.getAttribute(name);
+        const q = after.root.getAttribute(name);
+        this.base.set(name, p === null || q === null ? p : mixValue(p, q, u));
+      }
+      this.mixed = true;
+      this.overlay?.dropOutlines();
+      this.fitViewBox();
+    }
+  }
+
+  /** Puts the drawing of a frame in place of the one shown, and reads it again. */
+  private exact(frame: Frame): void {
+    if (this.shownFrame === frame && !this.mixed) return;
+    const wasShown = this.shownFrame;
+    this.overlay?.remove();
+    this.overlay = null;
+    this.svg.replaceChildren(...frame.root.cloneNode(true).childNodes);
+    for (const name of ['viewBox', 'width', 'height', 'style']) this.base.set(name, frame.root.getAttribute(name));
+    this.drawnSource = frame.source;
+    this.liveShape = frame.shape;
+    this.mixed = false;
+    this.shownFrame = frame;
+    const map = readDiagram(this.svg, this.script.kind, frame.source);
+    const same = map !== null && map.parts.length === this.map.parts.length && map.parts.every((p, i) => p.key === (this.map.parts[i] as Part).key);
+    if (!map || !same) {
+      const original = (this.frames as Frames).original;
+      this.frames?.fail(valuesKey(this.worlds[Math.min(this.stepNo, this.worlds.length - 1)] as World));
+      this.errorList.push({ kind: 'unreadable-diagram', line: null, message: 'Mermaid drew a diagram with the new values that this library cannot read as the first one; those values are not shown' });
+      this.showErrors();
+      this.dispatch(EVENT.error, { errors: this.errors });
+      if (frame !== original && wasShown !== original) this.exact(original);
+      else if (frame !== original) this.exact(original);
+      return;
+    }
+    this.map = map;
+    if (hasSize(map)) this.layout();
+    else this.waitForSize();
+  }
+
+  /** Has Mermaid draw the diagram with each set of values the script gives, in the order of the steps. */
+  private loadFrames(): void {
+    const frames = this.frames;
+    if (!frames) return;
+    this.root.setAttribute('data-ms-values', 'loading');
+    void frames.load(this.worlds, (key, error) => this.guard('layout', () => {
+      if (error) {
+        this.errorList.push({ kind: 'unreadable-diagram', line: null, message: `Mermaid could not draw the diagram with some values of the script: ${error.message}` });
+        this.showErrors();
+        this.dispatch(EVENT.error, { errors: this.errors });
+      }
+      this.loadedFrames.add(key);
+      if (frames.ready) this.root.setAttribute('data-ms-values', 'ready');
+      this.render();
+    }));
   }
 
   /** Brings the controls in line with the state. */
@@ -990,6 +1088,7 @@ export class Player {
     if (plan.focused.length > 0) out.push(`Look at: ${names(plan.focused)}.`);
     if (plan.shown.length > 0) out.push(`Now shown: ${names(plan.shown)}.`);
     if (plan.hidden.length > 0) out.push(`No longer shown: ${names(plan.hidden)}.`);
+    if (plan.valued.length > 0) out.push(`Value changes: ${names(plan.valued)}.`);
     return out.join(' ');
   }
 
