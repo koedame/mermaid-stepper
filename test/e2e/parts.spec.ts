@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, waitForDiagrams, waitForDone } from './support/fixtures';
 import { modulePage, scriptPage, type AddOn } from './support/pages';
-import { kindExample } from './support/examples';
+import { kindExample, withOptions } from './support/examples';
 import type { PartSeen, TextShown } from './support/harness';
 
 /*
@@ -64,6 +64,16 @@ test('when parts of a flowchart are hidden from the start, they and the edges th
   await at(page, 4, 1);
   expect(Object.values(await texts(page)).every((s) => s === 'shown')).toBe(true);
   expect((await drawnLines(page)).hiddenEdges).toBe(0);
+});
+
+test('when mode static opens a diagram at a step, the parts hidden at that step are not drawn, and those shown by then are drawn', async ({ page, site }) => {
+  await open(page, site, withOptions(CACHE, 'mode static', 'step 0', 't 1'));
+  expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
+  expect(await textsShown(page, 'hidden')).toEqual(['Database', 'Fill the cache', 'miss']);
+  await open(page, site, withOptions(CACHE, 'mode static', 'step 4', 't 1'));
+  expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
+  expect(await textsShown(page, 'hidden')).toEqual([]);
+  expect(await textsShown(page, 'shown')).toEqual(['Database', 'Fill the cache', 'In cache?', 'Reply', 'Request', 'hit', 'miss']);
 });
 
 test('when a hidden part is lit by its text in quotes, the node that shows that text is lit as nodes are', async ({ page, site }) => {
