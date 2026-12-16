@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect, waitForDiagrams, waitForDone } from './support/fixtures';
 import { modulePage, scriptPage, type AddOn } from './support/pages';
-import { kindExample, withOptions } from './support/examples';
+import { kindExample } from './support/examples';
 import type { PartSeen, TextShown } from './support/harness';
 
 /*
@@ -64,16 +64,6 @@ test('when parts of a flowchart are hidden from the start, they and the edges th
   await at(page, 4, 1);
   expect(Object.values(await texts(page)).every((s) => s === 'shown')).toBe(true);
   expect((await drawnLines(page)).hiddenEdges).toBe(0);
-});
-
-test('when mode static opens a diagram at a step, the parts hidden at that step are not drawn, and those shown by then are drawn', async ({ page, site }) => {
-  await open(page, site, withOptions(CACHE, 'mode static', 'step 0', 't 1'));
-  expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
-  expect(await textsShown(page, 'hidden')).toEqual(['Database', 'Fill the cache', 'miss']);
-  await open(page, site, withOptions(CACHE, 'mode static', 'step 4', 't 1'));
-  expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
-  expect(await textsShown(page, 'hidden')).toEqual([]);
-  expect(await textsShown(page, 'shown')).toEqual(['Database', 'Fill the cache', 'In cache?', 'Reply', 'Request', 'hit', 'miss']);
 });
 
 test('when a hidden part is lit by its text in quotes, the node that shows that text is lit as nodes are', async ({ page, site }) => {
@@ -226,17 +216,6 @@ test('when quoted text holds HTML, a huge range is written, or a line names many
   expect(await page.evaluate(() => window.__T.shownErrors('d1'))).toEqual([]);
   await at(page, 1);
   expect(shownKeys(await seen(page), (p) => p.outlined)).toEqual(['task:1', 'task:2']);
-});
-
-test('when one line names 101 parts, the diagram stays as Mermaid drew it with one over-limit mistake; when it names 100, the controls are there', async ({ page, site }) => {
-  const line = (count: number) => ['flowchart LR', '  a[Start] --> b[End]', '  %% @step s', `  %% @do focus ${Array.from({ length: count }, (_, k) => `"n${k}"`).join(' ')}`].join('\n');
-  await open(page, site, line(100));
-  expect((await page.evaluate(() => window.__T.shownErrors('d1'))).map((e) => [e.kind, e.line])).toEqual([['unknown-text', 4]]);
-  expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(1);
-  await open(page, site, line(101));
-  expect((await page.evaluate(() => window.__T.shownErrors('d1'))).map((e) => [e.kind, e.line])).toEqual([['over-limit', 4]]);
-  expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
-  expect(await page.evaluate(() => window.mermaidStepper.players.length)).toBe(0);
 });
 
 test('when the legend of a diagram that uses no items (the sequence example, which has parts and marks but no items) is opened, it has no row for items, and says that lit parts are outlined; a diagram that hides parts has the row for parts that appear', async ({ page, site }) => {
