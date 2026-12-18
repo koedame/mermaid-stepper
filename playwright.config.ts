@@ -13,7 +13,14 @@ export const OTHER_ENGINES = ['firefox', 'webkit'] as const;
 /** The tag of the tests that also run in Firefox and WebKit. */
 export const ENGINES_TAG = '@engines';
 
-// CI makes one job per project; the `browser` metadata says which browser that job installs.
+/**
+ * A Mermaid project has many tests, and a job runs them in about the time the tests take on four
+ * workers, so CI splits it in this many jobs, each running its part (`--shard`).
+ */
+export const MERMAID_SHARDS = 2;
+
+// CI makes one job per project (per part, for a project with `shards`); the `browser` metadata says
+// which browser that job installs.
 export default defineConfig<SiteOptions>({
   testDir: 'test/e2e',
   globalSetup: './test/e2e/support/global-setup.ts',
@@ -32,7 +39,7 @@ export default defineConfig<SiteOptions>({
     ...MERMAID_VERSIONS.map((mermaid) => ({
       name: mermaid,
       testIgnore: /once\//,
-      metadata: { browser: 'chromium' },
+      metadata: { browser: 'chromium', shards: MERMAID_SHARDS },
       use: { mermaid },
     })),
     // Tests that compare versions or do not depend on one run once.

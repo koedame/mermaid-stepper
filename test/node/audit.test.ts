@@ -66,4 +66,15 @@ describe('where the dependency audit runs', () => {
     expect(ci).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]\n {2}pull_request:\n/m);
     expect(ci).toContain('run: npm run prepublishOnly');
   });
+
+  test('when the CI workflow is read, a job audits the Slidev example and runs the example in Chromium with the library built in this repository', () => {
+    const ci = read('.github/workflows/ci.yml');
+    expect(ci).toContain('run: node scripts/audit.mjs examples/slidev');
+    expect(ci).toContain('run: npm run check:slidev');
+  });
+
+  test('when the weekly audit and the dependency updates are read, they cover the Slidev example as well', () => {
+    expect(read('.github/workflows/audit.yml')).toContain('npm run audit -- examples/slidev');
+    expect(read('.github/dependabot.yml')).toMatch(/package-ecosystem: npm\n\s+directory: \/examples\/slidev\n/);
+  });
 });

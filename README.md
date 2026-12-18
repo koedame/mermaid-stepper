@@ -61,7 +61,7 @@ More examples are in [`examples/`](./examples/).
 
 An AI agent can read the documentation and check a script without cloning anything: the website runs a read-only [MCP](https://modelcontextprotocol.io) server, and the repository is a plugin or extension, with the skill, for Claude Code, Codex, Gemini CLI, GitHub Copilot CLI and Cursor.
 
-The MCP server (Streamable HTTP, no sign-in, nothing is stored) is at `https://mermaid-stepper.koeda.me/mcp`. Its tools are `search`, `get_page` and `list_pages` for the documentation, and `check_script`, which reads the whole Mermaid source with `parse()` and lists the mistakes of its script by line number. The skill is served over MCP as the resource `skill://mermaid-stepper/SKILL.md`. `check_script` cannot see the drawing, so a node ID the diagram does not have is found only on the page, under the diagram.
+The MCP server (Streamable HTTP, no sign-in, nothing is stored) is at `https://mermaid-stepper.koeda.me/mcp`, and it is listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.koedame/mermaid-stepper`. Its tools are `search`, `get_page` and `list_pages` for the documentation, and `check_script`, which reads the whole Mermaid source with `parse()` and lists the mistakes of its script by line number. The skill is served over MCP as the resource `skill://mermaid-stepper/SKILL.md`. `check_script` cannot see the drawing, so a node ID the diagram does not have is found only on the page, under the diagram.
 
 Pick your agent; each row is meant to be copied as it stands.
 
@@ -146,6 +146,24 @@ bindFunctions?.(container);
 If you need to attach by hand, call `attach(container, source)`. A copy of a drawing that already has a player (in a zoom view, say) gets no player of its own. The source is found from the drawing that is put in: for the latest 100 drawings Mermaid finished from a string and the page has not put in yet, mermaid-stepper keeps the render id, the source and the text of the drawing (the returned SVG is not changed). A drawing put in takes the source kept with its id and its text, which is then used up, so drawings made under one id each get their own source, in whatever order they are put in. Two drawings under one id with the same text (sources that differ only in their `%% @` lines) cannot be told apart: the one put in takes the source of the later. When no drawing under its id has its text (the page changed the text before mermaid-stepper saw the drawing put in), it takes the source of the latest drawing under its id. A drawing without a script counts too: put in, it gets no player.
 
 A diagram that the page takes out and puts back (a tab that is detached while hidden, say) keeps its drawing, and gets a new player when it is back.
+
+### Slidev
+
+Slidev's own `mermaid` block leaves the diagram static: it draws into a shadow root and loads Mermaid as a module. Replace its component with one of your own, `components/Mermaid.vue`, that draws into an ordinary element and passes `install()` the build of Mermaid Slidev bundles:
+
+```js
+import mermaid from 'mermaid/dist/mermaid.esm.mjs'; // not 'mermaid-stepper/mermaid': it does not load in Slidev's dev server
+import { get, install } from 'mermaid-stepper';
+
+install(mermaid);
+// … in the component: draw, put the SVG into a plain element, then
+const { svg, bindFunctions } = await mermaid.render(id, source);
+host.innerHTML = svg;
+bindFunctions?.(host); // the diagram gets its controls
+const player = get(host); // player.goto(n) shows step n, for the clicks of the slide
+```
+
+With `{clicks: true}` after the language of the block (`mermaid {clicks: true}`), click *n* of the slide shows step *n*. The whole component (about 50 lines), the style for the step list and the way to write the slides are in [Using it on a site](https://mermaid-stepper.koeda.me/guide/integrations#slidev), and a project that runs is in [`examples/slidev`](./examples/slidev), which CI builds and steps through in Chromium.
 
 ## Diagram types
 
