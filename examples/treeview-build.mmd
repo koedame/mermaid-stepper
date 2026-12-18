@@ -1,0 +1,31 @@
+treeView-beta
+    shop/
+        src/
+            main.ts
+            cart.ts
+        dist/
+            main.js
+            cart.js
+        package.json
+
+  %% @title What a build leaves behind
+  %% @claim The build copies each source file into dist, and only dist goes to the server
+  %% @item M main tone=1 w=50 at="main.ts"
+  %% @item C cart tone=3 w=50 at="cart.ts"
+  %% @item M2 main.js tone=2 w=60
+  %% @item C2 cart.js tone=2 w=60
+  %% @hide "dist" "main.js" "cart.js"
+  %% @step Sources: the shop is written in two TypeScript files
+  %% @do focus "src"
+  %% @step Compile: each file is turned into plain JavaScript
+  %% @do busy "main.ts" compiling
+  %% @do busy "cart.ts" compiling
+  %% @step Output: the results are written into a new dist folder
+  %% @do show "dist" "main.js" "cart.js"
+  %% @do M copy M2 -> "main.js"
+  %% @do C copy C2 -> "cart.js"
+  %% @step Ship: the server needs dist only, so the sources stay behind
+  %% @do M end
+  %% @do C end
+  %% @do hide "src" "package.json"
+  %% @do note "dist" this is what goes live

@@ -1,5 +1,5 @@
 import { test, expect } from './support/fixtures';
-import { drawWithMermaidAlone, KIND_FILES, KINDS_FROM_12, scriptedAndPlain, scriptMoved, type ScriptPlace } from './support/plain-draw';
+import { drawWithMermaidAlone, expectSameAsKept, keptDrawnByMermaidAlone, KIND_FILES, KINDS_FROM_12, scriptedAndPlain, scriptMoved, type ScriptPlace } from './support/plain-draw';
 
 const PLACES: ScriptPlace[] = ['after-the-first-line', 'between-the-lines'];
 
@@ -11,12 +11,12 @@ for (const place of PLACES) {
       const { plain } = scriptedAndPlain(file);
       const moved = scriptMoved(file, place);
       expect(moved.split('\n').length, `${file} lines are only moved`).toBe(scriptedAndPlain(file).scripted.split('\n').length);
-      const without = await drawWithMermaidAlone(page, site, plain);
+      const without = await keptDrawnByMermaidAlone(page, site, mermaid, plain);
       const withScript = await drawWithMermaidAlone(page, site, moved);
       const drawn = mermaid === 'mermaid-12' || mermaid === 'mermaid-12-min' || !KINDS_FROM_12.includes(file);
-      expect(without.svg !== null, `${file} without script`).toBe(drawn);
-      expect(withScript, `${file} ${place}`).toEqual(without);
-      if (drawn) expect(without.svg).toContain('<svg');
+      expect(without.summary.hasSvg, `${file} without script`).toBe(drawn);
+      await expectSameAsKept(without, withScript, `${file} ${place}`, () => drawWithMermaidAlone(page, site, plain));
+      if (drawn) expect(withScript.svg).toContain('<svg');
     });
   }
 }

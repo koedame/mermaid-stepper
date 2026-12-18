@@ -119,3 +119,21 @@ describe('adding a step to a script that is played out', () => {
     expect([...used].sort()).toEqual([...usedEffects(script, false)].sort());
   });
 });
+
+describe('the view a zoom sets', () => {
+  const ZOOM = ['flowchart LR', '  a --> b --> c', '  %% @step one', '  %% @do zoom a b', '  %% @step two', '  %% @do focus c', '  %% @step three', '  %% @do zoom -'].join('\n');
+
+  test('when a step zooms, the view holds in the steps after it until a "zoom -" sets the whole diagram again', () => {
+    const { script, errors } = parse(ZOOM);
+    expect(errors).toEqual([]);
+    const { worlds } = buildTimeline(script!);
+    expect(worlds.map((w) => w.zoom)).toEqual([[], ['a', 'b'], ['a', 'b'], []]);
+  });
+
+  test('when a step zooms, its plan names the parts, and a step that does not zoom has none; "zoom -" is an empty list', () => {
+    const { script } = parse(ZOOM);
+    const whole = buildTimeline(script!);
+    const { plans } = planSteps(whole.script, whole.worlds);
+    expect(plans.map((p) => p.zoomed)).toEqual([['a', 'b'], null, []]);
+  });
+});

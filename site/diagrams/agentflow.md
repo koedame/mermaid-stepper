@@ -16,6 +16,6 @@ description: Animating Mermaid agentflows with mermaid-stepper (Mermaid 12) - st
 - Items follow the arrow between two nodes, in either direction; `not` leaves the path not taken on the diagram.
 - Write the direction after the first word (`agentflow-beta TB`); without it, the diagram is drawn top to bottom.
 
-## Example
+## Examples
 
-In the gallery: [a writer agent checks its own draft](/examples/agentflow). The script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [a writer agent checks its own draft](/examples/agentflow), [a person approves what could do damage](/examples/agentflow-approval) and [an agent keeps searching until it has enough](/examples/agentflow-research). The script syntax is the same for every diagram type: see [the syntax](/syntax/).

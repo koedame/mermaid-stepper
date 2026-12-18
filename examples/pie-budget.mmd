@@ -1,0 +1,23 @@
+pie showData title Household budget for one month
+  "Rent" : 1200
+  "Food" : 450
+  "Savings" : 300
+  "Transport" : 180
+  "Other" : 110
+  "Streaming and apps" : 60
+
+  %% @title Where the month's money goes
+  %% @claim Rent and food take most of it; cutting the small subscriptions would change little
+  %% @hide "Savings"
+  %% @legend hide A slice that is taken away leaves a gap: the others keep their sizes.
+  %% @step Fixed: rent and food are the biggest, and cannot be cut much
+  %% @do focus #1 #2
+  %% @do note "Rent" every month
+  %% @step Small: streaming and apps are the smallest slice
+  %% @do focus "Streaming and apps"
+  %% @do flag "Streaming and apps" wait
+  %% @step Cut: even without them the rest hardly changes
+  %% @do hide "Streaming and apps"
+  %% @step Saved: what is left after paying for everything is put aside
+  %% @do show "Savings"
+  %% @do focus "Savings"

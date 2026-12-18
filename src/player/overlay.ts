@@ -50,6 +50,15 @@ const CROSS_HALF: Point = [9, 11];
 const FADE_IN = 0.3;
 /** A part that is hidden fades out between these points of its step, as an item that ends does. */
 const FADE_OUT: [number, number] = [0.5, 0.75];
+/** How far into a step the view has finished moving when the step has a `zoom` (items start to move at `DEPART`, and arrive at `ARRIVE`). */
+const ZOOM_DONE = 0.5;
+/** The room a zoomed view keeps round the parts it holds: this share of the longer side of their box, and at least this many units of the drawing. */
+const ZOOM_MARGIN = 0.12;
+const ZOOM_MIN_MARGIN = 16;
+/** The parts a view is zoomed to when it is the whole diagram. */
+const WHOLE: readonly string[] = [];
+type View = [x: number, y: number, w: number, h: number];
+
 /** The parts lit before the first step: none, the same list on every frame. */
 const NONE_LIT: readonly string[] = [];
 /**
@@ -65,6 +74,10 @@ const NONE_LIT: readonly string[] = [];
  */
 const HIDDEN = 'data-ms-hidden';
 const FADE = 'data-ms-fade';
+/** The attribute of the parts a `spotlight` dims, with the same kind of random mark as above. */
+const DIM = 'data-ms-dim';
+/** How much of its opacity a dimmed part keeps once the dimming has finished. */
+const DIMMED_OPACITY = 0.3;
 
 /** The rule that hides the elements marked with `mark`, in the player that `scope` selects. */
 function hideCss(scope: string, mark: string): string {
@@ -77,6 +90,11 @@ function fadeCss(scope: string, mark: string, fades: [string, string]): string {
   const inside = `${scope} > [data-ms-part="stage"] > svg`;
   return `${inside} [${FADE}="${mark}-in"] { opacity: ${fades[0]} !important; }
 ${inside} [${FADE}="${mark}-out"] { opacity: ${fades[1]} !important; }`;
+}
+
+/** The rule that dims the elements marked with `mark`, to `opacity`. */
+function dimCss(scope: string, mark: string, opacity: string): string {
+  return `${scope} > [data-ms-part="stage"] > svg [${DIM}="${mark}"] { opacity: ${opacity} !important; }`;
 }
 
 /** Sixteen hexadecimal digits made at random. */
@@ -240,6 +258,15 @@ export class Overlay {
   private markedAt: { before: World; after: World; phase: string } | null = null;
   /** Whether any element is fading now. */
   private fading = false;
+  /** The elements dimmed by a `spotlight` now, the step they were chosen for, and the <style> that dims them (made when first needed). */
+  private dimmed = new Set<Element>();
+  private dimmedFor: StepPlan | null = null;
+  private dimStyle: SVGStyleElement | null = null;
+  private dimOpacity = '1';
+  /** The viewBox the picture has when it is not zoomed (the drawing's own, widened for the items), or `null` when the drawing has none, and so cannot be zoomed. */
+  private whole: View | null = null;
+  /** The view each `zoom` is zoomed to, by the parts it names. */
+  private views = new WeakMap<readonly string[], View>();
   /** The outlines shown now, with the style each has, and the parts and tone they were shown for. */
   private shownOutlines = new Map<string, { style: string; fade: string | null }>();
   private litFor: { keys: readonly string[]; tone: number; before: World; after: World; phase: string } | null = null;
@@ -583,6 +610,69 @@ export class Overlay {
     }
   }
 
+  /** Tells the overlay the viewBox the drawing has when it is not zoomed; the player gives it each time it has set it. */
+  setWholeView(view: View | null): void {
+    this.whole = view;
+    this.views = new WeakMap();
+  }
+
+  /**
+   * The view that holds the parts named by a `zoom`: the box round them with some room, made the
+   * shape of the whole drawing (so the drawing keeps the height the page has made room for) and
+   * kept inside it. The whole drawing when no part has a box, or when the view would be as large.
+   */
+  private viewOf(parts: readonly string[]): View {
+    const whole = this.whole as View;
+    if (parts.length === 0) return whole;
+    const known = this.views.get(parts);
+    if (known) return known;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const key of parts) {
+      const b = this.parts.get(key)?.box;
+      if (!b || ![b.x0, b.y0, b.x1, b.y1].every(Number.isFinite)) continue;
+      x0 = Math.min(x0, b.x0); y0 = Math.min(y0, b.y0); x1 = Math.max(x1, b.x1); y1 = Math.max(y1, b.y1);
+    }
+    let view = whole;
+    if (x0 <= x1 && y0 <= y1) {
+      const [wx, wy, ww, wh] = whole;
+      const room = Math.max(ZOOM_MIN_MARGIN, ZOOM_MARGIN * Math.max(x1 - x0, y1 - y0));
+      let w = x1 - x0 + 2 * room;
+      let h = y1 - y0 + 2 * room;
+      if (w / h < ww / wh) w = (h * ww) / wh;
+      else h = (w * wh) / ww;
+      if (w < ww && h < wh) {
+        const x = Math.max(wx, Math.min(wx + ww - w, (x0 + x1) / 2 - w / 2));
+        const y = Math.max(wy, Math.min(wy + wh - h, (y0 + y1) / 2 - h / 2));
+        view = [x, y, w, h];
+      }
+    }
+    this.views.set(parts, view);
+    return view;
+  }
+
+  /**
+   * Sets the viewBox between the views of two steps: the size changes by the same factor at each
+   * moment (so that a view that holds more of the drawing is not left behind), the centre in a line.
+   */
+  private moveView(from: readonly string[], to: readonly string[], u: number): void {
+    if (!this.whole) return;
+    const a = this.viewOf(from);
+    const b = this.viewOf(to);
+    // A view that does not move is written as it is, so that no rounding of a sum changes what the drawing carries.
+    let v: View;
+    if (a === b || u >= 1) v = b;
+    else if (u <= 0) v = a;
+    else {
+      const w = Math.exp(Math.log(a[2]) * (1 - u) + Math.log(b[2]) * u);
+      const h = (w * this.whole[3]) / this.whole[2];
+      const cx = (a[0] + a[2] / 2) * (1 - u) + (b[0] + b[2] / 2) * u;
+      const cy = (a[1] + a[3] / 2) * (1 - u) + (b[1] + b[3] / 2) * u;
+      v = [cx - w / 2, cy - h / 2, w, h];
+    }
+    const written = `${v[0]} ${v[1]} ${v[2]} ${v[3]}`;
+    if (this.svg.getAttribute('viewBox') !== written) this.svg.setAttribute('viewBox', written);
+  }
+
   /** The box that holds everything the overlay may draw, in SVG coordinates. */
   extent(): Box {
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -624,12 +714,24 @@ export class Overlay {
     if (!visible) {
       this.setHighlight('');
       this.mark(null, 1, 1);
+      this.dim(undefined, 1);
+      this.moveView(WHOLE, WHOLE, 1);
     }
   }
 
   /** Takes the overlay out of the drawing, and the marks off Mermaid's elements: the drawing is as Mermaid drew it. */
+  dropOutlines(): void {
+    for (const g of this.outlines.values()) g.remove();
+    this.outlines.clear();
+    this.outlineHeads.clear();
+    this.shownOutlines = new Map();
+    this.litFor = null;
+  }
+
   remove(): void {
     this.mark(null, 1, 1);
+    this.dim(undefined, 1);
+    this.moveView(WHOLE, WHOLE, 1);
     this.group.remove();
   }
 
@@ -1017,6 +1119,7 @@ export class Overlay {
     // The marks change only where a fade begins or ends: between, a frame changes how far it has gone.
     const phase = `${t <= 0 ? 0 : t >= FADE_IN ? 2 : 1}${t <= FADE_OUT[0] ? 0 : t >= FADE_OUT[1] ? 2 : 1}`;
     if (this.hides) this.mark(shownAt, fadeIn, fadeOut, shownAt ? { before, after, phase } : null);
+    this.dim(overview === null && plan?.spotlit ? plan : undefined, 1 - (1 - DIMMED_OPACITY) * fadeIn);
     this.setHighlight(rules.join('\n'));
     // A part hidden at this point is not outlined; one that fades in or out is, as much as it is drawn.
     this.lightParts(plan ? this.litWith(plan) : NONE_LIT, tone, (key) => (shownAt === null ? 'shown' : shownAt(key)), { before, after, phase: shownAt === null ? 'all' : phase });
@@ -1087,6 +1190,9 @@ export class Overlay {
 
     this.layers.badges.replaceChildren();
     if (overview !== null) this.drawBadges(overview);
+    // The view moves to where the step's `zoom` says during the first part of the step; the overview shows the whole diagram.
+    if (overview !== null) this.moveView(WHOLE, WHOLE, 1);
+    else this.moveView(before.zoom, after.zoom, ease(clamp01(t / ZOOM_DONE)));
   }
 
   /** The parts lit during a step: those it takes part in, and the frames and bars round the messages items ride in it. */
@@ -1164,6 +1270,47 @@ export class Overlay {
     if (wanted.size > 0) this.makeHideStyles();
     this.fading = fading;
     if (fading) this.setFades(fadeIn, fadeOut);
+  }
+
+  /**
+   * Dims every part a step with a `spotlight` does not light: the parts and the lines between them,
+   * to `opacity`, which falls as the step begins. A line stays as it is while either end is lit.
+   * An element is left alone when it holds a lit one (it would dim that too) or sits in one that is
+   * dimmed already (it would be dimmed twice). With no plan (or none that spotlights), nothing is dimmed.
+   * The elements are chosen once for a step: a frame of it writes only the opacity.
+   */
+  private dim(plan: StepPlan | undefined, opacity: number): void {
+    if ((plan ?? null) !== this.dimmedFor) {
+      this.dimmedFor = plan ?? null;
+      const wanted = new Set<Element>();
+      if (plan) {
+        const lit = new Set(this.litWith(plan));
+        const litEls = [...lit].flatMap((k) => {
+          const p = this.parts.get(k);
+          return p ? [p.element, ...p.with] : [];
+        });
+        // The elements that hold a lit one: each lit element's ancestors, gathered once (a pair-by-pair search grows with the square of the parts).
+        const holders = new Set<Element>();
+        for (const l of litEls) for (let up = l.parentElement; up && !holders.has(up); up = up.parentElement) holders.add(up);
+        const holdsLit = (el: Element): boolean => holders.has(el);
+        for (const p of this.parts.values()) if (!lit.has(p.key)) for (const el of p.with) if (!holdsLit(el)) wanted.add(el);
+        for (const l of this.scene.map.links) if (!lit.has(l.from) && !lit.has(l.to)) for (const el of l.with) if (!holdsLit(el)) wanted.add(el);
+        for (const el of [...wanted]) for (let up = el.parentElement; up; up = up.parentElement) if (wanted.has(up)) { wanted.delete(el); break; }
+      }
+      for (const el of this.dimmed) if (!wanted.has(el)) el.removeAttribute(DIM);
+      for (const el of wanted) el.setAttribute(DIM, this.hideMark);
+      this.dimmed = wanted;
+    }
+    if (this.dimmed.size > 0 && !this.dimStyle) {
+      this.dimStyle = svgEl('style', {});
+      this.group.insertBefore(this.dimStyle, this.group.firstChild);
+      this.dimOpacity = '';
+    }
+    const written = opacity.toFixed(3);
+    if (this.dimStyle && written !== this.dimOpacity) {
+      this.dimOpacity = written;
+      this.dimStyle.textContent = dimCss(this.scope, this.hideMark, written);
+    }
   }
 
   /** Adds the rules that hide and fade, the first time something is hidden or fades. */

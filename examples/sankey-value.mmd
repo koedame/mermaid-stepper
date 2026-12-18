@@ -1,0 +1,16 @@
+sankey-beta
+
+Salary,Budget,3000
+Freelance,Budget,800
+Budget,Rent,1200
+Budget,Savings,1000
+Budget,Food,600
+
+%% @title What a raise does to a monthly budget
+%% @claim A raise spent on rent leaves savings and food where they were
+%% @step Before: a salary and some freelance work pay for three things
+%% @do focus "Budget"
+%% @step A raise: the salary grows
+%% @do value #1 4000
+%% @step A bigger flat: the rent takes the rest
+%% @do value #3 2200

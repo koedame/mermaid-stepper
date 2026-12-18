@@ -2,15 +2,26 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "mermaid-stepper-site",
   "compatibility_date": "2026-11-19",
-  // Static files only, no Worker script: the folder `npm run build` writes. Its _headers file sets the
-  // response headers.
+  // The Worker answers /mcp only (worker/); every other address is a static file from the folder `npm run build`
+  // writes, with response headers from its _headers file.
+  "main": "./worker/index.js",
   "assets": {
     "directory": "./.vitepress/dist",
+    "binding": "ASSETS",
+    "run_worker_first": ["/mcp"],
     // /guide/getting-started is served from guide/getting-started.html, the address the pages link to.
     "html_handling": "auto-trailing-slash",
     // An address with no file gets 404.html with status 404, not the home page.
     "not_found_handling": "404-page"
   },
+  "vars": {
+    // The most bytes of a request body (check_script takes 50,000 characters, 4 bytes each at most, and a JSON wrapper).
+    "MCP_MAX_BODY_BYTES": "262144"
+  },
+  // Calls to /mcp from one address: at most 60 in 60 seconds.
+  "ratelimits": [
+    { "name": "MCP_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
+  ],
   "routes": [{ "pattern": "mermaid-stepper.koeda.me/*", "zone_name": "koeda.me" }],
   // Served there and nowhere else: no *.workers.dev address, no preview addresses.
   "workers_dev": false,

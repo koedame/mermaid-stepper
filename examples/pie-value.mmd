@@ -1,0 +1,16 @@
+pie showData title Support tickets by channel
+  "Email" : 120
+  "Chat" : 80
+  "Phone" : 60
+  "Forum" : 20
+
+  %% @title Where support tickets come from, before and after the chat widget
+  %% @claim Moving people to chat takes load off email and phone without adding tickets
+  %% @step Before: email is the largest channel
+  %% @do focus "Email"
+  %% @step Chat widget: chat grows, email and phone shrink
+  %% @do value "Chat" 140
+  %% @do value "Email" 70
+  %% @do value "Phone" 40
+  %% @step After: the forum is the only one that did not change
+  %% @do focus "Forum"

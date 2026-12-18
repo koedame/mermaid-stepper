@@ -257,7 +257,7 @@ flowchart LR
 
 ## Lighting, showing and hiding
 
-`focus`, `show` and `hide` take parts, not items, and no text: a word after the parts is another part. Several parts can be written in one line, and where several are listed, a range such as `#3..#5` is allowed.
+`focus`, `spotlight`, `zoom`, `show` and `hide` take parts, not items, and no text: a word after the parts is another part. Several parts can be written in one line, and where several are listed, a range such as `#2..#4` is allowed.
 
 ### Light
 
@@ -272,6 +272,58 @@ flowchart LR
   %% @step Serve: the dish goes to the table
   %% @do d b -> c
 ```
+
+### Spotlight
+
+<!-- @row events: Spotlight -->
+
+Where `focus` outlines a part and leaves the rest as it is, `spotlight` also lets the rest recede, so that one slice, one task or one commit in a crowded drawing is the only thing to look at. It works in every type, the charts of values included, where items cannot be used.
+
+```mermaid
+pie title Support tickets in March
+  "Login page" : 46
+  "Billing" : 21
+  "Mobile app" : 18
+
+  %% @step Login: the largest slice is the login page
+  %% @do spotlight "Login page"
+  %% @step Two more: billing and the app
+  %% @do spotlight #2 #3
+```
+
+### Zoom
+
+<!-- @row events: Zoom -->
+
+In a large drawing a lit part is still small. `zoom` moves the view to the parts it names, from that step on, and `zoom -` goes back to the whole diagram. Items, notes and outlines are drawn with the diagram, so they move and scale with it. Nothing is lit by `zoom`: write a `focus` or a `spotlight` beside it.
+
+```mermaid
+mindmap
+  root((Launch a podcast))
+    eq[Equipment]
+      mic[Microphone]
+      head[Headphones]
+      mixer[Mixer]
+    plan[Planning]
+      topics[Topics]
+      guests[Guests]
+      format[Format]
+    pub[Publishing]
+      host[Hosting]
+      feed[RSS feed]
+      art[Cover art]
+
+  %% @step Equipment: what to record with
+  %% @do zoom eq mic head mixer
+  %% @do focus mic
+  %% @step Publishing: where the files live
+  %% @do zoom pub host feed art
+  %% @do focus feed
+  %% @step Back to the whole map
+  %% @do zoom -
+```
+
+The view has the shape of the whole diagram, so the diagram keeps the room the page has made for it. What lies outside the view is not seen, so an item that moves to a part outside it is cut off: name that part in the `zoom` line too. With reduced motion the view changes at once, and the overview and the Mermaid view show the whole diagram.
 
 ### Show
 
@@ -310,6 +362,97 @@ flowchart LR
   %% @step Serve: the dish goes to the table
   %% @do o -> c
 ```
+
+## Changing a value
+
+### Value
+
+<!-- @row events: Value -->
+
+In a pie chart, an XY chart, a radar chart, a Sankey diagram and a treemap the numbers are written in the source. `value` sets one of them from that step on: `value "Billing" 35` gives the slice the number 35 (a slice is named by its label, or by `#n`), and in an XY chart `value "feb" 90 series 2` gives the column of the second `bar` or `line` line (the lines are counted together, in the order written; without `series`, the first). Mermaid draws the diagram again with the new numbers, and the picture moves from the old drawing to the new one. The number is the new value, not a change to the one before.
+
+```mermaid
+pie showData title Support tickets in March
+  "Login page" : 46
+  "Billing" : 21
+  "Mobile app" : 18
+
+  %% @step Fixed: the login page is fixed
+  %% @do value "Login page" 12
+  %% @step New ones: billing grows
+  %% @do value "Billing" 40
+```
+
+An XY chart needs a range on its y-axis (`y-axis "Orders" 0 --> 100`): without one, Mermaid draws the axis from the numbers, and every number would change the whole picture. A number outside the range is a mistake.
+
+```mermaid
+xychart-beta
+  title "Orders"
+  x-axis [jan, feb, mar]
+  y-axis "Orders" 0 --> 100
+  bar [40, 70, 55]
+
+  %% @step February: the best month
+  %% @do value "feb" 95
+  %% @step March catches up
+  %% @do value "mar" 90
+```
+
+A radar chart needs a `max` (and a `min`, if it is not 0) for the same reason, and a number must be inside that range. A curve has one number on each axis, so `value` names the axis too: `value pg 5 axis speed` gives the curve `pg` the number 5 on the axis `speed`.
+
+```mermaid
+radar-beta
+  title Two databases
+  axis speed["Speed"], scale["Scale"], ops["Easy to run"]
+  curve pg["Postgres"]{4, 3, 5}
+  curve cass["Cassandra"]{4, 5, 2}
+  max 5
+  min 0
+
+  %% @step Postgres is slow to scale
+  %% @do value pg 1 axis scale
+  %% @step Cassandra is quicker to run
+  %% @do value cass 4 axis ops
+```
+
+In a Sankey diagram a flow has the value, a node has none: `value #3 1800` gives the third row written the number 1800 (the rows are counted in the order written, and the number must not be negative). The sizes of the nodes and the paths of the flows move between the two drawings. A node's text shows the total of its flows, which Mermaid writes again, so it changes halfway through the step.
+
+```mermaid
+sankey-beta
+
+Salary,Budget,3000
+Freelance,Budget,800
+Budget,Rent,1200
+Budget,Savings,1000
+Budget,Food,600
+
+%% @step A raise
+%% @do value #1 4000
+%% @step A cheaper flat
+%% @do value #3 900
+```
+
+In a treemap a leaf has the value, named by its text or `#n` (a section has none, and a leaf written without a number cannot be given one). Mermaid draws the leaves in order of their value, so a value that changes the order switches the whole picture halfway rather than slide one leaf into another's place.
+
+```mermaid
+treemap-beta
+"Page weight"
+    "Scripts"
+        "Framework": 180
+        "App code": 120
+    "Images"
+        "Hero image": 400
+    "Fonts": 60
+
+%% @step The app grows
+%% @do value "App code" 260
+%% @step Fonts are added
+%% @do value "Fonts" 200
+```
+
+A Gantt chart and a packet diagram cannot have `value`: the length of a task moves the dates drawn on the time axis of a Gantt chart, and the width of a field changes how the rows of a packet diagram are laid out. The drawing before and after are made of different parts, so no step between them can be drawn, and the line is `unsupported-event`, with the reason.
+
+A step added with `push()` cannot have `value`, and a script can give a value in 50 steps at most.
 
 <!-- @rows-covered events -->
 

@@ -18,6 +18,6 @@ description: Animating Mermaid block diagrams with mermaid-stepper - blocks as p
 - A block diagram has no direction: its blocks fill rows from left to right, and items wait above a block where there is room.
 - `@option spacing wide` keeps the grid and widens the gaps between blocks.
 
-## Example
+## Examples
 
-In the gallery: [a request through the parts](/examples/block). The script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [a request through the parts](/examples/block), [a change goes through the pipeline](/examples/block-pipeline) and [a slow job leaves the request early](/examples/block-tiers). The script syntax is the same for every diagram type: see [the syntax](/syntax/).

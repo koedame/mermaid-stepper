@@ -1,0 +1,33 @@
+gantt
+  dateFormat YYYY-MM-DD
+  axisFormat %d %b
+  section Software
+    Write firmware     :crit, f1, 2026-06-01, 6d
+    Test firmware      :crit, f2, after f1, 3d
+  section Hardware
+    Order boards       :h1, 2026-06-01, 2d
+    Wait for delivery  :h2, after h1, 5d
+  section Launch
+    Assemble           :crit, l1, after f2 h2, 2d
+    Ship               :milestone, l2, after l1, 0d
+
+  %% @title The path that decides the launch date
+  %% @claim Hardware is ready two days before the firmware, so the launch date follows the firmware and ordering faster would change nothing
+  %% @item boards Boards w=88 tone=2
+  %% @hide "Hardware"
+  %% @step Software: firmware is written and tested, one task after another
+  %% @do focus f1 f2
+  %% @step Hardware: boards are ordered in parallel, from the same start
+  %% @do show "Hardware"
+  %% @do focus h1 h2
+  %% @step Ready: the boards arrive on 8 June
+  %% @do boards at h2
+  %% @do note h2 arrives 8 June
+  %% @step Wait: the boards sit unused until the firmware tests end on 10 June
+  %% @do boards -> f2
+  %% @do busy f2 1 testing
+  %% @step Assemble: with both ready, assembly starts
+  %% @do boards -> l1
+  %% @step Ship: the launch is set by the firmware, not the boards
+  %% @do boards -> l2
+  %% @do focus f1 f2 l1 l2

@@ -1,0 +1,31 @@
+sankey-beta
+
+Solar,Grid,20
+Wind,Grid,25
+Gas,Grid,40
+Coal,Grid,15
+Grid,Homes,45
+Grid,Industry,40
+Grid,Lost in the wires,15
+
+  %% @title Supply and use on an electricity grid
+  %% @claim Solar and wind already give almost half, and the share lost in the wires is as big as the coal that could be closed
+  %% @item E 10 GWh tone=3 w=60
+  %% @item F Gas 10 GWh tone=5 w=80
+  %% @step Supply: four sources feed the grid
+  %% @do focus #1..#4
+  %% @step Clean: wind and solar add up to 45
+  %% @do focus "Wind" "Solar"
+  %% @do E "Wind" -> "Grid"
+  %% @step Use: homes take the most
+  %% @do E -> "Homes"
+  %% @do focus #5
+  %% @step Loss: of every 100 put in, 15 never reaches anyone
+  %% @do F "Gas" -> "Grid"
+  %% @do focus #7
+  %% @step Wasted: some of the power burns off as heat in the lines
+  %% @do F -> "Lost in the wires"
+  %% @step Gone: the energy is not in anyone's hands any more
+  %% @do F lost
+  %% @step Coal: closing the plant would take away a flow of the same size
+  %% @do hide "Coal"

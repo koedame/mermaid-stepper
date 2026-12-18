@@ -1,0 +1,40 @@
+wardley-beta
+title Newsletter
+anchor Readers [0.95, 0.70]
+component Newsletter [0.85, 0.65]
+component Writing tool [0.68, 0.40]
+component Mailing list [0.58, 0.50]
+component Email delivery [0.38, 0.80]
+component Servers [0.15, 0.92]
+Readers -> Newsletter
+Newsletter -> Writing tool
+Newsletter -> Mailing list
+Mailing list -> Email delivery
+Email delivery -> Servers
+evolve Writing tool 0.72
+
+%% @title Which parts of a newsletter to run yourself
+%% @claim Going down from what readers want, each part that everyone buys can be rented; only the mailing list is worth keeping
+%% @item Q buy it? tone=6 w=70
+%% @hide #2..
+%% @step Need: readers want a newsletter
+%% @do Q "Readers" -> #1
+%% @step Writing: a ready-made writing tool exists, and is already moving to a product
+%% @do show #2
+%% @do Q ~> #2
+%% @do flag #2 ok
+%% @do note #2 buy one
+%% @step Mailing list: the addresses are what readers trusted the newsletter with
+%% @do show #3
+%% @do Q -> #3
+%% @do flag #3 ng
+%% @do note #3 keep it
+%% @step Delivery: sending email at scale is a service anyone can rent
+%% @do show #4
+%% @do Q -> #4
+%% @do flag #4 ok
+%% @do note #4 rent it
+%% @step Servers: not worth thinking about, rented with the delivery
+%% @do show #5
+%% @do Q -> #5
+%% @do flag #5 ok

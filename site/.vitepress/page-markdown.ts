@@ -3,11 +3,13 @@
 //
 // It is the Markdown the page was rendered from, after the parts put in with @include and the rows
 // put in with @row, with what only the browser makes of a page taken out or written out: the
-// components (the gallery, the example's header, the key to the colours of the code), the code files put in with <<<, VitePress's
+// components (the gallery, the tiles of the diagram types, the example's header, the key to the colours of the code), the code files put in with <<<, VitePress's
 // comments and the fence flags. A page that cannot be written as Markdown is not given one.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { loadTiles } from './diagram-tiles.ts';
 import { loadExamples } from './examples.ts';
+import { MCP_ADD, PLUGIN_ADD, PLUGIN_INSTALL } from './llms-text.ts';
 import { SITE_URL } from './site.ts';
 
 /** The Markdown each page was rendered from, by the page's file (`guide/getting-started.md`). Filled while the pages are rendered. */
@@ -30,6 +32,20 @@ function codeFile(spec: string, pageDir: string): string {
   return `\`\`\`${LANGUAGES[path.extname(file)] ?? ''}\n${body.replace(/\n+$/, '')}\n\`\`\``;
 }
 
+/** The way in for AI agents of the home page (components/AgentEntry.vue), as Markdown. */
+function agentEntryMarkdown(): string {
+  return [
+    '## For AI agents',
+    '',
+    `Read the documentation and check a script from your agent: a read-only MCP server at ${SITE_URL}/mcp (no sign-in), and the skill.`,
+    '',
+    `- MCP server: \`${MCP_ADD}\``,
+    `- Skill for Claude Code: \`${PLUGIN_ADD}\` then \`${PLUGIN_INSTALL}\``,
+    `- [More for AI agents](${SITE_URL}/reference/ai-agents)`,
+    '',
+  ].join('\n');
+}
+
 /** The text between code blocks, written as Markdown. */
 function proseToMarkdown(text: string, pageDir: string): string {
   const examples = loadExamples();
@@ -37,12 +53,14 @@ function proseToMarkdown(text: string, pageDir: string): string {
     .replace(/<!--[\s\S]*?-->/g, '')
     .replace(/^<<<\s+(.+)$/gm, (_, spec: string) => codeFile(spec, pageDir))
     .replace(/<ExampleGallery\s*\/>/g, () => examples.map((e) => `- [${e.title}](/examples/${e.id}): ${e.claim} (${e.kind}, ${e.steps} steps)`).join('\n'))
+    .replace(/<DiagramTiles\s*\/>/g, () => `## Not only flowcharts: 31 kinds of diagram\n\nThe same comment lines animate every type Mermaid draws, apart from info, ZenUML and railroad diagrams. Twelve of them, each with its page:\n\n${loadTiles().map((t) => `- [${t.name}](${t.page}): ${t.title} (${t.steps} steps)`).join('\n')}\n\n[All 31 diagram types](/diagrams/other)`)
     .replace(/<ExamplePage\s+id="([^"]+)"\s*\/>/g, (_, id: string) => {
       const e = examples.find((x) => x.id === id);
       if (!e) throw new Error(`no example "${id}"`);
       return `${e.kind} · ${e.shape} · ${e.steps} steps. The source is in [${e.file}](https://github.com/koedame/mermaid-stepper/blob/main/${e.file}).`;
     })
-    .replace(/<section class="ms-hero"[\s\S]*?<\/section>/g, '')
+    // The hero is a picture and buttons; what it holds for an agent (the way in for AI agents) stays, as text.
+    .replace(/<section class="ms-hero"[\s\S]*?<\/section>/g, (hero) => (/<AgentEntry\s*\/>/.test(hero) ? agentEntryMarkdown() : ''))
     // The key to the colours of the code, which the Markdown version does not have.
     .replace(/<ScriptColours\s*\/>/g, '')
     .replace(/<ClientOnly>[\s\S]*?<\/ClientOnly>/g, `The playground is an editor that runs in a browser. Open it at [the playground](${SITE_URL}/playground).`)

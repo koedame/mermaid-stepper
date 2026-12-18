@@ -1,0 +1,28 @@
+packet-beta
+  title IPv4 header
+  0-3: "Version"
+  4-7: "Header length"
+  8-15: "Service type"
+  16-31: "Total length"
+  32-47: "Identification"
+  48-50: "Flags"
+  51-63: "Fragment offset"
+  64-71: "Time to live"
+  72-79: "Protocol"
+  80-95: "Header checksum"
+  96-127: "Source address"
+  128-159: "Destination address"
+
+  %% @title What a router reads in an IPv4 header
+  %% @claim A router needs the destination to choose the way and the time to live to stop loops; the fields for splitting a packet matter only when it does not fit
+  %% @step Where to: the destination address is what the next hop is chosen by
+  %% @do focus "Destination address"
+  %% @step Hop count: every router takes one off, and the packet is dropped at zero
+  %% @do focus "Time to live"
+  %% @step Recompute: the time to live changed, so the header checksum is worked out again
+  %% @do focus #10
+  %% @do flag #10 wait
+  %% @step Skip: the fields for splitting a packet are unused when it fits the link
+  %% @do hide "Identification" "Flags" "Fragment offset"
+  %% @step Hand up: the protocol number tells the receiver which header comes next, 6 for TCP and 17 for UDP
+  %% @do focus "Protocol"

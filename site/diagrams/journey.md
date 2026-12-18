@@ -20,6 +20,6 @@ description: Animating Mermaid user journeys with mermaid-stepper - tasks as pla
 - `spacing wide` does not change a user journey.
 - A lit task is outlined in the item's colour, drawn over its own shape.
 
-## Example
+## Examples
 
-In the gallery: [where buying a sofa feels worst](/examples/journey). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [where buying a sofa feels worst](/examples/journey), [a new hire's first week](/examples/journey-onboarding) and [returning a parcel, step by step](/examples/journey-returns). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

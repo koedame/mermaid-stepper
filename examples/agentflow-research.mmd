@@ -1,0 +1,53 @@
+agentflow-beta TB
+  question["Question"]@{ shape: input }
+  flow researcher["Research agent"]
+    search["Search the web"]@{ shape: task }
+    read["Read a page"]@{ shape: task }
+    enough["Enough evidence?"]@{ shape: decision }
+    search --> read --> enough
+    enough -- no --> search
+  end
+  answer["Write the answer"]@{ shape: action }
+  question --> search
+  enough -- yes --> answer
+
+  %% @title An agent keeps searching until it has enough
+  %% @claim The agent loops through search and reading, and stops only when what it has read supports an answer
+  %% @item q Question w=88
+  %% @item a Page A tone=2
+  %% @item b Page B tone=3
+  %% @item c Page C tone=2
+  %% @cap read 2
+  %% @hide answer
+  %% @note enough needs 2 agreeing pages
+  %% @step Ask: the agent takes the question and searches
+  %% @do q question -> search
+  %% @do busy search 1 searching
+  %% @step Results: the search finds two pages, and each goes to be read
+  %% @do q copy a -> read
+  %% @do q copy b -> read
+  %% @do q end
+  %% @step Read: it reads both, and they disagree
+  %% @do busy read 1 reading
+  %% @do a wait
+  %% @do b wait
+  %% @step Judge: that is not enough evidence
+  %% @do a -> enough
+  %% @do b -> enough
+  %% @do flag enough ng
+  %% @step Again: it goes back and searches with a narrower query
+  %% @do a end
+  %% @do b -> search
+  %% @do b = Narrower query
+  %% @do b clear
+  %% @step Find: the new search turns up a third page
+  %% @do busy search 1 searching
+  %% @do b copy c -> read
+  %% @step Enough: the third page agrees with what was found, so the loop stops
+  %% @do b end
+  %% @do c -> enough
+  %% @do flag enough ok
+  %% @do show answer
+  %% @step Answer: the agent writes the answer
+  %% @do c -> answer
+  %% @do c ok

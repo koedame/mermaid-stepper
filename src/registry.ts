@@ -4,9 +4,11 @@ import { hasScript, parse } from './script/parse.js';
 import { resolveOptions } from './script/options.js';
 import { hasSize, readDiagram } from './diagram/read.js';
 import { Player } from './player/player.js';
+import type { Redraw } from './player/frames.js';
 import { namedParts, tooManyNamed } from './player/resolve.js';
 import { LIMITS } from './script/types.js';
-import { internalError, SANDBOXED, showStaticErrors, UNREADABLE_REASONS, unreadableDiagram } from './report.js';
+import { internalError, SANDBOXED, showStaticErrors, UNREADABLE_REASONS, unreadableDiagram, unsupportedVersion } from './report.js';
+import { markPrepared, noticeStranded } from './detached.js';
 import { dedent } from './intercept/source.js';
 
 /** The players on the page, in the order they were attached. */
@@ -43,6 +45,18 @@ const rendering = new Map<string, number>();
 /** SVGs put back by `destroy()`; seeing them inserted again must not attach a new player. */
 const released = new WeakSet<Element>();
 let warnedUnreadable = false;
+let redrawWith: Redraw | null = null;
+
+export function setRedraw(redraw: Redraw | null): void {
+  redrawWith = redraw;
+}
+
+function redrawOf(): Redraw | null {
+  if (redrawWith) return redrawWith;
+  const page = (globalThis as { mermaid?: { render?: (id: string, text: string) => Promise<{ svg: string }> } }).mermaid;
+  const render = page?.render;
+  return typeof render === 'function' ? (id, text) => render.call(page, id, text).then((r) => r.svg) : null;
+}
 
 export function setDefaults(options: Partial<Options>, enforce: Partial<Options> = {}): void {
   defaults = { ...defaults, ...options };
@@ -56,6 +70,7 @@ export function pageOptions(written: Partial<Options>): Options {
 
 /** Keeps the source of an element that Mermaid is about to replace with its drawing. */
 export function rememberSource(element: Element, source: string): void {
+  markPrepared(element);
   sourcesByElement.set(element, source);
 }
 
@@ -228,6 +243,7 @@ export function watchPage(): void {
   if (observer || typeof MutationObserver !== 'function' || typeof document === 'undefined') return;
   observer = new MutationObserver((records) => {
     try {
+      noticeStranded(records);
       if (records.some((r) => r.removedNodes.length > 0)) prune();
       for (const record of records) {
         for (const node of Array.from(record.addedNodes)) {
@@ -282,13 +298,16 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
       return null;
     });
     if (!map) {
+      const unsupported = unsupportedVersion(svg);
       if (!warnedUnreadable) {
         warnedUnreadable = true;
-        console.warn(reason === null
+        console.warn(unsupported !== null
+          ? `mermaid-stepper: could not read a diagram Mermaid drew, so it stays static: ${unsupported}.`
+          : reason === null
           ? `mermaid-stepper: could not find the nodes in a diagram Mermaid drew, so it stays static. The likely reasons: ${UNREADABLE_REASONS}.`
           : `mermaid-stepper: could not match a diagram Mermaid drew with its source, so it stays static: ${reason}.`);
       }
-      showStaticErrors(host, [...result.errors, unreadableDiagram(reason)], svg);
+      showStaticErrors(host, [...result.errors, unreadableDiagram(reason, unsupported)], svg);
       return null;
     }
     if (!hasSize(map) && typeof ResizeObserver !== 'function') {
@@ -303,7 +322,7 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
       return null;
     }
     const options = pageOptions(result.script.options);
-    player = new Player(host, svg, result.script, result.errors, map, source, options, remove);
+    player = new Player(host, svg, result.script, result.errors, map, source, options, remove, redrawOf());
   } catch (error) {
     const entry = internalError(error, { phase: 'attach', element: host });
     restore(svg, snapshot);

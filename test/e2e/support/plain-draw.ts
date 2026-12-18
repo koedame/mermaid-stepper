@@ -1,8 +1,9 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import type { Page } from '@playwright/test';
-import { ROOT, type Site } from './fixtures';
+import { expect, ROOT, type Site } from './fixtures';
 import { kindExample, withoutScript } from './examples';
+import { hashOf, keepDrawing, type KeptDrawing } from './kept-drawing';
 
 /** The examples, one or more of each kind Mermaid draws that the library moves, by file name without ".mmd". */
 export const KIND_FILES: string[] = readdirSync(path.join(ROOT, 'examples'))
@@ -10,8 +11,11 @@ export const KIND_FILES: string[] = readdirSync(path.join(ROOT, 'examples'))
   .map((f) => f.slice(0, -'.mmd'.length))
   .sort();
 
-/** The examples Mermaid 11 cannot draw whether or not they have a script: the kinds Mermaid 12 added. */
-export const KINDS_FROM_12 = ['agentflow', 'usecase'];
+/**
+ * The examples Mermaid 11 cannot draw whether or not they have a script: the kinds Mermaid 12 added (use case
+ * diagrams and agentflows), by the first word of the source, so every example of those kinds is among them.
+ */
+export const KINDS_FROM_12: string[] = KIND_FILES.filter((file) => /^(usecase|agentflow)(-beta)?\b/.test(kindExample(file)));
 
 export interface Drawn {
   /** The SVG Mermaid gives back, or null when it cannot draw the source. */
@@ -45,6 +49,30 @@ export async function drawWithMermaidAlone(page: Page, site: Site, source: strin
       return { svg: null, error: String(e instanceof Error ? e.message : e) };
     }
   }, source);
+}
+
+export interface DrawnSummary {
+  digest: string;
+  hasSvg: boolean;
+}
+
+const summarizeDrawn = (drawn: Drawn): DrawnSummary => ({ digest: hashOf(JSON.stringify(drawn)), hasSvg: drawn.svg !== null });
+
+export function keptDrawnByMermaidAlone(page: Page, site: Site, mermaid: string, source: string): Promise<KeptDrawing<Drawn, DrawnSummary>> {
+  return keepDrawing({
+    page,
+    mermaid,
+    kind: 'drawn-by-mermaid-alone',
+    inputs: source,
+    files: ['test/e2e/support/plain-draw.ts', 'test/e2e/support/fixtures.ts'],
+    draw: () => drawWithMermaidAlone(page, site, source),
+    summarize: summarizeDrawn,
+  });
+}
+
+export async function expectSameAsKept(kept: KeptDrawing<Drawn, DrawnSummary>, got: Drawn, label: string, drawAgain: () => Promise<Drawn>): Promise<void> {
+  if (summarizeDrawn(got).digest === kept.summary.digest) return;
+  expect(got, label).toEqual(kept.drawn ?? (await drawAgain()));
 }
 
 /** The example with its script lines, and the same example with them removed. */

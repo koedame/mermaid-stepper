@@ -1,0 +1,30 @@
+venn-beta
+  title Choosing a holiday
+  set C["Cheap"]
+    text c1["Camping"]
+  set W["Warm"]
+    text w1["Beach resort"]
+  set N["Near"]
+    text n1["Day trip"]
+  union C,W["Cheap and warm"]
+  union C,W,N["All three"]
+
+  %% @title Three questions about one holiday
+  %% @claim A trip has to pass all three tests: one that fails a single test is out, however well it does on the other two
+  %% @item T Lake trip tone=2 w=70
+  %% @item S Ski trip tone=5 w=70
+  %% @step Budget: the lake trip costs little
+  %% @do T at C
+  %% @do focus C
+  %% @step Weather: in summer the lake is warm too
+  %% @do T -> "Cheap and warm"
+  %% @step Distance: and a short drive away, so it passes all three
+  %% @do T -> "All three"
+  %% @do T ok
+  %% @do flag "All three" ok
+  %% @step Near: a ski trip is close to home
+  %% @do S at N
+  %% @step Warm: but there is no warmth to find in it, so it is turned back
+  %% @do S ~> W
+  %% @do S ng
+  %% @do flag W ng

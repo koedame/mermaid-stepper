@@ -1,0 +1,63 @@
+requirementDiagram
+  direction TB
+  requirement safe_signin {
+    id: 2
+    text: Signing in must resist guessing
+    risk: high
+    verifymethod: inspection
+  }
+  functionalRequirement lockout {
+    id: 21
+    text: Lock an account after five failed tries
+    risk: medium
+    verifymethod: test
+  }
+  functionalRequirement second_factor {
+    id: 22
+    text: Ask for a second factor on a new device
+    risk: high
+    verifymethod: test
+  }
+  element auth_service {
+    type: service
+  }
+  element lockout_test {
+    type: "test case"
+  }
+  element factor_test {
+    type: "test case"
+  }
+  safe_signin - contains -> lockout
+  safe_signin - contains -> second_factor
+  auth_service - satisfies -> lockout
+  auth_service - satisfies -> second_factor
+  lockout_test - verifies -> lockout
+  factor_test - verifies -> second_factor
+
+  %% @title Which parts of a requirement are proven
+  %% @claim A requirement is covered only when every requirement inside it has a test, so a missing test shows as a gap
+  %% @item chk coverage tone=2 w=88 at=safe_signin
+  %% @hide factor_test
+  %% @note second_factor no test yet
+  %% @step Parent: the sign in rule is split into two smaller requirements
+  %% @do focus safe_signin lockout second_factor
+  %% @step Lockout: the service satisfies it, and a test verifies it
+  %% @do chk -> lockout
+  %% @do focus auth_service lockout_test
+  %% @step Proven: the lockout test passes
+  %% @do chk ok
+  %% @do note lockout verified
+  %% @step Gap: the second factor is built, but nothing verifies it yet
+  %% @do chk -> second_factor
+  %% @do chk ng
+  %% @do flag second_factor ng
+  %% @step Add a test: a test case is written for the second factor
+  %% @do show factor_test
+  %% @do note second_factor test written
+  %% @step Verify: the new test runs and passes
+  %% @do chk -> factor_test
+  %% @do chk ok
+  %% @do note second_factor verified
+  %% @step Covered: both smaller requirements are verified, so the whole rule is
+  %% @do chk -> safe_signin
+  %% @do note safe_signin fully covered

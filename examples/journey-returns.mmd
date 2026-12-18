@@ -1,0 +1,28 @@
+journey
+  title Returning a parcel
+  section Ask
+    Find the order: 4: Customer
+    Request a return: 3: Customer
+  section Send
+    Print the label: 2: Customer
+    Queue at the post office: 1: Customer
+  section Refund
+    Wait for the refund: 2: Customer, Shop
+    See the money back: 5: Customer
+
+  %% @title Returning a parcel, step by step
+  %% @claim Asking is easy and the refund is welcome; the trouble is the middle, where the customer does the shop's work
+  %% @hide "Send" "Refund"
+  %% @step Ask: finding the order and asking to return it is quick
+  %% @do focus #1..#2
+  %% @step Send: now the customer has to print a label and stand in a queue
+  %% @do show "Send"
+  %% @do flag "Queue at the post office" ng
+  %% @do note "Print the label" needs a printer
+  %% @step Refund: the shop takes its time, and the money is the reward
+  %% @do show "Refund"
+  %% @do focus #5 #6
+  %% @do note #5 up to 10 days
+  %% @step Low point: the queue is where the mood is lowest
+  %% @do hide "Ask" "Refund"
+  %% @do focus "Queue at the post office"

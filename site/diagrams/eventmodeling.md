@@ -20,6 +20,6 @@ description: Animating Mermaid event models with mermaid-stepper - frames as pla
 - Write the script outside every `data … { … }` block: Mermaid 12 draws every line in such a block as text, comments too, so a script line there is the mistake `script-in-data`.
 - `spacing wide` does not change an event model.
 
-## Example
+## Examples
 
-In the gallery: [one click on Add to cart](/examples/eventmodeling). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [one click on Add to cart](/examples/eventmodeling), [drawing an event model in the usual order](/examples/eventmodeling-lanes) and [holding and releasing a seat](/examples/eventmodeling-seats). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

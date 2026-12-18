@@ -1,0 +1,31 @@
+treeView-beta
+    api/
+        src/
+            auth/
+                login.ts
+                token.ts
+            orders/
+                create.ts
+        tests/
+            login.test.ts
+            token.test.ts
+            create.test.ts
+
+  %% @title Tracking down a failing test
+  %% @claim A failing test points at one file, and the tests that pass rule out the rest
+  %% @item F failure tone=5 w=70
+  %% @step Run: all three tests are run, and one fails
+  %% @do flag #9 ok
+  %% @do flag #10 ng
+  %% @do flag #11 ok
+  %% @step Read: token.test.ts checks that a token lasts an hour
+  %% @do focus #10
+  %% @step Follow: the failure points at the code that makes tokens
+  %% @do F #10 -> #5
+  %% @do note #5 expires after 30 minutes
+  %% @step Rule out: login and orders pass their tests, so they are not looked at
+  %% @do hide #4 #6..#7 #9 #11
+  %% @step Fix: the lifetime is set to an hour
+  %% @do F end
+  %% @do note #5 expires after 60 minutes
+  %% @do flag #10 ok

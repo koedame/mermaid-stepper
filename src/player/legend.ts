@@ -24,6 +24,7 @@ export const LEGEND_TEXT: Record<Effect, string> = {
   copy: 'A tag coming out of another tag is a copy; the original stays.',
   gone: 'A tag that fades out has done its part and left.',
   drop: 'A tag that disappears and leaves × was lost.',
+  value: 'A part whose value changes is drawn again by Mermaid with the new value; the picture moves from the old drawing to the new one. The Mermaid view shows the first values.',
 };
 
 type Shape = [keyof SVGElementTagNameMap, Record<string, string | number>];
@@ -47,6 +48,7 @@ const ICONS: Record<Effect, Shape[]> = {
   copy: [['rect', { x: 2, y: 2, width: 15, height: 12, rx: 3, fill: T }], ['rect', { x: 20, y: 2, width: 14, height: 12, rx: 3, fill: T, opacity: 0.45 }]],
   gone: [['rect', { x: 4, y: 2, width: 28, height: 12, rx: 3, fill: T, opacity: 0.3 }]],
   drop: [['rect', { x: 4, y: 2, width: 28, height: 12, rx: 3, fill: T, opacity: 0.3 }], ['path', { d: 'M14 4l8 8M22 4l-8 8', stroke: 'var(--ms-bad)', 'stroke-width': 2 }]],
+  value: [['rect', { x: 3, y: 9, width: 8, height: 5, rx: 1.5, fill: 'var(--ms-line)', opacity: 0.4 }], ['rect', { x: 14, y: 5, width: 8, height: 9, rx: 1.5, fill: 'var(--ms-line)', opacity: 0.7 }], ['rect', { x: 25, y: 1, width: 8, height: 13, rx: 1.5, fill: T }]],
 };
 
 /**

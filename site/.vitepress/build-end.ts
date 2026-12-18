@@ -12,6 +12,7 @@ import { pageMarkdown, renderedSources } from './page-markdown.ts';
 import { OG_IMAGE_PATH } from './seo.js';
 import { seoProblems } from './seo-check.js';
 import { llmsText, type Page } from './llms-text.js';
+import { writeMcpData } from './mcp-data.ts';
 import { SITE_URL } from './site.ts';
 import { NOTICES_FILE } from './third-party.ts';
 
@@ -65,6 +66,7 @@ export async function finishBuild(config: SiteConfig): Promise<void> {
   const problems: string[] = [];
   const hashes = new Set<string>();
   const pages: Page[] = [];
+  const markdowns = new Map<string, string>();
   for (const file of htmlFiles(out)) {
     const html = readFileSync(path.join(out, file), 'utf8');
     for (const m of missingBasics(html)) problems.push(`${file}: no ${m}`);
@@ -78,7 +80,9 @@ export async function finishBuild(config: SiteConfig): Promise<void> {
     if (source === undefined) problems.push(`${file}: no Markdown source to make ${mdFile} from`);
     else {
       try {
-        writeFileSync(path.join(out, mdFile), pageMarkdown(source, mdFile, title, description));
+        const markdown = pageMarkdown(source, mdFile, title, description);
+        writeFileSync(path.join(out, mdFile), markdown);
+        markdowns.set(pageUrl(file), markdown);
       } catch (error) {
         problems.push(`${mdFile}: ${error instanceof Error ? error.message : String(error)}`);
       }
@@ -106,6 +110,11 @@ export async function finishBuild(config: SiteConfig): Promise<void> {
   };
   pages.sort((a, b) => order(a.url) - order(b.url));
   writeFileSync(path.join(out, 'llms.txt'), llmsText(pages));
+  // What the MCP endpoint reads: the pages, in the order of llms.txt, and the skills.
+  writeMcpData(out, pages.map((p) => {
+    const markdownUrl = `${p.url.endsWith('/') ? `${p.url}index` : p.url}.md`;
+    return { path: markdownUrl.slice(SITE_URL.length + 1, -'.md'.length), title: p.title, description: p.description, url: p.url, markdownUrl, text: markdowns.get(p.url) ?? '' };
+  }));
 
   const template = readFileSync(HEADERS_TEMPLATE, 'utf8');
   if (!template.includes('__SCRIPT_HASHES__')) throw new Error('site/_headers has no __SCRIPT_HASHES__ to fill in');

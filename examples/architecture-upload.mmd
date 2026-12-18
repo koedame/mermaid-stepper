@@ -1,0 +1,41 @@
+architecture-beta
+  group edge(cloud)[Edge]
+  group core(cloud)[Backend]
+  service app(internet)[Mobile app] in edge
+  service gw(server)[Gateway] in edge
+  service queue(disk)[Job queue] in core
+  service worker(server)[Resizer] in core
+  service store(database)[Photo storage] in core
+  junction fan in edge
+  app:R --> L:gw
+  gw:R --> L:queue
+  queue:R --> L:worker
+  gw:B -- T:fan
+  fan:R --> L:store
+  worker:B --> T:store
+
+  %% @title A photo upload takes two paths
+  %% @claim The original is kept at once, and the slow work of making a thumbnail waits in a queue
+  %% @item P photo tone=4 w=60
+  %% @item O original tone=1 w=70
+  %% @cap queue 3
+  %% @note queue empty
+  %% @legend slot Free boxes show how many more jobs the queue holds
+  %% @step Upload: the app sends a photo to the gateway
+  %% @do P app -> gw
+  %% @step Split: one copy is kept as it is, and the photo itself becomes a job
+  %% @do P copy O -> fan
+  %% @do P -> queue
+  %% @do note queue 1 job waiting
+  %% @step Keep: the original is stored without waiting for the resizer
+  %% @do O -> store
+  %% @step Resize: the resizer takes the job and works on it
+  %% @do P -> worker
+  %% @do busy worker 2 resizing
+  %% @do note queue empty
+  %% @step Thumbnail: the small version is saved next to the original
+  %% @do P = thumbnail
+  %% @do P -> store
+  %% @step Done: the storage holds both the original and the thumbnail
+  %% @do flag store ok
+  %% @do note store 2 files

@@ -1,0 +1,35 @@
+sankey-beta
+
+Search,Visits,5000
+Social,Visits,2000
+Direct,Visits,1000
+Visits,Left at once,4400
+Visits,Browsed,3600
+Browsed,Signed up,400
+Browsed,Left later,3200
+
+  %% @title From a visit to a sign-up
+  %% @claim Of 8,000 visits only 400 become sign-ups: more than half leave at once, so the front page is where to start
+  %% @item V Search visit tone=1 w=70
+  %% @item W Social visit tone=2 w=70
+  %% @hide #4..
+  %% @step Arrive: three sources bring 8,000 visits in all
+  %% @do focus #1..#3
+  %% @do note "Visits" 8,000 in
+  %% @step Bounce: a search visitor reads the first screen and leaves
+  %% @do V "Search" -> "Visits"
+  %% @do show #4
+  %% @step Gone: more than half of all visits end here
+  %% @do V -> "Left at once"
+  %% @do V lost
+  %% @step Browse: a visitor from social media stays and looks around
+  %% @do W "Social" -> "Visits"
+  %% @do show #5
+  %% @step Stay: 3,600 visits go on to browse
+  %% @do W -> "Browsed"
+  %% @do flag "Browsed" wait
+  %% @step Decide: most of them leave later, and a few sign up
+  %% @do show #6 #7
+  %% @do W -> "Signed up"
+  %% @do W ok
+  %% @do note "Signed up" 1 visit in 20

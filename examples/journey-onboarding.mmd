@@ -1,0 +1,37 @@
+journey
+  title First week at a new job
+  section Day 1
+    Meet the team: 4: New hire, Manager
+    Get a laptop: 2: New hire
+  section Day 2
+    Set up accounts: 1: New hire
+    Read the handbook: 3: New hire
+  section Day 5
+    Fix a small bug: 4: New hire, Mentor
+    Show it to the team: 5: New hire, Team
+
+  %% @title A new hire's first week
+  %% @claim The week starts well and sinks into waiting for a laptop and for access; it recovers only once real work begins
+  %% @item H New hire tone=2 w=80 at="Meet the team"
+  %% @hide "Day 5"
+  %% @step Welcome: day one begins with a good morning
+  %% @do focus "Meet the team"
+  %% @step Laptop: the machine is not ready, so there is nothing to work on
+  %% @do H -> "Get a laptop"
+  %% @do H wait
+  %% @do flag "Get a laptop" ng
+  %% @step Access: every account needs another person's approval
+  %% @do H -> "Set up accounts"
+  %% @do H ng
+  %% @do busy "Set up accounts" 2 waiting for approvals
+  %% @step Reading: all that is left to do is the handbook
+  %% @do H -> "Read the handbook"
+  %% @do H clear
+  %% @do note "Read the handbook" no accounts yet
+  %% @step Real work: a small bug and a mentor change the mood
+  %% @do show "Day 5"
+  %% @do H -> "Fix a small bug"
+  %% @do H tone 1
+  %% @step Share: the fix is shown to the team
+  %% @do H -> "Show it to the team"
+  %% @do H ok

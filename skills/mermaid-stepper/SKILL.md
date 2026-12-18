@@ -1,6 +1,6 @@
 ---
 name: mermaid-stepper
-description: Write Mermaid diagrams (flowcharts, state, class, ER, requirement, block, swimlane and sequence diagrams, Gantt charts, user journeys, timelines, git graphs, kanban boards, mindmaps, tree views, Ishikawa, architecture and C4 diagrams, event models and Wardley maps, pie, XY, quadrant, radar and packet charts, Venn, Cynefin and Sankey diagrams and treemaps, and with Mermaid 12 use case diagrams and agentflows) that play step by step with mermaid-stepper, by adding a script of `%% @` comment lines to plain Mermaid, and put them on a web page. Use this skill when someone wants to animate a Mermaid diagram, or to explain a process, a queue, a state machine, a cache, a loop, an algorithm, a protocol, a plan, a history, shares of a whole or a trend by showing items moving through it, or its parts lit and brought in one step at a time, or asks for a diagram that can be played or stepped through. Also use it when a Mermaid source already has `%% @` lines or a page loads mermaid-stepper. Not for the Mermaid diagram types it does not animate (info, ZenUML and railroad diagrams, marked "No" in its table).
+description: Write Mermaid diagrams (flowcharts, state, class, ER, requirement, block, swimlane and sequence diagrams, Gantt charts, user journeys, timelines, git graphs, kanban boards, mindmaps, tree views, Ishikawa, architecture and C4 diagrams, event models, Wardley maps, pie, XY, quadrant, radar and packet charts, Venn, Cynefin and Sankey diagrams, treemaps, and with Mermaid 12 use case diagrams and agentflows) that play step by step with mermaid-stepper, by adding a script of `%% @` comment lines to plain Mermaid, and put them on a web page. Use this skill when someone wants to animate a Mermaid diagram, to explain a process, a queue, a state machine, a cache, a loop, an algorithm, a protocol, a plan, shares of a whole or a trend by showing items moving through it or its parts lit and brought in one step at a time, or asks for a diagram that can be played or stepped through. Also use it when a Mermaid source already has `%% @` lines or a page loads mermaid-stepper. Not for info, ZenUML and railroad diagrams.
 ---
 
 # mermaid-stepper
@@ -19,7 +19,7 @@ The script is only comments, so the same source still renders as a static diagra
 - The page draws Mermaid with `securityLevel: 'sandbox'`. Nothing can be laid over such diagrams.
 - The diagram uses the hand-drawn look (`look: handDrawn`) and Mermaid draws its shapes with it, as it does in the diagrams of nodes and edges, kanban boards and Venn diagrams: such diagrams stay static and are listed as a mistake. (Mermaid 11 draws block diagrams without the look, so they are animated as usual there; Mermaid 12 draws them with it.) (Mermaid draws sequence diagrams, Gantt charts, user journeys, timelines, git graphs, pie, XY, quadrant, radar and packet charts, Cynefin and Sankey diagrams and treemaps the same with it; mindmaps, tree views, Ishikawa, architecture and C4 diagrams, event models and Wardley maps are animated with it too.)
 
-**More to read**: every rule of the syntax is in [docs/syntax.md](../../docs/syntax.md), and four worked examples are in [examples/](../../examples/): a queue (`queue.mmd`), an approval state diagram (`approval.mmd`), a CPU loop (`cpu.mmd`) and a cache with a hit and a miss (`cache.mmd`). There is also one example of each other type: `class.mmd`, `er.mmd`, `requirement.mmd`, `block.mmd`, `swimlane.mmd`, `usecase.mmd`, `agentflow.mmd`, `sequence.mmd`, `gantt.mmd`, `journey.mmd`, `timeline.mmd`, `gitgraph.mmd`, `kanban.mmd`, `mindmap.mmd`, `treeview.mmd`, `ishikawa.mmd`, `architecture.mmd`, `c4.mmd`, `eventmodeling.mmd` and `wardley.mmd`. Those links work inside the repository and the npm package; if this folder was copied out on its own, find both under `node_modules/mermaid-stepper/` or at https://github.com/koedame/mermaid-stepper.
+**More to read**: every rule of the syntax is in [docs/syntax.md](https://github.com/koedame/mermaid-stepper/blob/main/docs/syntax.md), and four worked examples are in [examples/](https://github.com/koedame/mermaid-stepper/tree/main/examples): a queue (`queue.mmd`), an approval state diagram (`approval.mmd`), a CPU loop (`cpu.mmd`) and a cache with a hit and a miss (`cache.mmd`). There is also one example of each other type: `class.mmd`, `er.mmd`, `requirement.mmd`, `block.mmd`, `swimlane.mmd`, `usecase.mmd`, `agentflow.mmd`, `sequence.mmd`, `gantt.mmd`, `journey.mmd`, `timeline.mmd`, `gitgraph.mmd`, `kanban.mmd`, `mindmap.mmd`, `treeview.mmd`, `ishikawa.mmd`, `architecture.mmd`, `c4.mmd`, `eventmodeling.mmd` and `wardley.mmd`. The links go to the repository, so they work wherever this folder was copied to; the same files are in the npm package, under `node_modules/mermaid-stepper/`.
 
 ## Diagram types
 
@@ -168,10 +168,13 @@ Events after `@do` (`A`, `B` are items; `x`, `y`, `z` are nodes; `[x]` is where 
 | Result on x, this step only | `flag x [ok / ng / wait]` |
 | Change / remove the note of x | `note x <text>` / `note x -` |
 | Light parts, this step only | `focus x [y…]` |
+| Light parts and dim the rest, this step only | `spotlight x [y…]` |
+| Move the view to parts, from this step on / back to the whole diagram | `zoom x [y…]` / `zoom -` |
 | Show hidden parts (lit this step) / hide parts | `show x [y…]` / `hide x [y…]` |
+| Change the value of a pie slice, an XY chart column, a Sankey flow (`#n`) or a treemap leaf, or a curve's value on one axis of a radar chart, from this step on (an XY chart needs `y-axis "n" 0 --> 100`, a radar chart a `max`) | `value x <number>` / `value x <number> series <n>` / `value <curve> <number> axis <axis>` |
 
 <!-- list: node-event-words -->
-Reserved words: a first word of `busy`, `flag`, `note`, `focus`, `show` or `hide` starts an event about parts, so these six cannot be item IDs.
+Reserved words: a first word of `busy`, `flag`, `note`, `focus`, `spotlight`, `zoom`, `show`, `hide` or `value` starts an event about parts, so these nine cannot be item IDs.
 
 <!-- list: item-event-words -->
 After an item ID, these second words name the event: `=` `ok` `ng` `wait` `clear` `tone` `at` `end` `lost` `copy` `->` `~>`.
@@ -241,6 +244,7 @@ The legend under the diagram lists the effects the diagram uses. Reword the ones
 | `copy` | `copy` | A copy; the original stays |
 | `gone` | `end` | Done, and out of the system |
 | `drop` | `lost` | Lost, as opposed to leaving normally |
+| `value` | `value` | A value changed: Mermaid draws the part again, and the picture moves to it |
 
 ## Writing tips
 
@@ -262,7 +266,7 @@ Pin every URL to an exact version. Pick one of three ways:
      ...
    </pre>
    <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-   <script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.5.0/dist/mermaid-stepper.min.js" integrity="sha384-hvIov+VTouHOUizZFTN1SRZxLtyUToVBMwPNRBcxlu8+N7vX3pkb3dA6ElIa9jwY" crossorigin="anonymous"></script>
+   <script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.6.0/dist/mermaid-stepper.min.js" integrity="sha384-sFSQUoSFEXCBW39fwCEzQmsOznvCSqdjqGrYO1Y3qzDOElg8jS9UHHzheI8EoCHC" crossorigin="anonymous"></script>
    ```
 
    Inside HTML, write `<` as `&lt;` and `&` as `&amp;`. The second line must load before Mermaid draws the page.
@@ -296,6 +300,8 @@ process.exitCode = script && errors.length === 0 ? 0 : 1;
 
 It exits with 0 only when there is a script with no mistakes. Line numbers count from the first line of the file.
 
+Where the mermaid-stepper MCP server is connected (`claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp`), its `check_script` tool does the same without a project: pass the whole Mermaid source, and it answers with the mistakes and their line numbers. It has the same blind spot as `parse()`, described next.
+
 `parse()` does not see the drawing, so it cannot find `unknown-node` (a node ID the diagram does not have), `unknown-text`, `ambiguous-text`, `ambiguous-id`, `unknown-number`, `number-unavailable` in a Gantt chart, `wrong-sender` (it does not know who sends a message) and most of `hidden-part`, nor any `unknown-item` that follows from them. Check every node ID in the script against the Mermaid code, then open the page (or ask the person to): mistakes are listed under each diagram. On a page that uses the `<script>` file, `mermaidStepper.players.flatMap((p) => p.errors)` in the console lists those of every diagram that plays; with npm, import `players` from `mermaid-stepper`.
 
 <!-- list: error-kinds -->
@@ -324,7 +330,7 @@ It exits with 0 only when there is a script with no mistakes. Line numbers count
 | `script-in-directive` | Move the script line out of the `%%{ … }%%` directive |
 | `script-without-space` | Write `%% @`, with a space, at the start of an agentflow's script line |
 | `unsupported-diagram` | Use one of the types in the table at the top. Use case diagrams and agentflows need Mermaid 12 |
-| `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 2,000 characters in a script line, 50,000 characters given to `push()` in all, 1,000 free places from `@cap` in all, 100 parts in one `focus`, `show`, `hide` or `@hide` line, or 1,000,000 parts named in all of those lines and in pushed steps (a range counting the parts it reaches). Split the diagram |
+| `over-limit` | Over 500 steps, 200 items, 100 `@do` lines in a step, 50,000 characters in the source, 200 nodes with a note, 20 paths not taken in one choice, 50 steps that give a value, 20 series in a `value`, 2,000 characters in a script line, 50,000 characters given to `push()` in all, 1,000 free places from `@cap` in all, 100 parts in one `focus`, `spotlight`, `zoom`, `show`, `hide` or `@hide` line, or 1,000,000 parts named in all of those lines and in pushed steps (a range counting the parts it reaches). Split the diagram |
 | `unreadable-diagram` | No node could be read from the drawing. Give the diagram nodes; remove `look: handDrawn` (not supported); give each drawing on the page its own id; make the first word of the source the type Mermaid draws; use Mermaid 11.16.1 or later, or 12.2.0 or later. When the message starts "What Mermaid drew could not be matched with the source, because", it says which line of the source or which part of the drawing did not match: write that line in the plain form of Mermaid's documentation |
 | `sandboxed` | The page draws Mermaid in sandboxed frames (`securityLevel: 'sandbox'`), and nothing can be laid over them: the diagram stays a plain picture there. Leave the page's `securityLevel` as it is: it is the page owner's choice, and it may be what keeps diagrams written by others from doing harm |
 | `internal` | A fault in mermaid-stepper. Report it with the source |

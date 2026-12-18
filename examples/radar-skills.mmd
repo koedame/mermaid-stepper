@@ -1,0 +1,27 @@
+radar-beta
+  title A candidate against a role
+  axis code["Coding"], design["Design"], comm["Communication"], ops["Operations"], lead["Leading"]
+  curve need["The role needs"]{3, 3, 4, 2, 4}
+  curve cand["The candidate"]{5, 2, 2, 3, 1}
+  max 5
+  min 0
+  graticule polygon
+  ticks 5
+
+  %% @title Does the candidate fit the role
+  %% @claim The candidate is stronger than the role asks on coding, but short on the two things the role needs most: communication and leading
+  %% @hide cand
+  %% @step Role: the role asks most of communication and leading
+  %% @do focus need
+  %% @do focus comm lead
+  %% @step Candidate: a second shape is drawn over the first
+  %% @do show cand
+  %% @step Strong: coding goes well beyond what is asked
+  %% @do focus code
+  %% @do note code beyond the role
+  %% @step Short: communication and leading fall far below
+  %% @do focus comm lead
+  %% @do flag cand ng
+  %% @step Alone: without the role, what the candidate is good at stands out
+  %% @do hide need
+  %% @do focus cand

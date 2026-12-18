@@ -1,0 +1,45 @@
+usecase-beta
+direction LR
+actor customer
+actor bank
+systemBoundary ATM
+  card("Insert card")
+  pin("Enter PIN")
+  withdraw("Withdraw cash")
+  authorise("Authorise")
+end
+customer --> card
+card --> pin
+pin --> withdraw
+withdraw --> authorise
+bank --> authorise
+
+%% @title A cash withdrawal the bank refuses
+%% @claim The machine does not decide alone: it asks the bank, and a refused amount is asked for again, smaller
+%% @item req Withdraw $500 at=customer w=96
+%% @item ask Ask the bank tone=5 w=96
+%% @note withdraw daily limit $300
+%% @step Card: the customer puts the card in
+%% @do req -> card
+%% @step PIN: the code is checked on the card
+%% @do req -> pin
+%% @do busy pin 1 checking
+%% @step Amount: the customer asks for $500
+%% @do req -> withdraw
+%% @step Ask: the machine sends the request to the bank, and keeps its own
+%% @do req copy ask -> authorise
+%% @step Bank: the bank checks the balance and the limit
+%% @do ask -> bank
+%% @do busy bank 1 deciding
+%% @step Refused: $500 is over the daily limit
+%% @do ask -> authorise
+%% @do ask ng
+%% @do flag authorise ng
+%% @step Again: the customer asks for $200 instead
+%% @do ask end
+%% @do req = Withdraw $200
+%% @do req ~> authorise
+%% @do flag authorise ok
+%% @step Cash: the amount is paid out
+%% @do req ok
+%% @do note withdraw paid out $200

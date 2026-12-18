@@ -20,7 +20,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        # A pull request runs the newest Node only; every push to main runs both supported versions.
+        node: ${{ github.event_name == 'pull_request' && fromJSON('[24]') || fromJSON('[22, 24]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -51,24 +52,51 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
-      # The projects come from playwright.config.ts, so a project added there gets a job here.
+      # The projects come from playwright.config.ts, so a project added there gets a job here (a project
+      # with `shards` gets that many).
       - id: list
         name: Read the projects from the Playwright config
         run: |
-          list=$(npx playwright test --list --reporter=json | node -e 'let s = ""; process.stdin.on("data", (c) => (s += c)).on("end", () => console.log(JSON.stringify(JSON.parse(s).config.projects.map((p) => ({ name: p.name, browser: p.metadata.browser })))))')
+          list=$(npx playwright test --list --reporter=json | node scripts/browser-jobs.mjs)
           echo "list=$list" >> "$GITHUB_OUTPUT"
 
+  # A push to main whose tree is the tree a pull request already passed the browser tests on (the pull
+  # request was up to date with main when it was merged) does not run them again.
+  reuse:
+    name: Look for a pull request that passed the browser tests on this tree
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      same: ${{ steps.look.outputs.same }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - id: look
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/find-passed-pull-request.mjs
+
   browser:
-    name: Browser tests (Node ${{ matrix.node }}, ${{ matrix.project.name }})
-    needs: projects
+    name: Browser tests (Node ${{ matrix.node }}, ${{ matrix.project.label }})
+    needs: [projects, reuse]
+    if: needs.reuse.outputs.same != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
-        # One job per project: each supported Mermaid version, the tests that compare versions,
-        # and the main tests in Firefox and WebKit.
+        # A pull request runs the newest Node only; every push to main runs both supported versions.
+        node: ${{ github.event_name == 'pull_request' && fromJSON('[24]') || fromJSON('[22, 24]') }}
+        # One job per project (and part of a project): each supported Mermaid version in two parts, the
+        # tests that compare versions, and the main tests in Firefox and WebKit.
         project: ${{ fromJSON(needs.projects.outputs.list) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -85,15 +113,34 @@ jobs:
         env:
           BROWSER: ${{ matrix.project.browser }}
         run: npx playwright install --with-deps "$BROWSER"
+      # The pictures that three tests compare against (the script file of 0.3.0 as published, and
+      # Mermaid alone drawing the examples) do not change from run to run: they are kept, by what they
+      # are made from, and the tests read them instead of drawing them. A test that finds a difference
+      # draws the baseline again, so a stale file cannot hide one.
+      - name: Hash what the kept pictures are made from
+        id: kept
+        run: |
+          echo "tools=${{ hashFiles('package-lock.json', 'playwright.config.ts', 'test/e2e/same-as-0.3.spec.ts', 'test/e2e/script-placed.spec.ts', 'test/e2e/every-kind-plain.spec.ts', 'test/e2e/support/**') }}" >> "$GITHUB_OUTPUT"
+          echo "sources=${{ hashFiles('examples/**', 'README.md', 'docs/syntax.md', 'skills/**/SKILL.md', 'site/diagrams/*.md') }}" >> "$GITHUB_OUTPUT"
+      - name: Restore the kept pictures
+        if: startsWith(matrix.project.name, 'mermaid-')
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: .baseline-cache
+          key: e2e-baseline-${{ matrix.project.id }}-${{ steps.kept.outputs.tools }}-${{ steps.kept.outputs.sources }}
+          restore-keys: e2e-baseline-${{ matrix.project.id }}-${{ steps.kept.outputs.tools }}-
       - name: Browser tests
         env:
           PROJECT: ${{ matrix.project.name }}
-        run: npx playwright test --project "$PROJECT"
+          SHARD: ${{ matrix.project.shard }}
+          MS_BASELINE_CACHE: ${{ github.workspace }}/.baseline-cache
+        # A project in parts runs its part of the tests; the parts together are all of them.
+        run: npx playwright test --project "$PROJECT" ${SHARD:+--shard "$SHARD"}
       - name: Upload the Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: playwright-report-node-${{ matrix.node }}-${{ matrix.project.name }}
+          name: playwright-report-node-${{ matrix.node }}-${{ matrix.project.id }}
           path: playwright-report/
           retention-days: 7
 
@@ -128,3 +175,31 @@ jobs:
       # Content-Security-Policy, no request to another site, every diagram drawn without mistakes.
       - name: Pages in Chromium
         run: npm run check:pages
+
+  slidev:
+    name: Slidev example (audit, build, steps in Chromium)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            examples/slidev/package-lock.json
+      - run: npm ci
+      # The example has its own dependencies, apart from the library's.
+      - name: Dependency audit of the example
+        run: node scripts/audit.mjs examples/slidev
+      - name: Build
+        run: npm run build
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+      # Puts the mermaid-stepper built above into the example, builds the slides with Slidev, and uses them in
+      # Chromium: the controls, the steps by Next and by the clicks of the slide, and no console error or warning.
+      - name: The example in Chromium
+        run: npm run check:slidev

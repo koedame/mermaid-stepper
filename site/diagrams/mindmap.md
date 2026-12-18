@@ -20,6 +20,6 @@ description: Animating Mermaid mindmaps with mermaid-stepper - nodes as places a
 - `spacing wide` does not change a mindmap.
 - The drawing of a mindmap does not keep the IDs of its nodes, so mermaid-stepper reads them from the source. If the source and the drawing do not match, the diagram stays static and the mistake `unreadable-diagram` is listed, with the node that branches from another node than the source says. The first node may be written on the first line (`mindmap root((Root))`), and a text in quotes, opened right after the mark of a shape (`a["…`), may run over several lines; any other quote mark is text (`a[5" tall]`).
 
-## Example
+## Examples
 
-In the gallery: [what launching a podcast takes](/examples/mindmap). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [what launching a podcast takes](/examples/mindmap), [choosing what to cook](/examples/mindmap-dinner) and [what to look at in a code review](/examples/mindmap-review). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

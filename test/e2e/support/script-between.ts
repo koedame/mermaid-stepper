@@ -34,7 +34,7 @@ export async function expectSameWithScriptBetween(page: Page, site: Site, file: 
 
 /** Checks that the sources that are compared are what they are said to be: the same diagram, with a script and without. */
 export function expectScriptsTakenOut(): void {
-  expect(KIND_FILES.length).toBeGreaterThanOrEqual(35);
+  expect(KIND_FILES.length).toBeGreaterThanOrEqual(90);
   const isScript = (line: string) => line.trimStart().startsWith('%%') && line.includes('@');
   for (const file of KIND_FILES) {
     const { scripted, plain } = scriptedAndPlain(file);

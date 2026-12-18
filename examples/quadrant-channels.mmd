@@ -1,0 +1,30 @@
+quadrantChart
+  title Marketing channels by cost and reach
+  x-axis Low cost --> High cost
+  y-axis Small reach --> Wide reach
+  quadrant-1 Pay for reach
+  quadrant-2 Cheap and wide
+  quadrant-3 Cheap and small
+  quadrant-4 Costly and small
+  Newsletter: [0.2, 0.6]
+  Search ads: [0.75, 0.85]
+  Podcast: [0.65, 0.3]
+  Referrals: [0.15, 0.85]
+  Flyers: [0.3, 0.12]
+
+  %% @title Choosing where the marketing money goes
+  %% @claim The best channels are not the costly ones: referrals and the newsletter reach many people for little
+  %% @hide #2..
+  %% @step Start: the newsletter is cheap and reaches a good part of the readers
+  %% @do focus "Newsletter"
+  %% @do note "Newsletter" 2,000 readers
+  %% @step Paid: ads buy reach, and a podcast costs a lot for little
+  %% @do show #2 #3
+  %% @do focus "Search ads" "Podcast"
+  %% @step Cut: the podcast sits in the costly, small quarter
+  %% @do focus "Costly and small"
+  %% @do flag "Podcast" ng
+  %% @step Best: referrals are as cheap as the newsletter and reach further
+  %% @do show #4..#5
+  %% @do focus "Referrals"
+  %% @do flag "Referrals" ok

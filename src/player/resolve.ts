@@ -9,6 +9,7 @@ import { syntaxOf, type KindSyntax } from '../script/kinds.js';
 import { collapse, readName } from '../script/parts.js';
 import { isGraphKind } from '../diagram/kinds/graph.js';
 import type { Parts } from '../script/timeline.js';
+import type { ValueSource } from '../diagram/values.js';
 
 /** Where a part is named: where items are (a place), where a note, a flag or a bar goes (a mark), or in a list of parts. */
 type Use = 'place' | 'mark' | 'list';
@@ -192,7 +193,7 @@ class Resolver {
 }
 
 /**
- * How many parts the `focus`, `show`, `hide` and `@hide` lines of a script name in a drawing, a
+ * How many parts the `focus`, `spotlight`, `zoom`, `show`, `hide` and `@hide` lines of a script name in a drawing, a
  * range counting the parts it reaches, and any other name one: what the script asks the player to
  * light, show and hide. Counted without matching the names, in time in proportion to them.
  */
@@ -204,13 +205,13 @@ export function namedParts(script: Script, map: DiagramMap): number {
     return n + (read.by === 'range' ? Math.max(0, Math.min(read.to ?? count, count) - read.from + 1) : 1);
   }, 0);
   let n = script.hidden.reduce((sum, h) => sum + size(h.parts), 0);
-  for (const step of script.steps) for (const e of step.events) if (e.type === 'focus' || e.type === 'show' || e.type === 'hide') n += size(e.parts);
+  for (const step of script.steps) for (const e of step.events) if (e.type === 'focus' || e.type === 'spotlight' || e.type === 'zoom' || e.type === 'show' || e.type === 'hide') n += size(e.parts);
   return n;
 }
 
 /** The mistake for a script that names more parts than the player may light, show and hide. */
 export function tooManyNamed(n: number): ScriptError {
-  return { kind: 'over-limit', line: null, message: `The script names ${n.toLocaleString('en-US')} parts in its focus, show, hide and @hide lines (a range counts the parts it reaches); at most ${LIMITS.namedParts.toLocaleString('en-US')} can be named` };
+  return { kind: 'over-limit', line: null, message: `The script names ${n.toLocaleString('en-US')} parts in its focus, spotlight, zoom, show, hide and @hide lines (a range counts the parts it reaches); at most ${LIMITS.namedParts.toLocaleString('en-US')} can be named` };
 }
 
 /**
@@ -218,7 +219,7 @@ export function tooManyNamed(n: number): ScriptError {
  * events that name no part, or a part that cannot be used there, are left out and listed in
  * `errors` (for `@item … at=`, only `at` is left out).
  */
-export function resolveParts(script: Script, map: DiagramMap, errors: ScriptError[]): Script {
+export function resolveParts(script: Script, map: DiagramMap, errors: ScriptError[], values: ValueSource | string | null = null): Script {
   const r = new Resolver(map, script, errors);
   const parts = new Map(map.parts.map((p) => [p.key, p]));
   const place = (name: PartName, line: number | null, what = 'Node') => r.one(name, line, what, 'place');
@@ -265,11 +266,32 @@ export function resolveParts(script: Script, map: DiagramMap, errors: ScriptErro
         const node = mark(e.node, e.line);
         return node === null ? null : { ...e, node };
       }
+      case 'value': {
+        const node = mark(e.node, e.line, '@do value:');
+        if (node === null) return null;
+        let series = e.series;
+        if (e.axis !== null) {
+          const key = mark(e.axis, e.line, '@do value: axis');
+          if (key === null) return null;
+          const part = parts.get(key) as Part;
+          if (part.role !== 'axis') {
+            errors.push({ kind: 'bad-do', line: e.line, message: `@do value: axis ${shownName(e.axis)} is a ${part.role} of ${syntaxOf(script.kind).name}, not an axis` });
+            return null;
+          }
+          series = Number(key.slice(key.lastIndexOf(':') + 1));
+        }
+        const why = typeof values === 'string' ? values : values === null ? 'this diagram has no values in its source to change' : values.check(node, series, e.value);
+        if (why === null) return { ...e, node, series, axis: null };
+        errors.push({ kind: 'unsupported-event', line: e.line, message: `@do value: ${why}` });
+        return null;
+      }
       case 'focus':
+      case 'spotlight':
+      case 'zoom':
       case 'show':
       case 'hide': {
         const parts = r.list(e.parts, e.line, `@do ${e.type}:`);
-        if (parts === null || (e.type !== 'focus' && !r.hideable(parts, e.line, `@do ${e.type}:`))) return null;
+        if (parts === null || ((e.type === 'show' || e.type === 'hide') && !r.hideable(parts, e.line, `@do ${e.type}:`))) return null;
         return { ...e, parts };
       }
       default:

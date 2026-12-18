@@ -20,6 +20,6 @@ description: Animating Mermaid quadrant charts with mermaid-stepper - points and
 - A point Mermaid drew cannot move. To show a point moving, hide it and move an item with its name, as the example does.
 - `spacing wide` does not change a quadrant chart.
 
-## Example
+## Examples
 
-In the gallery: [research moved one feature up the list](/examples/quadrant). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [research moved one feature up the list](/examples/quadrant), [choosing where the marketing money goes](/examples/quadrant-channels) and [working through the bug list](/examples/quadrant-triage). For how parts are named, see [naming parts](/syntax/naming); the script syntax is the same for every diagram type: see [the syntax](/syntax/).

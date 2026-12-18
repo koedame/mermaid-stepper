@@ -1,0 +1,39 @@
+wardley-beta
+title Photo print shop
+anchor Customer [0.95, 0.80]
+anchor Shop owner [0.95, 0.25]
+component Photo book [0.82, 0.70]
+component Sales report [0.78, 0.30]
+component Layout software [0.62, 0.50]
+component Printing [0.45, 0.68]
+component Spreadsheet [0.40, 0.25]
+component Paper [0.20, 0.90]
+Customer -> Photo book
+Shop owner -> Sales report
+Photo book -> Layout software
+Photo book -> Printing
+Printing -> Paper
+Sales report -> Spreadsheet
+evolve Printing 0.85
+
+%% @title Two needs in one print shop
+%% @claim A customer's photo book and the owner's weekly report share nothing underneath, so each chain is judged on its own
+%% @item B photo book tone=1 w=70
+%% @item L layout tone=2 w=60
+%% @item R report tone=3 w=60
+%% @cap "Printing" 2
+%% @step Order: a customer wants a photo book
+%% @do B "Customer" -> "Photo book"
+%% @step Layout: the book is laid out with software the shop already has
+%% @do B copy L -> "Layout software"
+%% @step Print: the pages go to a printing line that is becoming a commodity
+%% @do B -> "Printing"
+%% @do busy "Printing" 2 printing
+%% @step Paper: and the line takes paper from a supplier
+%% @do L end
+%% @do B -> "Paper"
+%% @step Report: the owner wants last week's sales
+%% @do R "Shop owner" -> "Sales report"
+%% @step Spreadsheet: the figures live in a spreadsheet, a chain of its own
+%% @do R -> "Spreadsheet"
+%% @do R ok

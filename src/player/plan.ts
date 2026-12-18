@@ -43,8 +43,14 @@ export interface StepPlan {
   active: string[];
   /** The parts the step lights with `focus`, shows with `show` and hides with `hide`, in the order written. */
   focused: string[];
+  /** True when the step has a `spotlight`: every part it does not light is dimmed for the step. */
+  spotlit: boolean;
+  /** The parts a `zoom` of the step moves the view to (none for `zoom -`), or `null` when the step has no `zoom`. */
+  zoomed: string[] | null;
   shown: string[];
   hidden: string[];
+  /** The parts that get a value in the step (`value`), in the order written. */
+  valued: string[];
   flags: Map<string, Mark>;
   /** The tone of the first item the step touches (1 when none). */
   tone: number;
@@ -92,7 +98,10 @@ export class Planner {
     const focused = new Set<string>();
     const shown = new Set<string>();
     const hidden = new Set<string>();
+    const valued = new Set<string>();
     let hasAlt = false;
+    let spotlit = false;
+    let zoomed: string[] | null = null;
     for (const e of step.events) {
       switch (e.type) {
         case 'move':
@@ -144,13 +153,23 @@ export class Planner {
           active.add(e.node);
           break;
         case 'focus':
+        case 'spotlight':
         case 'show':
           for (const p of e.parts) active.add(p);
+          if (e.type === 'spotlight') spotlit = true;
           // A part named twice in a step is read out once.
-          for (const p of e.parts) (e.type === 'focus' ? focused : shown).add(p);
+          for (const p of e.parts) (e.type === 'show' ? shown : focused).add(p);
+          break;
+        case 'zoom':
+          // The view moves; no part is lit by it. The last `zoom` of a step is the one that counts.
+          zoomed = [...e.parts];
           break;
         case 'hide':
           for (const p of e.parts) hidden.add(p);
+          break;
+        case 'value':
+          active.add(e.node);
+          valued.add(e.node);
           break;
       }
     }
@@ -170,7 +189,7 @@ export class Planner {
         if (source) moves.push({ item: id, from: source, to, via: null, not: [], copy: true });
       }
     }
-    const plan: StepPlan = { step, touches, moves, active: [...active], focused: [...focused], shown: [...shown], hidden: [...hidden], flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
+    const plan: StepPlan = { step, touches, moves, active: [...active], focused: [...focused], spotlit, zoomed, shown: [...shown], hidden: [...hidden], valued: [...valued], flags, tone: tone || 1, depart: hasAlt ? DECIDE : DEPART };
     this.plans.push(plan);
     return plan;
   }
@@ -218,5 +237,6 @@ export function addEffects(used: Set<Effect>, step: Step): void {
     if (e.type === 'lost') used.add('drop');
     if (e.type === 'show') used.add('show');
     if (e.type === 'hide') used.add('hide');
+    if (e.type === 'value') used.add('value');
   }
 }

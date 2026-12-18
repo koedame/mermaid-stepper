@@ -1,0 +1,26 @@
+kanban
+  new[New]
+    n1[Printer jams]
+    n2[Password reset]
+    n3[Wrong invoice]
+  fixing[Fixing]
+    f1[Slow report]
+  closed[Closed]
+    c1[Email bounces]
+
+  %% @title Where support tickets get stuck
+  %% @claim Tickets arrive faster than they are fixed, so the New column grows while Fixing handles one at a time
+  %% @hide #2 #3
+  %% @note fixing one at a time
+  %% @step Today: one ticket is waiting, one is being fixed, one is closed
+  %% @do focus #1 #4 #5
+  %% @step Arrive: more tickets come in before the fix is finished
+  %% @do show #2 #3
+  %% @do note new 3 waiting
+  %% @step Work: the slow report takes a few days
+  %% @do busy f1 3 fixing…
+  %% @step Stuck: nothing leaves New while Fixing is busy
+  %% @do focus new fixing
+  %% @do flag fixing wait
+  %% @step Clear: closing the old ticket does not help the queue
+  %% @do hide c1

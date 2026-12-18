@@ -1,0 +1,32 @@
+ishikawa
+    Nightly backup fails
+    Storage
+        Disk full
+        Volume not mounted
+    Schedule
+        Overlaps with the report job
+        Clock set to the wrong zone
+    Network
+        Link drops at 2 am
+    Credentials
+        Key expired
+
+  %% @title Finding why the nightly backup fails
+  %% @claim Checking one group at a time and crossing it off leaves one cause that fits the failures
+  %% @step Storage: there is room, and the volume is there
+  %% @do flag "Disk full" ok
+  %% @do flag "Volume not mounted" ok
+  %% @step Network: the link stays up all night, and storage is crossed off
+  %% @do hide "Storage"
+  %% @do flag "Link drops at 2 am" ok
+  %% @step Credentials: the key is valid, and the network is crossed off
+  %% @do hide "Network"
+  %% @do flag "Key expired" ok
+  %% @step Schedule: the clock is right, but the report job runs at the same time
+  %% @do hide "Credentials"
+  %% @do flag "Clock set to the wrong zone" ok
+  %% @do flag "Overlaps with the report job" ng
+  %% @step Cause: two jobs fight over the same disk at 2 am
+  %% @do hide "Clock set to the wrong zone"
+  %% @do focus "Overlaps with the report job"
+  %% @do note "Overlaps with the report job" move the backup to 4 am

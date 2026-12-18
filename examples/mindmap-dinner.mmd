@@ -1,0 +1,29 @@
+mindmap
+  root((Dinner tonight))
+    fast[Under 20 minutes]
+      pasta[Pasta]
+      omelette[Omelette]
+    slow[Takes an hour]
+      curry[Curry]
+      roast[Roast vegetables]
+    none[No cooking]
+      sandwich[Sandwich]
+
+  %% @title Choosing what to cook
+  %% @claim Each question closes off a branch: tired and short of time means the quick branch, and what is in the fridge decides the dish
+  %% @item D Dinner idea tone=4 w=90
+  %% @cap pasta 1
+  %% @step Time: there is only twenty minutes, so the hour-long dishes are out
+  %% @do D root -> fast not slow none
+  %% @step Fridge: there are no eggs left
+  %% @do D ~> omelette
+  %% @do flag omelette ng
+  %% @do note omelette no eggs
+  %% @step Pantry: but there is pasta
+  %% @do D -> pasta
+  %% @do D wait
+  %% @step Cook: the water has to boil first
+  %% @do busy pasta 2 boiling…
+  %% @step Eat: dinner is ready
+  %% @do D ok
+  %% @do note omelette -

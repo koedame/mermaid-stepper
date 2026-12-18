@@ -748,6 +748,118 @@ for (const address of ['/', '/syntax/', '/examples/', '/playground', '/no-such-p
   await ctx.close();
 }
 
+// The tiles under the hero of the home page: the kinds of diagram they show are drawn within the first two
+// screens of a desktop, each leads to a page of the site, and they play as they should: one of them by
+// itself once it is on the screen, the one the pointer is on, and none of them with reduced motion.
+{
+  const where = '/ (the tiles of the diagram types)';
+  /** How many step events the tiles' diagrams fire in `ms` once the tiles are on the screen, and from how many tiles. */
+  const playedIn = async (page, ms) => {
+    await page.evaluate(() => {
+      window.__tileSteps = [];
+      document.querySelectorAll('.ms-tile').forEach((t, i) => t.querySelector('.ms-tile-diagram').addEventListener('mermaid-stepper:step', () => window.__tileSteps.push(i)));
+    });
+    await page.waitForTimeout(ms);
+    return page.evaluate(() => window.__tileSteps);
+  };
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const { page } = await open(ctx, '/');
+  await page.waitForFunction(() => document.querySelectorAll('.ms-tile.is-waiting').length === 0, null, { timeout: 30_000 }).catch(() => {});
+  const tiles = await page.evaluate(() => [...document.querySelectorAll('.ms-tile')].map((t) => ({
+    name: t.querySelector('.ms-tile-name')?.textContent ?? '',
+    state: [...t.classList].find((c) => c.startsWith('is-')) ?? '',
+    reaches: t.getBoundingClientRect().bottom + scrollY,
+    href: t.querySelector('a.ms-tile-link')?.getAttribute('href') ?? '',
+    drawing: t.querySelector('.ms-tile-diagram svg') !== null,
+  })));
+  const seen = tiles.filter((t) => t.state === 'is-drawn' && t.drawing && t.reaches <= 2 * 800);
+  if (seen.length < 8) problems.push(`${where}: ${seen.length} kinds of diagram are drawn within two screens of 1280x800, not 8 or more`);
+  for (const t of tiles) {
+    if (t.state === 'is-failed') problems.push(`${where}: the tile "${t.name}" could not be drawn`);
+    if (!pages.includes(t.href)) problems.push(`${where}: the tile "${t.name}" leads to ${t.href}, which is not a page of the site`);
+  }
+  if (new Set(tiles.map((t) => t.href)).size !== tiles.length) problems.push(`${where}: two tiles lead to the same page`);
+  // Scrolled onto the screen, one tile plays by itself.
+  await page.locator('.ms-types').scrollIntoViewIfNeeded();
+  const byItself = await playedIn(page, 7000);
+  if (byItself.length < 3) problems.push(`${where}: with the tiles on the screen, their diagrams fired ${byItself.length} step events in 7 seconds, so none plays by itself`);
+  // Pointing at a tile plays it.
+  const target = page.locator('.ms-tile').nth(6);
+  await page.mouse.move(0, 0);
+  await page.waitForTimeout(500);
+  await target.hover();
+  const pointed = await playedIn(page, 4000);
+  if (!pointed.includes(6)) problems.push(`${where}: pointing at the tile "${tiles[6]?.name}" did not play it`);
+  await page.close();
+  await ctx.close();
+  const still = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion: 'reduce' });
+  const { page: stillPage } = await open(still, '/');
+  // (Drawing a tile shows its first frame, which fires a step event: wait until all are drawn.)
+  await stillPage.waitForFunction(() => document.querySelectorAll('.ms-tile.is-waiting').length === 0, null, { timeout: 30_000 }).catch(() => {});
+  await stillPage.locator('.ms-types').scrollIntoViewIfNeeded();
+  const moved = await playedIn(stillPage, 4000);
+  await stillPage.locator('.ms-tile').nth(6).hover();
+  const movedByPointer = await playedIn(stillPage, 2500);
+  if (moved.length > 0 || movedByPointer.length > 0) problems.push(`${where}: with reduced motion, the tiles' diagrams still fired step events (${moved.length} by themselves, ${movedByPointer.length} under the pointer)`);
+  await stillPage.close();
+  await still.close();
+}
+
+// The way in for AI agents in the first screen of the home page: on a 1280x800 screen the address of the MCP server, the
+// line that adds it, the lines that install the skill and the link to the page for AI agents are all in view, the buttons
+// copy the lines, and the page that the link leads to is a page of the site.
+{
+  const where = '/ (the way in for AI agents)';
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  const { page } = await open(ctx, '/');
+  const entry = page.locator('.ms-agents');
+  if ((await entry.count()) !== 1) problems.push(`${where}: the home page has ${await entry.count()} entries for AI agents, not 1`);
+  else {
+    const seen = await page.evaluate(() => {
+      const inView = (el) => {
+        const r = el.getBoundingClientRect();
+        return r.top >= 0 && r.bottom <= window.innerHeight && r.left >= 0 && r.right <= window.innerWidth;
+      };
+      const rows = [...document.querySelectorAll('.ms-agents-code')];
+      const more = document.querySelector('a.ms-agents-more');
+      return {
+        whole: inView(document.querySelector('.ms-agents')),
+        rows: rows.map((r) => ({ text: r.textContent, inView: inView(r) })),
+        address: document.querySelector('.ms-agents-label code')?.textContent ?? '',
+        href: more?.getAttribute('href') ?? '',
+        moreInView: more ? inView(more) : false,
+        overflow: document.documentElement.scrollWidth > window.innerWidth,
+      };
+    });
+    if (!seen.whole) problems.push(`${where}: the entry for AI agents is not wholly in view in the first screen of 1280x800`);
+    if (seen.overflow) problems.push(`${where}: the home page is wider than the screen`);
+    if (seen.address !== 'https://mermaid-stepper.koeda.me/mcp') problems.push(`${where}: the entry shows "${seen.address}" as the address of the MCP server`);
+    if (seen.rows[0]?.text !== 'claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp') problems.push(`${where}: the first line is "${seen.rows[0]?.text}", not the line that adds the MCP server`);
+    if (!seen.rows[1]?.text.includes('claude plugin marketplace add koedame/mermaid-stepper') || !seen.rows[1]?.text.includes('claude plugin install koedame@mermaid-stepper')) problems.push(`${where}: the second block is "${seen.rows[1]?.text}", not the lines that install the skill`);
+    if (!seen.moreInView) problems.push(`${where}: the link to the page for AI agents is not in view`);
+    if (!pages.includes(seen.href)) problems.push(`${where}: the link leads to ${seen.href}, which is not a page of the site`);
+    const buttons = page.locator('.ms-agents-copy');
+    for (let i = 0; i < (await buttons.count()); i++) {
+      await buttons.nth(i).click();
+      const copied = await page.evaluate(() => navigator.clipboard.readText());
+      if (copied !== seen.rows[i]?.text) problems.push(`${where}: button ${i + 1} copied "${copied}", not the text beside it`);
+    }
+  }
+  await page.close();
+  await ctx.close();
+  // On a phone the entry does not widen the page, and its link can be reached.
+  const phone = await browser.newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  const { page: small } = await open(phone, '/');
+  const fit = await small.evaluate(() => {
+    const more = document.querySelector('a.ms-agents-more')?.getBoundingClientRect();
+    return { overflow: document.documentElement.scrollWidth > window.innerWidth, linkWidth: more?.width ?? 0, linkRight: more?.right ?? 0 };
+  });
+  if (fit.overflow) problems.push(`${where}: on a 390 px screen the home page is wider than the screen`);
+  if (fit.linkWidth === 0 || fit.linkRight > 390) problems.push(`${where}: on a 390 px screen the link to the page for AI agents is not on the screen`);
+  await small.close();
+  await phone.close();
+}
+
 // The pointer moved onto a node of each diagram and off it again: Mermaid's own handlers for that (its
 // tooltips) run, and nothing may fail in them.
 {

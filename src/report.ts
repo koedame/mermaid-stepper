@@ -5,6 +5,7 @@
 import type { ScriptError } from './script/types.js';
 import { htmlEl } from './player/svg.js';
 import { ensureStyles } from './player/styles.js';
+import { outsideRange } from './version.js';
 
 declare const __MERMAID_RANGE__: string;
 
@@ -83,10 +84,22 @@ export const UNREADABLE_REASONS = `the diagram has no nodes; it uses the hand-dr
  * between the source and the drawing, or, when it found nothing of the kind to match, the likely
  * reasons.
  */
-export function unreadableDiagram(reason: string | null = null): ScriptError {
+export function unreadableDiagram(reason: string | null = null, unsupported: string | null = null): ScriptError {
+  if (unsupported !== null) return { kind: 'unreadable-diagram', line: null, message: `What Mermaid drew could not be read, because ${unsupported}` };
   if (reason !== null) return { kind: 'unreadable-diagram', line: null, message: `What Mermaid drew could not be matched with the source, because ${reason}` };
   return { kind: 'unreadable-diagram', line: null, message: `No node could be read from what Mermaid drew. The likely reasons: ${UNREADABLE_REASONS}` };
 }
 
 /** The mistake for a diagram Mermaid draws inside a sandboxed frame. */
 export const SANDBOXED: ScriptError = { kind: 'sandboxed', line: null, message: 'Mermaid draws this diagram in a sandboxed frame (securityLevel "sandbox"), so it cannot be animated' };
+
+/**
+ * What says that a drawing was made by a Mermaid version this library does not support (naming the
+ * version it carries in `data-mermaid-version`, and the supported range), or `null` when it carries
+ * no version or one inside the range.
+ */
+export function unsupportedVersion(svg: Element): string | null {
+  const version = svg.getAttribute('data-mermaid-version');
+  const major = version === null ? null : outsideRange(version, __MERMAID_RANGE__);
+  return version === null || major === null ? null : `it was drawn by Mermaid ${version}, and Mermaid ${major}.x is not supported (supported: ${__MERMAID_RANGE__})`;
+}

@@ -17,6 +17,6 @@ description: Animating Mermaid swimlane diagrams with mermaid-stepper - nodes in
 - Write the direction after the first word (`swimlane-beta LR`); without it, the diagram is drawn top to bottom. A `direction` line at the top is ignored, as in a flowchart.
 - `@option spacing wide` keeps the lanes and widens the gaps.
 
-## Example
+## Examples
 
-In the gallery: [who handles an order](/examples/swimlane). The script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [who handles an order](/examples/swimlane), [three lanes get ready for one first day](/examples/swimlane-onboarding) and [a fault report finds its way to the right lane](/examples/swimlane-support). The script syntax is the same for every diagram type: see [the syntax](/syntax/).

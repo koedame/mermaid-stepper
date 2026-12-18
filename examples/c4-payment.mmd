@@ -1,0 +1,41 @@
+C4Context
+  title Paying for an order
+  Person(buyer, "Buyer")
+  System_Boundary(own, "Our company") {
+    System(shop, "Web shop")
+    SystemDb(ledger, "Order ledger")
+  }
+  System_Ext(psp, "Payment provider")
+  System_Ext(bank, "Card bank")
+  Rel(buyer, shop, "Places an order")
+  Rel(buyer, psp, "Types the card number into its form")
+  Rel(psp, bank, "Asks to approve the charge")
+  Rel(psp, shop, "Sends back approved or declined")
+  Rel(shop, ledger, "Marks the order paid")
+
+  %% @title Where a card number goes
+  %% @claim The card number stops at the payment provider and its bank; the shop only ever gets a yes or no
+  %% @item K card number tone=5 w=80
+  %% @item Y approved tone=2 w=60
+  %% @hide #2..
+  %% @step Order: the buyer chooses what to buy and presses Pay
+  %% @do K at buyer
+  %% @do focus "Places an order"
+  %% @step Form: the card number is typed into the provider's own form, not the shop's
+  %% @do show #2
+  %% @do K -> psp
+  %% @step Approval: the provider asks the bank to approve the charge
+  %% @do show #3
+  %% @do K -> bank
+  %% @do busy bank checking
+  %% @step Answer: the bank says yes, and the card number goes no further
+  %% @do K end
+  %% @do Y at bank
+  %% @do Y -> psp
+  %% @step Notice: the provider tells the shop only that the payment was approved
+  %% @do show #4
+  %% @do Y -> shop
+  %% @step Record: the shop marks the order as paid in its ledger
+  %% @do show #5
+  %% @do Y -> ledger
+  %% @do Y ok

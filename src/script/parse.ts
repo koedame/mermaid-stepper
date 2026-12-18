@@ -308,7 +308,8 @@ function dropNumbers(script: Script, why: string, errors: ScriptError[]): Script
       case 'bounce': return [...(e.from === null ? [] : [e.from]), e.via, ...(e.to === null ? [] : [e.to])];
       case 'at': case 'busy': case 'flag': case 'note': return [e.node];
       case 'copy': return [e.to];
-      case 'focus': case 'show': case 'hide': return e.parts;
+      case 'focus': case 'spotlight': case 'zoom': case 'show': case 'hide': return e.parts;
+      case 'value': return e.axis === null ? [e.node] : [e.node, e.axis];
       default: return [];
     }
   };
@@ -368,6 +369,8 @@ class Reader {
   private stopped = false;
   /** Free places from `@cap` so far. */
   private places = 0;
+  /** The steps that give a part a value so far. */
+  private readonly valueSteps = new Set<Step>();
 
   constructor(
     private readonly syntax: KindSyntax,
@@ -519,7 +522,7 @@ class Reader {
     const parts = partList(
       new Words(body, this.syntax),
       (m) => ({ kind: m.kind === 'bad-do' ? 'bad-value' : m.kind, line, message: `@hide: ${m.why}` }),
-      () => ({ kind: 'over-limit', line, message: `At most ${LIMITS.partsPerLine} parts can be named in one focus, show, hide or @hide line` }),
+      () => ({ kind: 'over-limit', line, message: `At most ${LIMITS.partsPerLine} parts can be named in one focus, spotlight, zoom, show, hide or @hide line` }),
     );
     if (!Array.isArray(parts)) {
       if (parts.kind === 'over-limit') return this.overLimit(line, `${parts.message}; the diagram is left static`);
@@ -585,6 +588,10 @@ class Reader {
       return this.overLimit(line, `More than ${LIMITS.eventsPerStep} "@do" lines in one step; the diagram is left static`);
     }
     if (!this.count(this.budget.takeEvents([event]), line)) return;
+    if (event.type === 'value' && !this.valueSteps.has(this.current)) {
+      if (this.valueSteps.size >= LIMITS.valueSteps) return this.overLimit(line, `More than ${LIMITS.valueSteps} steps give a value; the diagram is left static`);
+      this.valueSteps.add(this.current);
+    }
     this.current.events.push(event);
   }
 }

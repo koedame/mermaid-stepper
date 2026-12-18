@@ -1,0 +1,20 @@
+xychart-beta
+  title "Sales against target"
+  x-axis [Q1, Q2, Q3, Q4]
+  y-axis "Units sold" 0 --> 1000
+  bar [620, 710, 880, 960]
+  line [700, 700, 800, 900]
+
+  %% @title Sales caught up with the target
+  %% @claim The first two quarters fell short of the target; the last two beat it, and by a wider margin each time
+  %% @step Short: Q1 and Q2 sold less than planned
+  %% @do focus #1..#2
+  %% @do flag #1 ng
+  %% @do flag #2 ng
+  %% @step Even: Q3 passes the target for the first time
+  %% @do focus "Q3"
+  %% @do flag "Q3" ok
+  %% @step Ahead: Q4 beats it by sixty units
+  %% @do focus "Q4"
+  %% @do flag "Q4" ok
+  %% @do note "Q4" +60

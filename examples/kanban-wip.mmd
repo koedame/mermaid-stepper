@@ -1,0 +1,34 @@
+kanban
+  backlog[Backlog]
+    b1[Export to CSV]
+    b2[Dark mode]
+    b3[Fix a typo]
+  doing[Doing]
+    d1[Search page]
+  review[Review]
+  done[Done]
+
+  %% @title A limit on work in progress
+  %% @claim With room for only two cards in Doing, a third waits until one has moved on: starting less gets more finished
+  %% @item E Export tone=2 w=70 at=b1
+  %% @item D Dark mode tone=3 w=80 at=b2
+  %% @item T Typo tone=5 w=60 at=b3
+  %% @cap doing 2
+  %% @step Limit: Doing takes two cards at most
+  %% @do focus doing
+  %% @step Pull: the export is the first to start
+  %% @do E -> doing
+  %% @step Pull: dark mode follows, and Doing is full
+  %% @do D -> doing
+  %% @step Wait: the typo fix does not fit, so it stays in the backlog
+  %% @do T ~> doing
+  %% @do T wait
+  %% @do flag doing ng
+  %% @step Review: the export is done and goes to be checked
+  %% @do E -> review
+  %% @do busy review 2 reviewing…
+  %% @step Done: it passes, and a place in Doing is free again
+  %% @do E -> done
+  %% @do E ok
+  %% @do T clear
+  %% @do T -> doing

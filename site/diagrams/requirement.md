@@ -12,12 +12,12 @@ description: Animating Mermaid requirement diagrams with mermaid-stepper - requi
 
 ## Places and paths
 
-- Every requirement and element can be a place. Name it by its name (`fast_load` in `requirement fast_load { … }`). A quoted name with a space in it is drawn, but a script cannot name it. Mermaid reads only `requirementDiagram` as the first word, not `requirement`.
+- Every requirement and element can be a place. Name it by its name (`fast_load` in `requirement fast_load { … }`). A quoted name with a space in it (`"Archive store"`) is named by its text in quotes in a script. Mermaid reads only `requirementDiagram` as the first word, not `requirement`.
 - Items follow the relationship between two places, in either direction: from a requirement back to the element that satisfies it, say.
 - A lit relationship keeps its own end marks in the item's colour.
 - Write `direction LR` for a row. The last `direction` line counts; without one, the diagram is drawn top to bottom.
 - With Mermaid 11, a relationship from a place to itself cannot be followed.
 
-## Example
+## Examples
 
-In the gallery: [from a requirement to its proof](/examples/requirement). The script syntax is the same for every diagram type: see [the syntax](/syntax/).
+In the gallery: [from a requirement to its proof](/examples/requirement), [which parts of a requirement are proven](/examples/requirement-coverage) and [how a rule is turned into design](/examples/requirement-derive). The script syntax is the same for every diagram type: see [the syntax](/syntax/).

@@ -51,11 +51,53 @@ More examples are in [`examples/`](./examples/).
 - **Still plain Mermaid.** The script is comment lines, so GitHub, GitLab and editors draw the same source as an ordinary static diagram, with no errors.
 - **31 types of diagram.** Flowcharts and state diagrams, sequence diagrams and Gantt charts, mindmaps and C4 diagrams, pie charts and Sankey diagrams: every type Mermaid draws but info, ZenUML and railroad diagrams.
 - **One line to add.** Put one `<script>` tag after Mermaid, or change one import with npm; diagrams Mermaid draws from then on get the controls.
-- **Parts appear when they are needed.** `focus` lights parts for one step, `show` and `hide` bring them in and take them away, and `@hide` keeps them out of the first picture. Parts are named by their ID, their text in quotes (`"Make tea"`) or their number (`#3`).
+- **Parts appear when they are needed.** `focus` lights parts for one step, `spotlight` lights them and dims the rest, `zoom` moves the view to them in a large diagram, `show` and `hide` bring them in and take them away, and `@hide` keeps them out of the first picture. Parts are named by their ID, their text in quotes (`"Make tea"`) or their number (`#2`).
 - **Mistakes listed, not hidden.** A wrong script line is listed under its diagram with its line number, and a diagram that cannot be animated is left as Mermaid drew it.
 - **Keyboard and reduced motion.** The arrow keys, Space and Home step through a focused diagram, and with reduced motion each step is shown finished, without the movement.
 - **Mermaid 11 and 12.** Tested against the lowest supported and the newest release of each series.
 - **No network requests, no dependencies.** It sends nothing anywhere, and Mermaid is its only peer dependency.
+
+## For AI agents
+
+An AI agent can read the documentation and check a script without cloning anything: the website runs a read-only [MCP](https://modelcontextprotocol.io) server, and the repository is a plugin or extension, with the skill, for Claude Code, Codex, Gemini CLI, GitHub Copilot CLI and Cursor.
+
+The MCP server (Streamable HTTP, no sign-in, nothing is stored) is at `https://mermaid-stepper.koeda.me/mcp`, and it is listed in the [MCP Registry](https://registry.modelcontextprotocol.io) as `io.github.koedame/mermaid-stepper`. Its tools are `search`, `get_page` and `list_pages` for the documentation, and `check_script`, which reads the whole Mermaid source with `parse()` and lists the mistakes of its script by line number. The skill is served over MCP as the resource `skill://mermaid-stepper/SKILL.md`. `check_script` cannot see the drawing, so a node ID the diagram does not have is found only on the page, under the diagram.
+
+Pick your agent; each row is meant to be copied as it stands.
+
+**Add the MCP server**
+
+| Agent | Add the MCP server |
+|---|---|
+| Claude Code | `claude mcp add --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp` |
+| Codex (CLI, IDE extension) | `codex mcp add mermaid-stepper --url https://mermaid-stepper.koeda.me/mcp` |
+| Gemini CLI | `gemini mcp add --scope user --transport http mermaid-stepper https://mermaid-stepper.koeda.me/mcp` |
+| GitHub Copilot CLI | In `~/.copilot/mcp-config.json`: `{"mcpServers":{"mermaid-stepper":{"type":"http","url":"https://mermaid-stepper.koeda.me/mcp","tools":["*"]}}}` |
+| VS Code (GitHub Copilot) | In `.vscode/mcp.json`: `{"servers":{"mermaid-stepper":{"type":"http","url":"https://mermaid-stepper.koeda.me/mcp"}}}` |
+| Cursor | In `.cursor/mcp.json`: `{"mcpServers":{"mermaid-stepper":{"url":"https://mermaid-stepper.koeda.me/mcp"}}}`, or open the [link that adds it](cursor://anysphere.cursor-deeplink/mcp/install?name=mermaid-stepper&config=eyJ1cmwiOiJodHRwczovL21lcm1haWQtc3RlcHBlci5rb2VkYS5tZS9tY3AifQ%3D%3D) |
+| Windsurf (Devin Desktop) | In `mcp_config.json` (`~/.codeium/windsurf/`, or `~/.config/devin/` in newer versions): `{"mcpServers":{"mermaid-stepper":{"serverUrl":"https://mermaid-stepper.koeda.me/mcp"}}}` |
+| OpenCode | `opencode mcp add mermaid-stepper --url https://mermaid-stepper.koeda.me/mcp` |
+| Claude Desktop, claude.ai | Customize, Connectors, Add custom connector; give the address https://mermaid-stepper.koeda.me/mcp |
+| ChatGPT | Plugins page, Add custom MCP server; give the address https://mermaid-stepper.koeda.me/mcp and choose no authentication |
+| Any other agent | A client that takes the address of a Streamable HTTP server: https://mermaid-stepper.koeda.me/mcp |
+
+**Install the skill**
+
+| Agent | Install the skill |
+|---|---|
+| Claude Code | `claude plugin marketplace add koedame/mermaid-stepper`, then `claude plugin install koedame@mermaid-stepper` |
+| Codex (CLI, IDE extension) | `codex plugin marketplace add koedame/mermaid-stepper`, then `codex plugin add koedame@mermaid-stepper` |
+| Gemini CLI | `gemini extensions install https://github.com/koedame/mermaid-stepper` (the skill and the server together) |
+| GitHub Copilot CLI | `copilot plugin marketplace add koedame/mermaid-stepper`, then `copilot plugin install koedame@mermaid-stepper` |
+| VS Code (GitHub Copilot) | `npx skills add koedame/mermaid-stepper -a github-copilot` |
+| Cursor | `npx skills add koedame/mermaid-stepper -a cursor` |
+| Windsurf (Devin Desktop) | `npx skills add koedame/mermaid-stepper -a windsurf` |
+| OpenCode | `npx skills add koedame/mermaid-stepper -a opencode` |
+| Claude Desktop, claude.ai | Zip the `skills/mermaid-stepper` folder; Customize, Skills, upload the zip |
+| Any other agent | `npx skills add koedame/mermaid-stepper` asks which agents to install for; or copy `skills/mermaid-stepper` to `~/.agents/skills/` |
+
+- **Skill, by hand:** [`skills/mermaid-stepper/`](./skills/mermaid-stepper/SKILL.md) covers how to design a diagram, the syntax in short, how to put it on a page, and how to check a script with `parse()`. Copy the `skills/mermaid-stepper` folder into the folder your agent loads skills from: `~/.agents/skills/` is read by Codex, Gemini CLI, Cursor, GitHub Copilot, OpenCode and Windsurf, and Claude Code reads `~/.claude/skills/`. The folder works on its own: its links go to the repository.
+- [`docs/syntax.md`](./docs/syntax.md) has the whole syntax on one page, and [`llms.txt`](./llms.txt) points to these files and the examples. The skill, the syntax page and `llms.txt` are also in the npm package.
 
 ## Getting started
 
@@ -63,10 +105,10 @@ More examples are in [`examples/`](./examples/).
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.5.0/dist/mermaid-stepper.min.js" integrity="sha384-hvIov+VTouHOUizZFTN1SRZxLtyUToVBMwPNRBcxlu8+N7vX3pkb3dA6ElIa9jwY" crossorigin="anonymous"></script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.6.0/dist/mermaid-stepper.min.js" integrity="sha384-sFSQUoSFEXCBW39fwCEzQmsOznvCSqdjqGrYO1Y3qzDOElg8jS9UHHzheI8EoCHC" crossorigin="anonymous"></script>
 ```
 
-The second line may be plain, `async` or `defer`, as long as it comes after Mermaid. It attaches to `window.mermaid` when it loads, so diagrams Mermaid draws from then on (on page load, or when the page calls `mermaid.run()` or `mermaid.init()`) get the controls. If it loads after Mermaid has already drawn the page, it says so in the console and those diagrams stay static.
+The second line may be plain, `async` or `defer`, as long as it comes after Mermaid. It attaches to `window.mermaid` when it loads (if the page later gives `window.mermaid` another object, the console warns once that diagrams that one draws get no controls), so diagrams Mermaid draws from then on (on page load, or when the page calls `mermaid.run()` or `mermaid.init()`) get the controls. If it loads after Mermaid has already drawn the page, it says so in the console and those diagrams stay static.
 
 The `integrity` value is that of `dist/mermaid-stepper.min.js` of the release in the URL; the value for each release is in [CHANGELOG.md](./CHANGELOG.md).
 
@@ -105,13 +147,23 @@ If you need to attach by hand, call `attach(container, source)`. A copy of a dra
 
 A diagram that the page takes out and puts back (a tab that is detached while hidden, say) keeps its drawing, and gets a new player when it is back.
 
-## For AI agents
+### Slidev
 
-- [`skills/mermaid-stepper/`](./skills/mermaid-stepper/SKILL.md) is a skill for AI agents: how to design a diagram, the syntax in short, how to put it on a page, and how to check a script with `parse()`. To use it, copy the `skills/mermaid-stepper` folder into the folder your agent loads skills from.
-- [`docs/syntax.md`](./docs/syntax.md) has the whole syntax on one page.
-- [`llms.txt`](./llms.txt) points to these files and the examples.
+Slidev's own `mermaid` block leaves the diagram static: it draws into a shadow root and loads Mermaid as a module. Replace its component with one of your own, `components/Mermaid.vue`, that draws into an ordinary element and passes `install()` the build of Mermaid Slidev bundles:
 
-All three are also in the npm package.
+```js
+import mermaid from 'mermaid/dist/mermaid.esm.mjs'; // not 'mermaid-stepper/mermaid': it does not load in Slidev's dev server
+import { get, install } from 'mermaid-stepper';
+
+install(mermaid);
+// … in the component: draw, put the SVG into a plain element, then
+const { svg, bindFunctions } = await mermaid.render(id, source);
+host.innerHTML = svg;
+bindFunctions?.(host); // the diagram gets its controls
+const player = get(host); // player.goto(n) shows step n, for the clicks of the slide
+```
+
+With `{clicks: true}` after the language of the block (`mermaid {clicks: true}`), click *n* of the slide shows step *n*. The whole component (about 50 lines), the style for the step list and the way to write the slides are in [Using it on a site](https://mermaid-stepper.koeda.me/guide/integrations#slidev), and a project that runs is in [`examples/slidev`](./examples/slidev), which CI builds and steps through in Chromium.
 
 ## Diagram types
 
@@ -176,7 +228,7 @@ Where a script names a part of the diagram (a node, a subgraph, a task, a messag
 | `@option` | `@option <name> <value>` | A display setting (below) |
 
 <!-- list: effects -->
-The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` `bounce` `flag` `note` `copy` `gone` `drop`.
+The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` `bounce` `flag` `note` `copy` `gone` `drop` `value`.
 
 <!-- list: options -->
 | Option | Values | Default | Meaning |
@@ -227,8 +279,11 @@ The legend effects are `item` `move` `active` `show` `hide` `slot` `work` `alt` 
 | Result | `flag x [ok / ng / wait]` | Shows a result on x's corner for this step (default `ng`) |
 | Note | `note x <text>` / `note x -` | Changes or removes the text under x |
 | Light | `focus x [y…]` | Lights parts for this step only |
+| Spotlight | `spotlight x [y…]` | Lights parts for this step only, and dims every part that is not lit (and the lines between them) |
+| Zoom | `zoom x [y…]` / `zoom -` | Moves the view to the parts from this step on, or back to the whole diagram |
 | Show | `show x [y…]` | Shows hidden parts from this step on; they fade in and are lit during the step |
 | Hide | `hide x [y…]` | Hides parts from this step on; they fade out |
+| Value | `value x <number>` / `value x <number> series <n>` / `value <curve> <number> axis <axis>` | Sets the value of a slice of a pie chart, a column of an XY chart (in series `n`, 1 without it), a flow of a Sankey diagram (`#n`), a leaf of a treemap or one value of a curve of a radar chart (`value pg 4 axis speed`, with a `max` in the chart), from this step on; Mermaid draws the diagram again with it, and the picture moves from the old drawing to the new one |
 
 Hiding takes a part out of the picture (it is not read out, and Tab does not reach a link in it), with the parts in it, its notes and the lines that end at it; the layout stays as Mermaid drew it. The Mermaid view and the overview always show every part. An event that touches a hidden part, or hiding a part an item is on, is a `hidden-part`.
 
@@ -237,7 +292,7 @@ Items follow Mermaid's edge between two nodes, in either direction; without an e
 In a sequence diagram an item rides a message: `A -> #3` sends A along the third message (`#n` counts the messages in the order written), `A -> #3 not #4` leaves message 4 dashed with an ×, `A ~> #3` rides it and comes back, `A copy B -> #3` sends a copy, and `A at <participant>` puts A at a participant. An item can ride a message only from the participant it is at (`wrong-sender` otherwise); `@cap` and `busy` cannot be used. See [the sequence diagram page](https://mermaid-stepper.koeda.me/diagrams/sequence).
 
 <!-- list: node-event-words -->
-The words `busy`, `flag`, `note`, `focus`, `show` and `hide` start events about parts, so they cannot be item IDs.
+The words `busy`, `flag`, `note`, `focus`, `spotlight`, `zoom`, `show`, `hide` and `value` start events about parts, so they cannot be item IDs.
 
 When a node has the same ID as an event word (for example a node called `ok`), split "appear and move" into `A at ok` and `A -> y`. The full syntax, with every value range, is in [docs/syntax.md](./docs/syntax.md).
 
@@ -286,7 +341,7 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `script-without-space` | A line that starts with `%%@` in an agentflow | The diagram stays static |
 | `unsupported-diagram` | The diagram is not one of the [types](#diagram-types) that can be animated, its front matter is not closed, or the page's Mermaid does not know its first word (`usecase-beta` and `agentflow-beta` before Mermaid 12, `agentflow` before 12.4) | The diagram stays static |
 | `over-limit` | The script is larger than one of the limits below; or `push()` has added 100 mistakes | The diagram stays static; a pushed step is not added. After 100 mistakes from `push()`, later ones are not listed |
-| `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, the drawing says it is another type than the source starts (its `aria-roledescription`), or the Mermaid version is not supported; the message names these reasons. Or, in a type that is read with its source, what Mermaid drew does not match the source as mermaid-stepper reads it; the message then says what did not match (which line of the source, or which part of the drawing) | The diagram stays static |
+| `unreadable-diagram` | No node could be found in what Mermaid drew: the diagram has none, it uses the hand-drawn look, an element with the same id was on the page while Mermaid drew it, the drawing says it is another type than the source starts (its `aria-roledescription`), or the Mermaid version is not supported (the drawing says which version drew it in `data-mermaid-version`; when that is outside the supported range, the message names that version instead of listing reasons); the message names these reasons. Or, in a type that is read with its source, what Mermaid drew does not match the source as mermaid-stepper reads it; the message then says what did not match (which line of the source, or which part of the drawing) | The diagram stays static |
 | `sandboxed` | Mermaid's `securityLevel` is `sandbox` | The diagram stays static |
 | `internal` | Something went wrong inside mermaid-stepper. The message says what it was doing; the console names the diagram | The diagram stays static. When it happens later (while playing, say), the player stops and the diagram is put back as Mermaid drew it |
 
@@ -303,11 +358,13 @@ They are checked before anything is played through or drawn. Steps added with `p
 | Characters in the source (Mermaid's own default limit) | 50,000 |
 | Nodes with a note, from `@note` or `note` | 200 |
 | Different paths not taken in one `-> y not …` | 20 |
+| Steps that give a value with `value` | 50 |
+| Series of an XY chart a `value … series` can name | 20 |
 | Characters in one script line, or in one event given to `push()` | 2,000 |
 | Characters of all the text given to `push()`, added up | 50,000 |
 | Free places from `@cap`, added up over the nodes | 1,000 |
-| Parts named in one `focus`, `show`, `hide` or `@hide` line (a range counts as one) | 100 |
-| Parts named in all the `focus`, `show`, `hide` and `@hide` lines and pushed steps, a range counting the parts it reaches (told once the diagram is drawn) | 1,000,000 |
+| Parts named in one `focus`, `spotlight`, `zoom`, `show`, `hide` or `@hide` line (a range counts as one) | 100 |
+| Parts named in all the `focus`, `spotlight`, `zoom`, `show`, `hide` and `@hide` lines and pushed steps, a range counting the parts it reaches (told once the diagram is drawn) | 1,000,000 |
 
 However long Mermaid draws an edge, items follow it by at most 200 points along one edge and 20,000 along all the edges of a diagram; a longer edge is followed with points further apart, so reading the drawing and playing it stay quick. The flows of a Sankey diagram are the one exception: their points are worked out from the curve, 8 to 48 for a flow, when they are first needed.
 
@@ -361,7 +418,7 @@ Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: {
 ## Limitations
 
 - **The hand-drawn look** (`look: handDrawn`) is not supported where Mermaid draws the shapes of a diagram with it, which it does in the diagrams of nodes and edges, in kanban boards and in Venn diagrams; such diagrams stay static and are listed as a mistake (`unreadable-diagram`), state diagrams with composite states too (0.2.0 read them in part). Mermaid draws sequence diagrams, Gantt charts, user journeys, timelines, git graphs, pie, XY, quadrant, radar and packet charts, Cynefin and Sankey diagrams and treemaps the same with it, so they are animated as usual. Mindmaps, Ishikawa diagrams and C4 diagrams are animated with it too, their lit parts outlined by the borders of their hand-drawn shapes, and Mermaid draws tree views, architecture diagrams, event models and Wardley maps the same with it. Mermaid 11 draws block diagrams without the look, so there they are animated as usual (Mermaid 12 draws them with it, and they stay static).
-- **Two copies of Mermaid on one page**: diagrams drawn by a copy mermaid-stepper is not attached to stay static.
+- **Two copies of Mermaid on one page**: diagrams drawn by a copy mermaid-stepper is not attached to stay static. The console says so once in two cases: `window.mermaid` is given another object after the `<script>` file attached to it, and a diagram with a script is drawn into an element by a copy that is not attached (found when the drawing replaces the element's text, so only once the `<script>` file or `install` is on the page). A diagram drawn before mermaid-stepper loaded, or from a string with `render()` by a copy that is not attached, cannot be told from one without a script, and is not reported. Attach to the copy that draws with `mermaidStepper.install(mermaid)`, or import `mermaid-stepper/mermaid` with ES modules.
 - **`securityLevel: 'sandbox'`**: Mermaid draws each diagram inside a sandboxed frame, so nothing can be laid over it; such diagrams stay static and say so.
 - **Loading late**: the `<script>` file must load before Mermaid draws the page (that is, before the page's `load` event). Diagrams drawn earlier stay static, and the console says how many.
 - **Hidden elements**: Mermaid lays a diagram out in the element it draws into, so a diagram it draws inside a hidden element (`display: none`) comes out squeezed, with or without mermaid-stepper. Draw it once it is shown, or draw it from a string and put the drawing into the hidden element; mermaid-stepper lays its own part out once the diagram is shown, and `mode play` starts then.
@@ -371,6 +428,8 @@ Events bubble up from the diagram's element: `mermaid-stepper:ready` (`detail: {
 ## Privacy
 
 mermaid-stepper makes no network requests and sends nothing anywhere.
+
+The library is the only thing meant here. The website [mermaid-stepper.koeda.me](https://mermaid-stepper.koeda.me) sets no cookies, runs no analytics and loads nothing from other sites. Its MCP server (`/mcp`) receives what a client sends it, such as the Mermaid source (up to 50,000 characters) given to `check_script`, only to answer that call; the source is not stored and not logged. It counts the calls from one IP address (at most 60 in 60 seconds, using Cloudflare's rate limiting) and uses the address for nothing else. The site is served by Cloudflare, which keeps access records of the requests it handles under its own terms.
 
 ## Contributing
 

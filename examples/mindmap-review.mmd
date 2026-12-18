@@ -1,0 +1,27 @@
+mindmap
+  root((Code review))
+    Correctness
+      Edge cases
+      Error handling
+    Readability
+      Names
+      Comments
+    Safety
+      Secrets
+      Input checks
+
+  %% @title What to look at in a code review
+  %% @claim Review the risks first and leave to tools what they can check: a leaked secret costs more than a vague name
+  %% @hide #8..
+  %% @step Correct: does it do what it says, also when something goes wrong
+  %% @do focus #2..#4
+  %% @step Readable: will the next person understand it
+  %% @do focus #5..#7
+  %% @step Safe: the branch that was left out is the one that matters most
+  %% @do show #8..
+  %% @do focus "Safety"
+  %% @step Secrets: a key in the code has to be rotated before the merge
+  %% @do focus "Secrets"
+  %% @do note "Secrets" rotate it first
+  %% @step Automate: a linter already checks names, so drop them from the review
+  %% @do hide "Names"

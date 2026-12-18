@@ -1,0 +1,29 @@
+gitGraph
+  commit id: "a"
+  commit id: "b"
+  branch release
+  checkout release
+  commit id: "rc1" tag: "rc1"
+  checkout main
+  commit id: "crash-fix"
+  commit id: "big-refactor" type: HIGHLIGHT
+  checkout release
+  cherry-pick id: "crash-fix"
+
+  %% @title One fix, not the whole branch
+  %% @claim A release branch takes only the fix it needs from main, and leaves the risky refactor behind
+  %% @hide #4.. "release"
+  %% @step Main: work goes on the main branch
+  %% @do focus #1 #2
+  %% @step Release: a branch is cut for the release candidate
+  %% @do show "release"
+  %% @do note #3 release candidate
+  %% @step Fix: meanwhile main gets a fix for a crash
+  %% @do show crash-fix
+  %% @do focus crash-fix
+  %% @step Refactor: and a large change that is not ready for the release
+  %% @do show "big-refactor"
+  %% @do flag "big-refactor" wait
+  %% @step Pick: only the crash fix is copied over to the release
+  %% @do show #6
+  %% @do focus #6 "crash-fix"

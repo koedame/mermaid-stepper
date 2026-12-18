@@ -1,0 +1,39 @@
+erDiagram
+  MEMBER {
+    int id PK
+    string name
+  }
+  BOOK {
+    int id PK
+    string title
+  }
+  LOAN {
+    int member_id FK
+    int book_id FK
+    date due
+  }
+  MEMBER ||--o{ LOAN : makes
+  BOOK ||--o{ LOAN : "is lent in"
+
+  %% @title A many-to-many link needs a table of its own
+  %% @claim A member and a book have no direct link; a loan row between them is what ties the two together
+  %% @item m member 5 at=MEMBER w=88
+  %% @item b book 310 at=BOOK w=88
+  %% @hide LOAN
+  %% @cap LOAN 2
+  %% @step Two tables: a member wants a book
+  %% @do focus MEMBER BOOK
+  %% @step No link: the member row has nowhere to point to the book
+  %% @do m ~> BOOK
+  %% @do flag BOOK ng
+  %% @step Loan table: a third table sits between them
+  %% @do show LOAN
+  %% @do note LOAN one row per loan
+  %% @step Member side: the loan row carries member_id 5
+  %% @do m -> LOAN
+  %% @step Book side: and book_id 310
+  %% @do b -> LOAN
+  %% @do note LOAN member 5, book 310
+  %% @step Linked: the pair is now on record
+  %% @do m ok
+  %% @do b ok

@@ -1,0 +1,20 @@
+packet-beta
+  title UDP header
+  +16: "Source port"
+  +16: "Destination port"
+  +16: "Length"
+  +16: "Checksum"
+
+  %% @title What a UDP header leaves out
+  %% @claim A UDP header only names the ports, gives the length and checks the data: nothing in it puts lost datagrams back or keeps them in order
+  %% @hide #3..
+  %% @step Ports: the sender and the receiver are named, as in TCP
+  %% @do focus #1..#2
+  %% @step Length: the header and the data together, in bytes
+  %% @do show "Length"
+  %% @do note "Length" 8 bytes at least
+  %% @step Checksum: a damaged datagram can be told from a good one
+  %% @do show "Checksum"
+  %% @do flag "Checksum" ok
+  %% @step Eight bytes: that is all, with no sequence number and no acknowledgment, so a lost datagram is never asked for again
+  %% @do focus #1..
