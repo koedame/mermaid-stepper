@@ -266,6 +266,37 @@ test('when a page draws a scripted source and then one without a script under on
   expect(r).toEqual({ marked: false, players: 0, lists: 0 });
 });
 
+test('when a page draws a scripted source and then one without a script under one id, and puts the second in before the first, the first, put in later, gets its player and the second gets none', async ({ page, site }) => {
+  await site.open(scriptPage({
+    diagrams: [],
+    before: '<div id="plain"></div><div id="scripted"></div>',
+    init: { startOnLoad: false },
+    script: `
+      (async () => {
+        const a = mermaid.render('live', ${JSON.stringify(SCRIPTED)});
+        const b = mermaid.render('live', ${JSON.stringify(PLAIN)});
+        const [ra, rb] = await Promise.all([a, b]);
+        window.returned = rb.svg;
+        document.getElementById('plain').innerHTML = rb.svg;
+        await new Promise((r) => setTimeout(r, 100));
+        window.before = { players: mermaidStepper.players.length };
+        document.getElementById('scripted').innerHTML = ra.svg;
+        await new Promise((r) => setTimeout(r, 100));
+        window.done = true;
+      })();`,
+  }));
+  await waitForDone(page);
+  expect(await page.evaluate(() => window.before)).toEqual({ players: 0 });
+  const r = await page.evaluate(() => ({
+    marked: /ms-errors|ms-player|ms-overlay|data-ms-/.test(window.returned as string),
+    players: window.mermaidStepper.players.map((p) => p.element.id),
+    controlsInScripted: document.querySelectorAll('#scripted [data-ms-part="next"]').length,
+    controlsInPlain: document.querySelectorAll('#plain [data-ms-part]').length,
+    lists: document.querySelectorAll('.ms-errors:not([hidden])').length,
+  }));
+  expect(r).toEqual({ marked: false, players: ['scripted'], controlsInScripted: 1, controlsInPlain: 0, lists: 0 });
+});
+
 for (const together of [true, false]) {
   test(`when the label of a diagram drawn from a string holds an <svg> with the id of another drawing, and both are put in ${together ? 'at once' : 'one after the other'}, each diagram gets its own player and the label gets nothing`, async ({ page, site }) => {
     const withSvg = 'flowchart LR\n  a["hello <svg id=\'r2\' width=\'10\' height=\'10\'></svg>"] --> b[B]\n  %% @title First\n  %% @step s1\n  %% @do X a -> b';

@@ -17,6 +17,19 @@ test('when mode static, step 3 and t 0.45 are written, the diagram opens without
   expect(await state(page)).toMatchObject({ step: 3, t: 0.45, playing: false });
 });
 
+test('when mode static opens a diagram at a step, the parts hidden at that step are not drawn, and those shown by then are drawn', async ({ page, site }) => {
+  const source = ['flowchart LR', '  req[Request] --> cache{In cache?}', '  cache -->|miss| db[(Database)]', '  %% @hide db', '  %% @step Look up', '  %% @do focus "In cache?"', '  %% @step Miss', '  %% @do show db'].join('\n');
+  const hidden = async (options: string[]) => {
+    await site.open(scriptPage({ diagrams: [withOptions(source, ...options)], harness: true }));
+    await waitForDiagrams(page);
+    await expect.poll(() => page.evaluate(() => window.mermaidStepper.players.length)).toBe(1);
+    expect(await page.locator('#d1 [data-ms-part="next"]').count()).toBe(0);
+    return page.evaluate(() => window.__T.textsShown('#d1', 'hidden'));
+  };
+  expect(await hidden(['mode static', 'step 1', 't 1'])).toEqual(['Database', 'miss']);
+  expect(await hidden(['mode static', 'step 2', 't 1'])).toEqual([]);
+});
+
 test('when mode play is written, the diagram is playing within one second of opening', async ({ page, site }) => {
   await open(page, site, withOptions(QUEUE, 'mode play'));
   await expect.poll(async () => (await state(page)).playing, { timeout: 1000 }).toBe(true);

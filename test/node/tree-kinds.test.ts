@@ -44,6 +44,15 @@ describe('the first words of mindmaps, tree views, Ishikawa, architecture, C4, e
     });
   }
 
+  test('when the first line comes after a front matter, a settings line, a comment and a blank line, or has a space after it, the script is still read as that kind', () => {
+    for (const [word, kind, body] of WORDS) {
+      const framed = ['---', 'title: Chart', '---', '%%{init: {"theme": "default"}}%%', '%% a comment', '', word, body, STEP].join('\n');
+      expect(read(framed).kind, `${word} after a front matter`).toBe(kind);
+      expect(read([`${word} `, body, STEP].join('\n')).kind, `${word} with a space`).toBe(kind);
+      expect(read([`${word}\t`, body, STEP].join('\n')).kind, `${word} with a tab`).toBe(kind);
+    }
+  });
+
   test('when the first word is one Mermaid does not take ("treeView", "architecture", "wardley", "C4"), the diagram cannot be animated', () => {
     for (const word of ['treeView', 'architecture', 'wardley', 'C4', 'mindmap-beta', 'eventmodeling-beta']) {
       expect(parse([word, '  a', STEP].join('\n')).errors.map((e) => e.kind), word).toEqual(['unsupported-diagram']);
