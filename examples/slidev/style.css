@@ -1,0 +1,10 @@
+/* Slidev styles the lists of a slide as prose; the list of steps of the player is not prose. */
+.mermaid-stepper-host ol,
+.mermaid-stepper-host ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.mermaid-stepper-host li::marker {
+  content: none;
+}

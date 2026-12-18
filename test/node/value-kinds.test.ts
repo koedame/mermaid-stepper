@@ -46,6 +46,19 @@ describe('the kinds that show values and regions', () => {
     for (const word of ['pie', 'xychart', 'xychart-beta', 'quadrantChart', 'radar-beta', 'packet', 'packet-beta', 'venn-beta', 'cynefin-beta', 'sankey', 'sankey-beta', 'treemap', 'treemap-beta']) expect(KIND_WORDS, word).toContain(word);
   });
 
+  test('when a diagram starts with one of their first words after a front matter, a settings line, a comment and a blank line, or the word has a space after it, it is still read as that kind', () => {
+    for (const [first, kind, body] of WORDS) {
+      const target = kind === 'venn' ? 'A' : kind === 'cynefin' ? '"Complex"' : kind === 'treemap' ? '"S"' : '#1';
+      const tail = ['  %% @step s', `  %% @do focus ${target}`];
+      const framed = parse(['---', 'title: Chart', '---', '%%{init: {"theme": "default"}}%%', '%% a comment', '', first, ...body, ...tail].join('\n'));
+      expect(framed.errors, `${first} after a front matter`).toEqual([]);
+      expect(framed.script?.kind, `${first} after a front matter`).toBe(kind);
+      const spaced = parse([`${first} `, ...body, ...tail].join('\n'));
+      expect(spaced.errors, `${first} with a space`).toEqual([]);
+      expect(spaced.script?.kind, `${first} with a space`).toBe(kind);
+    }
+  });
+
   test('when a word only starts like one of their first words ("pies", "radar", "venn"), the diagram cannot be animated', () => {
     for (const word of ['pies', 'radar', 'venn', 'cynefin', 'quadrantCharts']) {
       expect(parse([word, '  %% @step s'].join('\n')).errors.map((e) => e.kind), word).toEqual(['unsupported-diagram']);
