@@ -7,6 +7,9 @@ updates:
     # Do not propose a version until it has been public for a week.
     cooldown:
       default-days: 7
+    groups:
+      npm-root:
+        update-types: ["minor", "patch"]
     ignore:
       # The Node types follow the Node versions the project supports, so their
       # major version is changed by hand together with those versions.
@@ -20,6 +23,9 @@ updates:
     # Do not propose a version until it has been public for a week.
     cooldown:
       default-days: 7
+    groups:
+      npm-site:
+        update-types: ["minor", "patch"]
   # The Slidev example's own dependencies (examples/slidev/package-lock.json).
   - package-ecosystem: npm
     directory: /examples/slidev
@@ -28,6 +34,9 @@ updates:
     # Do not propose a version until it has been public for a week.
     cooldown:
       default-days: 7
+    groups:
+      npm-slidev:
+        update-types: ["minor", "patch"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
