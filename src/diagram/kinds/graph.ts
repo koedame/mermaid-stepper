@@ -34,7 +34,7 @@
  */
 
 import type { DiagramKind } from '../../script/types.js';
-import { centre, DIAGRAM_POINTS, distanceToBox, drawnText, EDGE_POINTS, endsOf, inside, isHandDrawn, ownElements, rootTransform, shapesIn, type Box, type DiagramEdge, type DiagramMap, type DiagramNode, type Link, type Part, type Point } from './common.js';
+import { centre, DIAGRAM_POINTS, distanceToBox, drawnText, EDGE_POINTS, endsOf, extentOf, inside, isHandDrawn, ownElements, rootTransform, shapesIn, type Box, type DiagramEdge, type DiagramMap, type DiagramNode, type Link, type Part, type Point } from './common.js';
 
 /** What the drawing of one kind of diagram looks like. */
 interface Shape {
@@ -286,7 +286,7 @@ function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, Diag
   const form = SHAPES[kind];
   const toRoot = rootTransform(svg);
   const boxOf = (el: SVGGraphicsElement): Box => {
-    const bb = el.getBBox();
+    const bb = extentOf(el);
     const map = toRoot(el);
     const a = map(bb.x, bb.y);
     const b = map(bb.x + bb.width, bb.y + bb.height);

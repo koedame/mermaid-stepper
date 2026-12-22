@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed: in Chromium 160 and later, a diagram with a part that is drawn with no width or no height was not animated as written: a Sankey diagram with a node of height 0 (a flow of 0, or more nodes than its height has room for) stayed static, and the leaves of a treemap whose value is 0 lost their place. These browsers answer an empty box at the origin for such a `rect` or `circle`, so its box is now read from its attributes.
 - Added: how to use it in [Slidev](https://sli.dev). Slidev's own `mermaid` block leaves a diagram static (it draws into a shadow root and loads Mermaid as a module), so the README and the page "Using it on a site" give a component to put in `components/Mermaid.vue`, and `examples/slidev` is a project that runs, with `{clicks: true}` tying the steps to the clicks of the slide. CI builds the example with the mermaid-stepper of the commit and steps through it in Chromium (`npm run check:slidev`). The library itself is unchanged.
 - Changed: the Gemini CLI extension (`gemini-extension.json`) declares the server with `url` and `type: "http"`; the `httpUrl` it used makes the Gemini CLI log that the field is deprecated.
 - Changed: the website's security page and the README's Privacy section say what the MCP server at `/mcp` receives (the Mermaid source given to `check_script`, used only to answer the call and not stored), that it counts calls by IP address (at most 60 in 60 seconds), and that Cloudflare, which serves the site, keeps access records. The library itself is unchanged.
