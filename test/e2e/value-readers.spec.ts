@@ -87,6 +87,17 @@ for (const kind of KINDS) {
   });
 }
 
+test('when the points of a quadrant chart are drawn with radius 0, each is read where the same point of radius 5 is', async ({ page, site }) => {
+  const chart = (radius: number) => ['---', 'config:', '  quadrantChart:', `    pointRadius: ${radius}`, '---', 'quadrantChart', '  A: [0.2, 0.3]', '  B: [0.8, 0.7]'].join('\n');
+  await site.open(page0([chart(0), chart(5)]));
+  await waitForDiagrams(page);
+  const [none, five] = await page.evaluate(() => ['#d1 svg', '#d2 svg'].map((selector) => window.__T.readDiagram(document.querySelector(selector) as SVGSVGElement)!.parts
+    .filter((p) => p.role === 'point')
+    .map((p) => [Math.round((p.box.x0 + p.box.x1) / 2), Math.round((p.box.y0 + p.box.y1) / 2)])));
+  expect(none).toHaveLength(2);
+  expect(none).toEqual(five);
+});
+
 test('when a drawing is read with a source that does not match it (another order, other parts), it is not read, and nothing is thrown; a quadrant chart is read without its numbers', async ({ page, site }) => {
   await site.open(page0(MISMATCHED.map((m) => m.drawn)));
   await waitForDiagrams(page);

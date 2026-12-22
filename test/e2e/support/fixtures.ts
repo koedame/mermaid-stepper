@@ -139,7 +139,8 @@ export { expect };
 export async function waitForDiagrams(page: Page): Promise<void> {
   await page.waitForFunction(() => {
     const els = Array.from(document.querySelectorAll('.mermaid'));
-    return els.length > 0 && els.every((e) => e.getAttribute('data-processed') && (e.querySelector('svg') || e.querySelector('iframe')));
+    const rendering = (e: Element) => e.querySelector(':scope > [id^="dmermaid-"], :scope > [id^="imermaid-"]') && !e.querySelector('[aria-roledescription="error"]');
+    return els.length > 0 && els.every((e) => e.getAttribute('data-processed') && !rendering(e) && (e.querySelector('svg') || e.querySelector('iframe')));
   });
 }
 

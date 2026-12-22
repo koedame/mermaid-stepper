@@ -164,6 +164,22 @@ export function rootTransform(svg: SVGSVGElement): (el: SVGGraphicsElement) => (
   };
 }
 
+export type Extent = Pick<DOMRect, 'x' | 'y' | 'width' | 'height'>;
+
+export function extentOf(el: SVGGraphicsElement): Extent {
+  const bb = el.getBBox();
+  if (bb.width > 0 && bb.height > 0) return bb;
+  if (el.localName === 'rect') {
+    const { x, y, width, height } = el as SVGRectElement;
+    return { x: x.baseVal.value, y: y.baseVal.value, width: width.baseVal.value, height: height.baseVal.value };
+  }
+  if (el.localName === 'circle') {
+    const { cx, cy, r } = el as SVGCircleElement;
+    return { x: cx.baseVal.value - r.baseVal.value, y: cy.baseVal.value - r.baseVal.value, width: 2 * r.baseVal.value, height: 2 * r.baseVal.value };
+  }
+  return bb;
+}
+
 /**
  * The box of an element in the coordinates of the outer svg, from all four corners of its own
  * box, so that a rotated element (the label of a git graph's commit) is covered.
@@ -171,9 +187,9 @@ export function rootTransform(svg: SVGSVGElement): (el: SVGGraphicsElement) => (
 export function boxer(svg: SVGSVGElement): (el: SVGGraphicsElement) => Box {
   const toRoot = rootTransform(svg);
   return (el) => {
-    let bb: DOMRect;
+    let bb: Extent;
     try {
-      bb = el.getBBox();
+      bb = extentOf(el);
     } catch {
       return { x0: 0, y0: 0, x1: 0, y1: 0 };
     }

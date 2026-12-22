@@ -153,9 +153,7 @@ test('when a radar chart has no legend and curves of zeros, with no max Mermaid 
   await open(page, site, [lines(...head, ...script), lines(...head, '  max 10', ...script)]);
   const why = 'Mermaid drew the curve "p" at no place (its coordinates are NaN, as it does for values that are all 0 with no `max`): write a `max` above 0 in the source, or keep the legend';
   expect(await errors(page, 'd1')).toEqual([['unreadable-diagram', null, `What Mermaid drew could not be matched with the source, because ${why}`]]);
-  // The browser's own complaints about the NaN paths Mermaid draws come first (two curves, each reported twice).
-  const nan = 'error: Error: <path> attribute d: Expected number, "MNaN,NaN CNaN,NaN…".';
-  site.expectProblems([nan, nan, nan, nan, `warning: mermaid-stepper: could not match a diagram Mermaid drew with its source, so it stays static: ${why}.`]);
+  site.expectProblems([`warning: mermaid-stepper: could not match a diagram Mermaid drew with its source, so it stays static: ${why}.`]);
   expect(await errors(page, 'd2')).toEqual([]);
   await at(page, 1, 1, 0);
   // Both curves are one point at the middle, drawn alike: the one the source gives the ID is the one that goes.
