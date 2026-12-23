@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.7.0 (2026-12-24)
 
 - Fixed: in Chromium 160 and later, a diagram with a part that is drawn with no width or no height was not animated as written: a Sankey diagram with a node of height 0 (a flow of 0, or more nodes than its height has room for) stayed static, and the leaves of a treemap whose value is 0 lost their place. These browsers answer an empty box at the origin for such a `rect` or `circle`, so its box is now read from its attributes.
 - Added: how to use it in [Slidev](https://sli.dev). Slidev's own `mermaid` block leaves a diagram static (it draws into a shadow root and loads Mermaid as a module), so the README and the page "Using it on a site" give a component to put in `components/Mermaid.vue`, and `examples/slidev` is a project that runs, with `{clicks: true}` tying the steps to the clicks of the slide. CI builds the example with the mermaid-stepper of the commit and steps through it in Chromium (`npm run check:slidev`). The library itself is unchanged.
@@ -10,6 +10,8 @@
 - Changed: the Cursor plugin manifest (`.cursor-plugin/plugin.json`) now has what the Cursor Marketplace shows: a display name, a version that follows the package version, a logo (`assets/logo.svg`), a category and the skills folder. A test keeps the version and the paths right.
 - Added: the console warns when mermaid-stepper has lost the Mermaid it was attached to, where before diagrams were drawn without controls and nothing was said. The `<script>` file warns once when `window.mermaid` is given another object that nothing is attached to (a Mermaid that replaces itself after it loads does this), and any build warns once when a diagram with a script is drawn into an element by a copy of Mermaid it is not attached to (for example, the page's own ES module copy, next to the `<script>` file's). Both name the fix: `mermaidStepper.install(mermaid)` on the Mermaid that draws, or `import mermaid from 'mermaid-stepper/mermaid'`. Pages that draw with the Mermaid mermaid-stepper is attached to get no new warning.
 - Changed: a diagram that could not be read, drawn by a Mermaid the library does not support, names that Mermaid. The drawing says its version in `data-mermaid-version`; when that is outside the supported range, the `unreadable-diagram` mistake and the console warning say, for example, "it was drawn by Mermaid 13.0.0-beta.5, and Mermaid 13.x is not supported (supported: ^11.16.1 || ^12.2.0)", instead of listing the likely reasons.
+
+Integrity of `dist/mermaid-stepper.min.js` (for the `integrity` attribute): `sha384-7j9WIHZ/JX3bRo3wnyjxZqXSGSAecaT/jEDyr/0Ep09yF59znh7XZKSdx3NbbSPO`
 
 ## 0.6.0 (2026-12-09)
 
