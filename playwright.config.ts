@@ -38,14 +38,16 @@ export default defineConfig<SiteOptions>({
   projects: [
     ...MERMAID_VERSIONS.map((mermaid) => ({
       name: mermaid,
-      testIgnore: /once\//,
+      testIgnore: /(once|mermaid-13)\//,
       metadata: { browser: 'chromium', shards: MERMAID_SHARDS },
       use: { mermaid },
     })),
+    { name: 'mermaid-13', testMatch: /mermaid-13\/.*\.spec\.ts/, metadata: { browser: 'chromium' }, use: { mermaid: 'mermaid-13' } },
     // Tests that compare versions or do not depend on one run once.
     { name: 'once', testMatch: /once\/.*\.spec\.ts/, metadata: { browser: 'chromium' }, use: { mermaid: 'mermaid-12' } },
     ...OTHER_ENGINES.map((browserName) => ({
       name: browserName,
+      testIgnore: /mermaid-13\//,
       grep: new RegExp(ENGINES_TAG),
       metadata: { browser: browserName },
       use: { mermaid: 'mermaid-12', browserName },
