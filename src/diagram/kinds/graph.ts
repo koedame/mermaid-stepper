@@ -28,6 +28,12 @@
  *           cluster"> (a composite state, with its ID as data-id), and a block that holds other
  *           blocks. A part is in the smallest group whose box holds its middle.
  *
+ * Mermaid 13 draws none of this by id: a node is a <g class="node"> whose data-id is its ID, and an
+ * edge is an element with a data-ast of "e:<from>><to>" (also "edge:", "rel:", "relation:"), a
+ * <g> that holds its path and its arrowheads, or the <path> itself with the arrowheads (class
+ * "marker") after it. The ends of an edge are read from that data-ast; a label is a
+ * <g class="edgeLabel"> with the data-id of its edge.
+ *
  * The parts a script can name are the nodes (by their IDs, or the text of their names in quotes)
  * and the groups (the same); they are not numbered, so `#3` is an ID, as Mermaid can draw a node
  * called `#3`.
@@ -81,11 +87,11 @@ const SHAPES: Record<GraphKind, Shape> = {
   swimlane: shape(/^flowchart-(.+)-\d+$/s, { subgraphEnds: true }),
   agentflow: shape(/^agentflow-(.+)-\d+$/s, { subgraphEnds: true }),
   // Classes are drawn with their box in a group of paths; relations end in UML's marks. The name is the class's, not its members'.
-  classDiagram: shape(/^classId-(.+)-\d+$/s, { labels: 'g.edgeLabel, g.edgeTerminals', notation: true, name: (node) => node.querySelector(':scope > g.label-group') }),
+  classDiagram: shape(/^classId-(.+)-\d+$/s, { labels: 'g.edgeLabel, g.edgeTerminals', notation: true, name: (node) => node.querySelector(':scope > g.label-group') ?? node.querySelector(':scope > text.title') }),
   // An entity with attributes has its box in g.outer-path, with the rows of its attributes drawn over it.
-  erDiagram: shape(/^entity-(.+)-\d+$/s, { paint: { shapes: [...SHAPES_LIT, '> .outer-path > path'], outlines: [] }, notation: true, name: (node) => node.querySelector(':scope > g.label.name') ?? node.querySelector(':scope > g.label') }),
+  erDiagram: shape(/^entity-(.+)-\d+$/s, { paint: { shapes: [...SHAPES_LIT, '> .outer-path > path'], outlines: [] }, notation: true, name: (node) => node.querySelector(':scope > g.label.name') ?? node.querySelector(':scope > g.label') ?? node.querySelector(':scope > text.name') }),
   // A requirement shows its type in guillemets, then its name, then its fields.
-  requirementDiagram: shape(/^(.+)$/s, { notation: true, name: (node) => Array.from(node.querySelectorAll(':scope > g.label')).find((l) => !/^<<.*>>$/.test(drawnText(l))) ?? null }),
+  requirementDiagram: shape(/^(.+)$/s, { notation: true, name: (node) => Array.from(node.querySelectorAll(':scope > g.label, :scope > text.label.name')).find((l) => !/^<<.*>>$/.test(drawnText(l))) ?? null }),
   block: shape(/^(.+)$/s, { group: ':scope > rect.composite', edges: `${EDGES}, g.block > path`, namedEnds: true }),
   // An actor is a stick figure, with an invisible box around it for its size.
   usecase: shape(/^usecase-(.+)$/s, { paint: { shapes: SHAPES_LIT, outlines: ['.usecase-actor-stick'] } }),
@@ -118,6 +124,7 @@ const MIN_EDGE_POINTS = 8;
 
 /** The Mermaid node ID of a node element of a kind of diagram, or `null` when its id has another shape. */
 export function nodeIdOf(element: Element, svgId: string, kind: GraphKind = 'flowchart'): string | null {
+  if (element.hasAttribute('data-ast')) return element.getAttribute('data-id') || null;
   const form = SHAPES[kind];
   let id = element.id;
   if (svgId !== '' && id.startsWith(svgId + '-')) id = id.slice(svgId.length + 1);
@@ -146,6 +153,50 @@ function markerOf(path: Element, end: 'start' | 'end'): string | null {
   return /url\(\s*["']?#([^)"']+)/.exec(path.getAttribute(`marker-${end}`) ?? '')?.[1] ?? null;
 }
 
+/** What Mermaid 13 writes in the data-ast of an edge, after the kind of it: "<from>><to>" ("<from>-><to>" for the kinds that name their edges "edge", "rel" and "relation"). */
+const EDGE_AST = /^(?:e|edge|rel|relation):(.+)$/s;
+const EDGES_13 = '[data-ast^="e:"], [data-ast^="edge:"], [data-ast^="rel:"], [data-ast^="relation:"]';
+
+/** The path of an edge Mermaid 13 drew, given the element that carries its data-ast (the path itself, or the <g> around it and its arrowheads). */
+function edgePath13(el: Element): SVGPathElement | null {
+  if (el instanceof SVGPathElement) return el.classList.contains('marker') ? null : el;
+  return el.querySelector<SVGPathElement>(':scope > path:not(.marker)');
+}
+
+/** The ways the data-ast of an edge splits in the two IDs it joins (an ID can hold a ">" or end in a "-"; the ones that are drawn decide). */
+function endsIn13(ast: string): [string, string][] {
+  const body = EDGE_AST.exec(ast)?.[1] ?? '';
+  const out: [string, string][] = [];
+  for (let i = body.indexOf('>'); i >= 0; i = body.indexOf('>', i + 1)) {
+    out.push([body.slice(0, i), body.slice(i + 1)]);
+    if (body[i - 1] === '-') out.push([body.slice(0, i - 1), body.slice(i + 1)]);
+  }
+  return out;
+}
+
+/** The elements that are drawn with the path of an edge: its <g> (Mermaid 13 puts the path and its arrowheads in one), or the path and the arrowheads after it. */
+function drawnWith(path: SVGPathElement): SVGGraphicsElement[] {
+  const parent = path.parentElement;
+  if (parent instanceof SVGGraphicsElement && parent.hasAttribute('data-ast')) return [parent];
+  const out: SVGGraphicsElement[] = [path];
+  for (let next = path.nextElementSibling; next instanceof SVGGraphicsElement && next.classList.contains('marker'); next = next.nextElementSibling) out.push(next);
+  return out;
+}
+
+/** The id of the label of an edge (the data-id of its path, or of the <g> around it; before Mermaid 13, its id without the SVG's). */
+function edgeIdOf(svg: SVGSVGElement, path: SVGPathElement): string {
+  const parent = path.parentElement;
+  const data = path.getAttribute('data-id') ?? (parent?.hasAttribute('data-ast') ? parent.getAttribute('data-id') : null);
+  if (data) return data;
+  return svg.id !== '' && path.id.startsWith(`${svg.id}-`) ? path.id.slice(svg.id.length + 1) : path.id;
+}
+
+/** An edge items do not follow, and the IDs its data-ast joins (Mermaid 13; none otherwise). */
+interface Loose {
+  path: SVGPathElement;
+  named: [string, string][];
+}
+
 /** The ID of a group: its data-id, or its id without the SVG's id (and, in a state diagram, its "state-" and "-<n>"). */
 function groupId(svg: SVGSVGElement, g: Element, kind: GraphKind): string | null {
   const data = g.getAttribute('data-id');
@@ -169,9 +220,13 @@ export function readGraph(svg: SVGSVGElement, kind: GraphKind = 'flowchart'): Di
   const nodes = new Map<string, DiagramNode>();
   /** Nodes that hold other nodes: their titles are kept, as those of subgraphs are. */
   const groups: SVGGraphicsElement[] = [];
+  /** The IDs a data-ast of Mermaid 13 names a node by, where they differ from its data-id (a state diagram's "[*]start"). */
+  const named13 = new Map<string, string>();
   for (const el of ownElements<SVGGraphicsElement>(svg, 'g.node')) {
     const id = nodeIdOf(el, svg.id, kind);
     if (id === null || nodes.has(id)) continue;
+    const written = /^[a-z]+:(.+)$/s.exec(el.getAttribute('data-ast') ?? '')?.[1];
+    if (written !== undefined && written !== id) named13.set(written, id);
     if (form.group !== null && el.querySelector(form.group)) {
       groups.push(el);
       continue;
@@ -207,8 +262,13 @@ export function readGraph(svg: SVGSVGElement, kind: GraphKind = 'flowchart'): Di
   const edges: DiagramEdge[] = [];
   let unmatched = 0;
   /** The edges items do not follow (to a group, say): they are still hidden with their ends. */
-  const loose: SVGPathElement[] = [];
-  const paths = new Set(ownElements<SVGPathElement>(svg, form.edges));
+  const loose: Loose[] = [];
+  const asts = new Map<SVGPathElement, string>();
+  for (const el of ownElements(svg, EDGES_13)) {
+    const path = edgePath13(el);
+    if (path !== null) asts.set(path, el.getAttribute('data-ast') ?? '');
+  }
+  const paths = new Set(asts.size > 0 ? asts.keys() : ownElements<SVGPathElement>(svg, form.edges));
   // An edge has count + 1 points; this many fit for each edge within the diagram's limit.
   const share = Math.floor(DIAGRAM_POINTS / Math.max(1, paths.size)) - 1;
   // The names of the subgraphs, to tell an edge to one (which ELK ends close to a node inside it).
@@ -217,7 +277,8 @@ export function readGraph(svg: SVGSVGElement, kind: GraphKind = 'flowchart'): Di
     : [];
   for (const path of paths) {
     const length = path.getTotalLength();
-    if (!(length > 0)) continue;
+    const ast = asts.get(path);
+    if (!(length > 0) && ast === undefined) continue;
     const count = Math.max(1, Math.min(EDGE_POINTS - 1, share, Math.max(MIN_EDGE_POINTS, Math.round(length / POINT_SPACING))));
     const map = toRoot(path);
     const at = (d: number): Point => {
@@ -225,13 +286,15 @@ export function readGraph(svg: SVGSVGElement, kind: GraphKind = 'flowchart'): Di
       return map(p.x, p.y);
     };
     let ends: [string | null, string | null];
-    if (form.namedEnds) ends = endsInId(path.id, nodes) ?? [null, null];
+    const named = ast === undefined ? [] : endsIn13(ast).map(([a, b]): [string, string] => [named13.get(a) ?? a, named13.get(b) ?? b]);
+    if (ast !== undefined) ends = named.find(([a, b]) => nodes.has(a) && nodes.has(b)) ?? [null, null];
+    else if (form.namedEnds) ends = endsInId(path.id, nodes) ?? [null, null];
     else if (subgraphs.length > 0 && toSubgraph(path.getAttribute('data-id') ?? path.id, subgraphs, nodes)) ends = [null, null];
     else ends = [nearest(at(0)), nearest(at(length))];
     const [from, to] = ends;
     if (from === null || to === null) {
       unmatched++;
-      loose.push(path);
+      loose.push({ path, named });
       continue;
     }
     // Reading the points of every edge is most of the time it takes to read a large diagram, and
@@ -271,7 +334,7 @@ export function readGraph(svg: SVGSVGElement, kind: GraphKind = 'flowchart'): Di
     }
     return out;
   };
-  const titles = textBoxes('g.cluster-label');
+  const titles = textBoxes('g.cluster-label, text.cluster-label');
   if (groups.length > 0) titles.push(...textBoxes(':scope > g.label', groups));
   const { parts, links } = graphParts(svg, kind, nodes, edges, groups, loose);
   return { nodes, edges, labels: textBoxes(form.labels), titles, unmatched, paint: form.paint, notation: form.notation, parts, links, doubt: null };
@@ -282,7 +345,7 @@ export function readGraph(svg: SVGSVGElement, kind: GraphKind = 'flowchart'): Di
  * and the groups (subgraphs, composite states, lanes, system boundaries, blocks that hold blocks),
  * with what to hide with each, and the edges, drawn only while both their ends are.
  */
-function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, DiagramNode>, edges: DiagramEdge[], blockGroups: SVGGraphicsElement[], loose: SVGPathElement[]): { parts: Part[]; links: Link[] } {
+function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, DiagramNode>, edges: DiagramEdge[], blockGroups: SVGGraphicsElement[], loose: Loose[]): { parts: Part[]; links: Link[] } {
   const form = SHAPES[kind];
   const toRoot = rootTransform(svg);
   const boxOf = (el: SVGGraphicsElement): Box => {
@@ -295,7 +358,7 @@ function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, Diag
   const groups: Part[] = [];
   const groupElements = [...ownElements<SVGGraphicsElement>(svg, 'g.cluster, g.statediagram-cluster'), ...blockGroups];
   for (const g of new Set(groupElements)) {
-    const title = g.querySelector(':scope > g.cluster-label') ?? g.querySelector(':scope > g.label');
+    const title = g.querySelector(':scope > g.cluster-label') ?? g.querySelector(':scope > text.cluster-label') ?? g.querySelector(':scope > g.label');
     const rect = g.querySelector<SVGGraphicsElement>(':scope > rect, :scope > g > rect.outer');
     groups.push({
       key: groupKey(groups.length + 1),
@@ -350,8 +413,13 @@ function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, Diag
     const byNode = new Map([...groups, ...parts].map((p) => [p.id, p]));
     for (const p of parts) {
       const of = /^(.+)----note(?:-\d+)?$/.exec(p.id ?? '');
-      const state = of ? byNode.get(of[1] as string) : undefined;
-      if (state && state !== p) p.within.push(state.key);
+      const noteEdge = /^note:\d+$/.test(p.id ?? '') ? ownElements<SVGGraphicsElement>(svg, 'g.note-edge[data-id]').find((e) => e.getAttribute('data-id')?.endsWith(`-${p.id}`)) : undefined;
+      const owner = of?.[1] ?? noteEdge?.getAttribute('data-id')?.slice(0, -(p.id as string).length - 1);
+      const state = owner === undefined ? undefined : byNode.get(owner);
+      if (state && state !== p) {
+        p.within.push(state.key);
+        if (noteEdge) p.with.push(noteEdge);
+      }
     }
   }
   parts.push(...groups);
@@ -359,13 +427,13 @@ function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, Diag
   // The text of each edge, by the data-id of its label; the multiplicities by the nearest end.
   const labels = new Map<string, SVGGraphicsElement>();
   for (const l of ownElements<SVGGraphicsElement>(svg, 'g.edgeLabel')) {
-    const id = l.querySelector(':scope > g.label')?.getAttribute('data-id');
+    const id = l.querySelector(':scope > g.label')?.getAttribute('data-id') ?? l.getAttribute('data-id');
     if (id) labels.set(id, l);
   }
   const links: Link[] = edges.map((e) => {
-    const id = e.element.getAttribute('data-id') ?? (svg.id !== '' && e.element.id.startsWith(`${svg.id}-`) ? e.element.id.slice(svg.id.length + 1) : e.element.id);
-    const label = labels.get(id);
-    return { from: e.from, to: e.to, with: label ? [e.element, label] : [e.element] };
+    const label = labels.get(edgeIdOf(svg, e.element));
+    const drawn = drawnWith(e.element);
+    return { from: e.from, to: e.to, with: label ? [...drawn, label] : drawn };
   });
   // An edge items do not follow has its ends at groups (or at a node and a group): the part each end
   // is at, named at the end of its id in a block diagram, otherwise the nearest part (a group by its
@@ -390,17 +458,20 @@ function graphParts(svg: SVGSVGElement, kind: GraphKind, nodes: Map<string, Diag
       }
       return best?.key ?? null;
     };
-    for (const path of loose) {
+    for (const { path, named } of loose) {
       let ends: (string | null)[];
-      if (form.namedEnds) {
+      if (named.length > 0) {
+        const pick = named.find(([a, b]) => byId.has(a) && byId.has(b)) ?? named.find(([a, b]) => byId.has(a) || byId.has(b)) ?? (named[0] as [string, string]);
+        ends = pick.map((w) => byId.get(w) ?? null);
+      } else if (form.namedEnds) {
         const words = path.id.split('-');
         ends = [words[words.length - 2], words[words.length - 1]].map((w) => (w === undefined ? null : byId.get(w) ?? null));
       } else ends = endsOf(svg, path).map(at);
       const [a, b] = ends;
       if (!a && !b) continue;
-      const id = path.getAttribute('data-id') ?? (svg.id !== '' && path.id.startsWith(`${svg.id}-`) ? path.id.slice(svg.id.length + 1) : path.id);
-      const label = labels.get(id);
-      links.push({ from: (a ?? b) as string, to: (b ?? a) as string, with: label ? [path, label] : [path] });
+      const label = labels.get(edgeIdOf(svg, path));
+      const drawn = drawnWith(path);
+      links.push({ from: (a ?? b) as string, to: (b ?? a) as string, with: label ? [...drawn, label] : drawn });
     }
   }
   const terminals = ownElements<SVGGraphicsElement>(svg, 'g.edgeTerminals');

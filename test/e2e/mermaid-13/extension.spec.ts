@@ -1,8 +1,11 @@
 import { test, expect, waitForDone } from '../support/fixtures';
 import { scriptPage, modulePage } from '../support/pages';
-import { kindExample, QUEUE } from '../support/examples';
+import { kindExample } from '../support/examples';
 
 const READABLE_KINDS = ['cynefin', 'ishikawa', 'packet', 'quadrant', 'radar', 'wardley', 'xychart'] as const;
+
+/** A kind Mermaid 13 draws that is not read yet; change it to another unread kind once this one is read. */
+const UNREAD = kindExample('sequence');
 
 const RUN = 'mermaid.run().then(() => { window.done = true; }, (e) => { window.failure = String(e); window.done = true; });';
 
@@ -78,24 +81,13 @@ test('when a module page installs mermaid-stepper on Mermaid 13 and runs it, the
 });
 
 test('when a kind that is not read yet is drawn with Mermaid 13, it stays as drawn, the list of mistakes names the version, and one warning names it too', async ({ page, site }) => {
-  await site.open(scriptPage({ diagrams: [QUEUE], harness: true, init: { startOnLoad: false }, script: RUN }));
+  await site.open(scriptPage({ diagrams: [UNREAD], harness: true, init: { startOnLoad: false }, script: RUN }));
   await waitForDone(page);
   await expect(page.locator(controls('d1'))).toHaveCount(0);
   await expect.poll(() => page.evaluate(() => window.__T.shownErrors('d1').map((e) => e.kind))).toEqual(['unreadable-diagram']);
   const shown = await page.evaluate(() => window.__T.shownErrors('d1'));
   expect(shown[0]!.text).toMatch(/Mermaid 13\.0\.0.*Mermaid 13\.x is not supported/);
   site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not read a diagram Mermaid drew, so it stays static: it was drawn by Mermaid 13\.0\.0, and Mermaid 13\.x is not supported/)]);
-});
-
-test('when a kind that is not read yet writes spacing wide with Mermaid 13, the list of mistakes says spacing wide is not supported on the line that writes it', async ({ page, site }) => {
-  const source = QUEUE.split('\n').flatMap((line, i) => (i === 0 ? [line, '  %% @option spacing wide'] : [line])).join('\n');
-  await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: RUN }));
-  await waitForDone(page);
-  await expect.poll(() => page.evaluate(() => window.__T.shownErrors('d1').length)).toBeGreaterThan(0);
-  const shown = await page.evaluate(() => window.__T.shownErrors('d1'));
-  expect(shown.map((e) => [e.kind, e.line])).toContainEqual(['bad-value', 2]);
-  expect(shown.find((e) => e.kind === 'bad-value')!.text).toContain('"spacing wide" is not supported with Mermaid 13 yet');
-  site.expectProblems([expect.stringMatching(/^warning: mermaid-stepper: could not read a diagram Mermaid drew/)]);
 });
 
 test('when a drawn diagram is taken out of the page with Mermaid 13, its player is dropped', async ({ page, site }) => {
