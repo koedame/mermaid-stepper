@@ -6,7 +6,8 @@ import { isOptionName, optionRange, readOption } from '../script/options.js';
 import { setRedraw, attachInserted, attachRendered, internalError, isDrawing, pageOptions, rememberSandboxed, rememberSource, renderFinished, sandboxedInserted, setDefaults, setRendering, showStaticErrors, watchPage } from '../registry.js';
 import { SANDBOXED } from '../report.js';
 import { INSTALLED } from '../detached.js';
-import { elementSource, hasWideSpacing, withWideSpacing } from './source.js';
+import { elementSource, hasWideSpacing, wideSpacingLine, withWideSpacing } from './source.js';
+import { registerExtension, usesExtensions } from './extension.js';
 
 /* The parts of Mermaid's object this library uses. */
 type Callback = (id: string) => unknown;
@@ -149,8 +150,6 @@ async function registerDiagramTypes(m: MermaidLike): Promise<boolean> {
   }
 }
 
-const SPACING_LINE = /^\s*%%\s*@option\s+spacing\s+wide\s*$/;
-
 /** Registers Mermaid's diagram types and then gives the diagrams their spacing; never rejects. */
 async function withSpacing(m: MermaidLike, prepared: Prepared): Promise<void> {
   const possible = await registerDiagramTypes(m);
@@ -175,10 +174,9 @@ function applySpacing(prepared: Prepared, possible: boolean): void {
       spaced.set(item.element, { text, source: item.source });
       continue;
     }
-    const index = item.source.split('\n').findIndex((l) => SPACING_LINE.test(l));
     item.parsed = {
       ...item.parsed,
-      errors: [...item.parsed.errors, { kind: 'bad-value', line: index < 0 ? null : index + 1, message: '"spacing wide" needs a Mermaid that can register its diagram types first (registerExternalDiagrams); Mermaid\'s own spacing is used' }],
+      errors: [...item.parsed.errors, { kind: 'bad-value', line: wideSpacingLine(item.source), message: '"spacing wide" needs a Mermaid that can register its diagram types first (registerExternalDiagrams); Mermaid\'s own spacing is used' }],
     };
   }
 }
@@ -312,23 +310,8 @@ function warnBreaking(id: string, parsed: ParseResult | null, unknown: ScriptErr
   console.warn(`mermaid-stepper: Mermaid could not draw the diagram "${id}". Its script has mistakes that keep it static, and some of them break Mermaid:\n${lines}`);
 }
 
-/**
- * Attaches the library to a Mermaid object: wraps `run`, `init` and `render` so that diagrams
- * drawn from now on with a script get a player. Calling it again changes only the defaults.
- * Returns the object it was given.
- */
-export function install<T>(mermaid: T, options?: InstallOptions): T {
-  if (!isMermaid(mermaid)) {
-    console.warn('mermaid-stepper: install() needs the Mermaid object (with run and render); nothing was attached.');
-    return mermaid;
-  }
-  if (options !== undefined) {
-    const read = readInstallOptions(options);
-    setDefaults(read.defaults, read.enforce);
-  }
-  const m = mermaid as MermaidLike & { [INSTALLED]?: boolean };
-  if (m[INSTALLED]) return mermaid;
-
+/** Wraps `run` and `init` of a Mermaid that draws only through them (before Mermaid 13), so each diagram is read before it is drawn. */
+function wrapRunAndInit(m: MermaidLike): void {
   const originalRun = m.run;
   m.run = function (this: unknown, options?: RunOptions) {
     let call = options;
@@ -370,6 +353,29 @@ export function install<T>(mermaid: T, options?: InstallOptions): T {
       return prepared.wide.length === 0 ? init() : withSpacing(m, prepared).then(init);
     };
   }
+}
+
+/**
+ * Attaches the library to a Mermaid object: wraps `run`, `init` and `render` (from Mermaid 13,
+ * registers an extension and wraps `render`) so that diagrams drawn from now on with a script get
+ * a player. Calling it again changes only the defaults.
+ * Returns the object it was given.
+ */
+export function install<T>(mermaid: T, options?: InstallOptions): T {
+  if (!isMermaid(mermaid)) {
+    console.warn('mermaid-stepper: install() needs the Mermaid object (with run and render); nothing was attached.');
+    return mermaid;
+  }
+  if (options !== undefined) {
+    const read = readInstallOptions(options);
+    setDefaults(read.defaults, read.enforce);
+  }
+  const m = mermaid as MermaidLike & { [INSTALLED]?: boolean };
+  if (m[INSTALLED]) return mermaid;
+
+  const extended = usesExtensions(m);
+  if (extended) registerExtension(m);
+  else wrapRunAndInit(m);
 
   const originalRender = m.render;
   setRedraw((id, text) => Promise.resolve(originalRender.call(m, id, text)).then((r) => r.svg));
@@ -384,7 +390,7 @@ export function install<T>(mermaid: T, options?: InstallOptions): T {
       if (typeof text === 'string' && hasScript(text)) {
         scripted = true;
         parsed = parse(text);
-        if (parsed.script && wantsWideSpacing(parsed)) call = withWideSpacing(text, parsed.script.kind, parsed.script.direction);
+        if (parsed.script && !extended && wantsWideSpacing(parsed)) call = withWideSpacing(text, parsed.script.kind, parsed.script.direction);
         watchPage();
       }
     } catch (error) {
