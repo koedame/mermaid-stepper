@@ -39,8 +39,8 @@ function sourceOf(svg: SVGSVGElement): string {
 }
 
 /** Reads a drawing as the kind Mermaid says it is, with the source it was drawn from (or `source`). */
-export function readDiagram(svg: SVGSVGElement, source = sourceOf(svg)) {
-  return readAs(svg, kindOf(svg), source);
+export function readDiagram(svg: SVGSVGElement, source = sourceOf(svg), why?: (reason: string) => null) {
+  return readAs(svg, kindOf(svg), source, why);
 }
 
 /** Node IDs (sorted) and edges as "a|b" (sorted) read from a drawing as a diagram of `kind`. */

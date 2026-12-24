@@ -1,5 +1,6 @@
 /*
- * Reads an event model. In Mermaid 11.16 to 12.4, right under the svg:
+ * Reads an event model. In Mermaid 13 a frame's name is a <text> in the g.em-box, and a relation
+ * is followed by the polygon of its arrowhead. In Mermaid 11.16 to 12.4, right under the svg:
  *
  *   lane      g.em-swimlane, from the top: a rect and a <text> with its label
  *   frame     g.em-box, in the order written: a rect and a foreignObject whose HTML starts with
@@ -33,7 +34,7 @@ export function readEventModeling(svg: SVGSVGElement): DiagramMap | null {
   for (const g of ownElements<SVGGElement>(svg, 'g.em-box')) {
     const rect = g.querySelector<SVGRectElement>(':scope > rect');
     if (!rect) continue;
-    const name = g.querySelector('foreignObject b');
+    const name = g.querySelector('foreignObject b') ?? g.querySelector(':scope > text');
     const b = box(rect);
     const y = centre(b)[1];
     const lane = lanes.find((l) => y >= l.box.y0 && y <= l.box.y1);
@@ -60,7 +61,9 @@ export function readEventModeling(svg: SVGSVGElement): DiagramMap | null {
     }
     const from = (frames[a.index] as Part).key;
     const to = (frames[b.index] as Part).key;
-    links.push({ from, to, with: [path] });
+    const head = path.nextElementSibling;
+    const heads = head instanceof SVGPolygonElement && head.getAttribute('data-id') === path.getAttribute('data-id') ? [head] : [];
+    links.push({ from, to, with: [path, ...heads] });
     const points = pointsAlong(svg, path, 16, relations.length);
     edges.push({ from, to, get points() { return points(); }, box: box(path), element: path, markerStart: null, markerEnd: null });
   }

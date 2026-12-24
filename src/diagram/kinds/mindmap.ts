@@ -1,5 +1,8 @@
 /*
- * Reads a mindmap. In Mermaid 11.16 to 12.4 it is drawn with the renderer flowcharts use:
+ * Reads a mindmap. In Mermaid 13 a node is g.mindmap-node[data-id="n:<ID>"] in g.mindmap-nodes (in the
+ * order written, with text.mindmap-node-label for its text) and a branch is path[data-id="edge:n:<ID of
+ * the node it leads to>"] in g.mindmap-edges, which the source's parents are checked against. In Mermaid
+ * 11.16 to 12.4 it is drawn with the renderer flowcharts use:
  *
  *   node    g.mindmap-node#<svg>-node_<n> in g.nodes (g.node, or g.rough-node with look: handDrawn);
  *           n counts the nodes in the order written, from 0 (the root). It holds its shape (a
@@ -20,7 +23,7 @@
  * items follow the branches.
  */
 
-import { afterSvgId, boxer, distanceToBox, drawnText, keyOf, ownElements, partsMap, pointsAlong, quoted, unasked, type DiagramEdge, type DiagramMap, type Link, type Part, type Point, type Why } from './common.js';
+import { afterSvgId, boxer, type Box, distanceToBox, drawnText, keyOf, ownElements, partsMap, pointsAlong, quoted, unasked, type DiagramEdge, type DiagramMap, type Link, type Part, type Point, type Why } from './common.js';
 import { outlineOf, showsText, sourceLines } from './drawn.js';
 
 export interface WrittenNode {
@@ -91,20 +94,38 @@ export function writtenNodes(source: string): WrittenNode[] | null {
   return out;
 }
 
+/** Whether a branch starts or ends at the box of the node it branches from. */
+function leavesFrom(path: SVGPathElement | undefined, parent: Box): boolean {
+  if (!path) return false;
+  const length = path.getTotalLength();
+  return [0, length].some((at) => {
+    const p = path.getPointAtLength(at);
+    return distanceToBox(parent, [p.x, p.y]) < 4;
+  });
+}
+
 /** The shape of a node: the first element in it that is not its label or the line under it. */
 function shapeOf(node: SVGGElement): SVGGraphicsElement | null {
   for (const c of Array.from(node.children)) {
-    if (c instanceof SVGGraphicsElement && !c.classList.contains('label') && c.localName !== 'line') return c;
+    if (c instanceof SVGGraphicsElement && !c.classList.contains('label') && c.localName !== 'line' && c.localName !== 'text') return c;
   }
   return null;
+}
+
+function labelOf(g: Element | undefined): Element | null {
+  return g?.querySelector(':scope > g.label, :scope > text.mindmap-node-label') ?? null;
 }
 
 export function readMindmap(svg: SVGSVGElement, written: WrittenNode[] | null, why: Why = unasked): DiagramMap | null {
   const box = boxer(svg);
   const byNumber = new Map<number, SVGGElement>();
-  for (const g of ownElements<SVGGElement>(svg, 'g.nodes > g.mindmap-node')) {
-    const n = /^node_(\d+)$/.exec(afterSvgId(svg, g.id) ?? '')?.[1];
-    if (n !== undefined && !byNumber.has(Number(n))) byNumber.set(Number(n), g);
+  const named = ownElements<SVGGElement>(svg, 'g.mindmap-nodes > g.mindmap-node[data-id]');
+  named.forEach((g, n) => byNumber.set(n, g));
+  if (named.length === 0) {
+    for (const g of ownElements<SVGGElement>(svg, 'g.nodes > g.mindmap-node')) {
+      const n = /^node_(\d+)$/.exec(afterSvgId(svg, g.id) ?? '')?.[1];
+      if (n !== undefined && !byNumber.has(Number(n))) byNumber.set(Number(n), g);
+    }
   }
   const count = byNumber.size;
   if (count === 0 || [...byNumber.keys()].some((n) => n >= count)) return null;
@@ -117,6 +138,15 @@ export function readMindmap(svg: SVGSVGElement, written: WrittenNode[] | null, w
     const to = Number(m?.[2]);
     if (m && byNumber.has(from) && byNumber.has(to) && !branches.has(to)) branches.set(to, { path, from });
   }
+  if (named.length > 0) {
+    const drawn = new Map<string, SVGPathElement>();
+    for (const path of ownElements<SVGPathElement>(svg, 'g.mindmap-edges > path[data-id]')) drawn.set(path.getAttribute('data-id') ?? '', path);
+    named.forEach((g, n) => {
+      const path = drawn.get(`edge:${g.getAttribute('data-id') ?? ''}`);
+      const from = written?.[n]?.parent;
+      if (path && from !== undefined && from >= 0 && byNumber.has(from)) branches.set(n, { path, from });
+    });
+  }
   const labels = new Map<string, SVGGElement>();
   for (const l of ownElements<SVGGElement>(svg, 'g.edgeLabels > g.edgeLabel')) {
     const id = l.querySelector('[data-id]')?.getAttribute('data-id');
@@ -128,13 +158,13 @@ export function readMindmap(svg: SVGSVGElement, written: WrittenNode[] | null, w
   if (written.length !== count) return why(`the source is read as ${written.length} ${written.length === 1 ? 'node' : 'nodes'}, and Mermaid drew ${count}`);
   for (let n = 1; n < count; n++) {
     const from = branches.get(n)?.from;
-    if (from === (written[n] as WrittenNode).parent) continue;
-    const text = (k: number | undefined) => (k === undefined ? 'no node' : quoted(drawnText(byNumber.get(k)?.querySelector(':scope > g.label'))));
+    if (from === (written[n] as WrittenNode).parent && (named.length === 0 || leavesFrom(branches.get(n)?.path, box((byNumber.get(from as number) as SVGGElement))))) continue;
+    const text = (k: number | undefined) => (k === undefined ? 'no node' : quoted(drawnText(labelOf(byNumber.get(k)))));
     return why(`node #${n + 1} (${text(n)}) branches from ${text(from)} in the drawing, and from ${text((written[n] as WrittenNode).parent)} as the source is read`);
   }
   // As many nodes under the same nodes could still be other nodes: each must show the text written for it.
   for (let n = 0; n < count; n++) {
-    const shown = drawnText(byNumber.get(n)?.querySelector(':scope > g.label'));
+    const shown = drawnText(labelOf(byNumber.get(n)));
     const said = (written[n] as WrittenNode).text.replace(/\s+/g, ' ').trim();
     if (!showsText(shown, said)) return why(`node #${n + 1} shows ${quoted(shown)} in the drawing, and the source writes ${quoted(said)} for it`);
   }
@@ -145,7 +175,7 @@ export function readMindmap(svg: SVGSVGElement, written: WrittenNode[] | null, w
     const shape = shapeOf(g);
     const branch = branches.get(n);
     parts.push({
-      key: keyOf('node', n + 1), role: 'node', id: (written[n] as WrittenNode).id, text: drawnText(g.querySelector(':scope > g.label')) || null,
+      key: keyOf('node', n + 1), role: 'node', id: (written[n] as WrittenNode).id, text: drawnText(labelOf(g)) || null,
       number: n + 1, place: true, element: shape ?? g, box: box(g), outline: outlineOf(shape), with: [g],
       within: branch ? [keyOf('node', branch.from + 1)] : [],
     });

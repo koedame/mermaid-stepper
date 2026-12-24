@@ -1,8 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import type { Page } from '@playwright/test';
-import { test, expect, ROOT, waitForDone, type Site } from '../support/fixtures';
-import { scriptPage } from '../support/pages';
+import { test, expect, ROOT } from '../support/fixtures';
+import { playAll } from '../support/play-all';
 import { parse } from '../../../src/script/parse.js';
 
 /** The first line of a diagram, after the script lines, tells its kind. */
@@ -23,30 +22,6 @@ test('when the examples are listed, every kind drawn as nodes and edges has some
   const kinds = new Set(EXAMPLES.map((e) => GRAPH_KIND.exec(firstLine(e.source))![1]!.replace(/^graph$/, 'flowchart')));
   expect([...kinds].sort()).toEqual(['agentflow', 'block', 'classDiagram', 'erDiagram', 'flowchart', 'requirementDiagram', 'stateDiagram', 'swimlane', 'usecase']);
 });
-
-/** Plays every step of a drawn diagram to its end; what the page reported, and whether the drawing changed. */
-async function playAll(page: Page, site: Site, source: string) {
-  await site.open(scriptPage({ diagrams: [source], harness: true, init: { startOnLoad: false }, script: 'mermaid.run().then(() => { window.done = true; }, (e) => { window.failure = String(e); window.done = true; });' }));
-  await waitForDone(page);
-  return page.evaluate(() => {
-    const p = window.mermaidStepper.players[0];
-    if (!p) return null;
-    const svg = document.querySelector('#d1 svg')!;
-    p.goto(0, 0);
-    const before = svg.outerHTML;
-    const reached: number[] = [];
-    let changed = false;
-    for (let step = 1; step <= p.state.total; step++) {
-      for (const progress of [0, 0.5, 1]) {
-        p.goto(step, progress);
-        if (svg.outerHTML !== before) changed = true;
-      }
-      reached.push(p.state.step);
-    }
-    p.goto(0, 0);
-    return { errors: p.errors.map((e) => ({ kind: e.kind, line: e.line, message: e.message })), total: p.state.total, reached, changed };
-  });
-}
 
 for (const { where, source } of EXAMPLES) {
   test(`when ${where} is drawn by Mermaid 13 and every step of it is played to its end, the library reports no mistake other than spacing wide not being supported, has every step the script has, and the drawing changes`, async ({ page, site }) => {

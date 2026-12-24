@@ -1,6 +1,8 @@
 /*
  * Reads a C4 diagram (C4Context, C4Container, C4Component, C4Dynamic and C4Deployment, which
- * Mermaid draws alike). Right under the svg:
+ * Mermaid draws alike). In Mermaid 13 the svg holds g.c4-boundaries > g.c4-boundary[data-id=<alias>],
+ * g.c4-elements > g.c4-shape[data-id=<alias>] and g.c4-relations > g.c4-relation[data-id="<from>-><to>"]
+ * (its path.c4-rel, its marker and its g.edgeLabel), which are matched with the source by alias. Before it, right under the svg:
  *
  *   element   11.16: g.person-man (every kind of element has this class), with no id: a rect (two
  *             paths for a database or a queue), a <text> "<<type>>", an image for a person, a
@@ -32,7 +34,7 @@
  * ends are. Items follow the relations.
  */
 
-import { afterSvgId, boxer, distanceToBox, drawnText, endsOf, keyOf, partsMap, pointsAlong, quoted, unasked, union, type DiagramEdge, type DiagramMap, type Part, type Point, type Why } from './common.js';
+import { afterSvgId, boxer, distanceToBox, drawnText, endsOf, keyOf, ownElements, partsMap, pointsAlong, quoted, unasked, union, type DiagramEdge, type DiagramMap, type Part, type Point, type Why } from './common.js';
 import { outlineOf, sourceLines } from './drawn.js';
 
 const ELEMENT = /^(Person|System|SystemDb|SystemQueue|Container|ContainerDb|ContainerQueue|Component|ComponentDb|ComponentQueue)(_Ext)?$/;
@@ -328,7 +330,9 @@ export function readC4(svg: SVGSVGElement, read: C4Written | null, why: Why = un
   type Drawn = { g: SVGGElement; boundary: boolean; text: string; alias: string | null; outline: SVGGraphicsElement[] };
   const drawn: Drawn[] = [];
   const relationGroups: SVGGElement[] = [];
-  for (const g of Array.from(svg.children)) {
+  const groupOf = new Map<SVGGeometryElement, SVGGElement>();
+  const named = ownElements<SVGGElement>(svg, 'g.c4-boundaries > g.c4-boundary[data-id]').length + ownElements<SVGGElement>(svg, 'g.c4-elements > g.c4-shape[data-id]').length > 0;
+  for (const g of named ? [] : Array.from(svg.children)) {
     if (!(g instanceof SVGGElement)) continue;
     const kids = Array.from(g.children);
     if (g.classList.contains('person-man')) {
@@ -344,14 +348,31 @@ export function readC4(svg: SVGSVGElement, read: C4Written | null, why: Why = un
       relationGroups.push(g);
     }
   }
+  if (named) {
+    for (const g of ownElements<SVGGElement>(svg, 'g.c4-boundaries > g.c4-boundary[data-id]')) {
+      const rect = g.querySelector<SVGGraphicsElement>(':scope > rect');
+      drawn.push({ g, boundary: true, text: drawnText(g.querySelector(':scope > text.c4-boundary-label')), alias: g.getAttribute('data-id'), outline: rect ? [rect] : [] });
+    }
+    for (const g of ownElements<SVGGElement>(svg, 'g.c4-elements > g.c4-shape[data-id]')) {
+      const shapes = Array.from(g.children).filter((k): k is SVGGraphicsElement => ['rect', 'path', 'circle', 'ellipse'].includes(k.localName));
+      drawn.push({ g, boundary: false, text: drawnText(g.querySelector('text.c4-name')), alias: g.getAttribute('data-id'), outline: shapes });
+    }
+  }
   if (!drawn.some((d) => !d.boundary)) return null;
 
-  // The source must give what is drawn, in the order drawn.
+  // The source must give what is drawn, in the order drawn (in Mermaid 13, by alias).
   if (!read) return null;
   if (read.doubt !== null) return why(read.doubt);
-  if (read.things.length !== drawn.length) return why(`the source is read as ${read.things.length} ${read.things.length === 1 ? 'element or boundary' : 'elements and boundaries'} (an alias written again is one), and Mermaid drew ${drawn.length}`);
+  const written = new Map(read.things.map((t) => [t.alias, t]));
+  if (named) {
+    if (read.things.length !== drawn.length) return why(`the source is read as ${read.things.length} ${read.things.length === 1 ? 'element or boundary' : 'elements and boundaries'} (an alias written again is one), and Mermaid drew ${drawn.length}`);
+    for (const d of drawn) {
+      const t = written.get(d.alias ?? '');
+      if (!t || t.boundary !== d.boundary || !(drawnAs(t.label, d.text) || (t.alternative !== null && drawnAs(t.alternative, d.text)))) return why(`Mermaid drew ${quoted(d.alias ?? '')} (${quoted(d.text)}), which the source does not write so`);
+    }
+  } else if (read.things.length !== drawn.length) return why(`the source is read as ${read.things.length} ${read.things.length === 1 ? 'element or boundary' : 'elements and boundaries'} (an alias written again is one), and Mermaid drew ${drawn.length}`);
   const kind = (boundary: boolean) => (boundary ? 'boundary' : 'element');
-  for (const [i, t] of read.things.entries()) {
+  for (const [i, t] of (named ? [] : read.things).entries()) {
     const d = drawn[i] as Drawn;
     if (t.boundary === d.boundary && (drawnAs(t.label, d.text) || (t.alternative !== null && drawnAs(t.alternative, d.text))) && (d.alias === null || d.alias === t.alias)) continue;
     return why(`Mermaid drew the ${kind(d.boundary)} ${d.alias === null ? quoted(d.text) : `${quoted(d.alias)} (${quoted(d.text)})`} where the source, read in the order Mermaid draws, has the ${kind(t.boundary)} ${quoted(t.alias)} (${quoted(t.label)})`);
@@ -359,7 +380,7 @@ export function readC4(svg: SVGSVGElement, read: C4Written | null, why: Why = un
 
   // Elements and boundaries in the order written.
   const counts = { element: 0, boundary: 0 };
-  const order = drawn.map((d, i) => ({ d, t: read.things[i] as Written })).sort((a, b) => a.t.index - b.t.index);
+  const order = drawn.map((d, i) => ({ d, t: (named ? written.get(d.alias ?? '') : read.things[i]) as Written })).sort((a, b) => a.t.index - b.t.index);
   const parts: Part[] = order.map(({ d, t }) => {
     const role = d.boundary ? 'boundary' : 'element';
     return {
@@ -375,7 +396,18 @@ export function readC4(svg: SVGSVGElement, read: C4Written | null, why: Why = un
 
   // Relations: each line or path, with the texts after it (its label, its technology).
   const lines: { line: SVGGeometryElement; texts: SVGTextElement[] }[] = [];
-  for (const g of relationGroups) {
+  if (named) {
+    const byEnds = new Map<string, SVGGElement>();
+    for (const g of ownElements<SVGGElement>(svg, 'g.c4-relations > g.c4-relation[data-id]')) byEnds.set(g.getAttribute('data-id') ?? '', g);
+    for (const [from, to] of read.relations) {
+      const g = byEnds.get(`${from}->${to}`);
+      const line = g?.querySelector<SVGGeometryElement>(':scope > path.c4-rel');
+      if (!g || !line) continue;
+      groupOf.set(line, g);
+      lines.push({ line, texts: Array.from(g.querySelectorAll<SVGTextElement>(':scope > g.edgeLabel text')) });
+    }
+  }
+  for (const g of named ? [] : relationGroups) {
     for (const k of Array.from(g.children)) {
       if (k instanceof SVGLineElement || k instanceof SVGPathElement) lines.push({ line: k, texts: [] });
       else if (k instanceof SVGTextElement && lines.length > 0) (lines[lines.length - 1] as { texts: SVGTextElement[] }).texts.push(k);
@@ -390,9 +422,11 @@ export function readC4(svg: SVGSVGElement, read: C4Written | null, why: Why = un
     const to = byAlias.get(toAlias);
     if (!from || !to) return why(`a relation of the source ends at ${quoted(from ? toAlias : fromAlias)}, which is not an element or a boundary Mermaid drew`);
     const key = keyOf('relation', k + 1);
+    const group = groupOf.get(line);
+    const label = group ? texts[0]?.querySelector('tspan') ?? texts[0] : texts[0];
     relations.push({
-      key, role: 'relation', id: null, text: drawnText(texts[0]) || null, number: k + 1, place: false,
-      element: line, box: union([line, ...texts].map(box)), outline: [line], with: [line, ...texts], within: from === to ? [from.key] : [from.key, to.key],
+      key, role: 'relation', id: null, text: drawnText(label) || null, number: k + 1, place: false,
+      element: line, box: union([line, ...texts].map(box)), outline: [line], with: group ? [group] : [line, ...texts], within: from === to ? [from.key] : [from.key, to.key],
     });
     if (from === to || !from.place || !to.place) continue;
     // Mermaid draws a relation from the part it starts at; read it the other way if a version does not.
