@@ -4,8 +4,7 @@ import { kindExample } from '../support/examples';
 
 const READABLE_KINDS = ['cynefin', 'ishikawa', 'packet', 'quadrant', 'radar', 'wardley', 'xychart'] as const;
 
-/** A kind Mermaid 13 draws that is not read yet; change it to another unread kind once this one is read. */
-const UNREAD = kindExample('sequence');
+const UNREAD = 'timeline\n  title Nothing yet\n  %% @step Go\n  %% @do focus "x"';
 
 const RUN = 'mermaid.run().then(() => { window.done = true; }, (e) => { window.failure = String(e); window.done = true; });';
 
@@ -80,7 +79,7 @@ test('when a module page installs mermaid-stepper on Mermaid 13 and runs it, the
   await expect(page.locator(controls('d1'))).toHaveCount(1);
 });
 
-test('when a kind that is not read yet is drawn with Mermaid 13, it stays as drawn, the list of mistakes names the version, and one warning names it too', async ({ page, site }) => {
+test('when a drawing with nothing in it to read is drawn with Mermaid 13, it stays as drawn, the list of mistakes names the version, and one warning names it too', async ({ page, site }) => {
   await site.open(scriptPage({ diagrams: [UNREAD], harness: true, init: { startOnLoad: false }, script: RUN }));
   await waitForDone(page);
   await expect(page.locator(controls('d1'))).toHaveCount(0);

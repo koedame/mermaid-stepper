@@ -1,5 +1,7 @@
 /*
- * Reads a git graph. In Mermaid 11.16 to 12.4 (left to right, or top to bottom with `TB:`/`BT:`):
+ * Reads a git graph. In Mermaid 13 a branch is g.branch-lane (its line, rect.branchLabelBkg and g.branchLabel), a
+ * commit is g.commit-bullet[data-id=<ID>] holding its shapes, and its label and tags in g.commit-labels carry
+ * the same data-id. In Mermaid 11.16 to 12.4 (left to right, or top to bottom with `TB:`/`BT:`):
  *
  *   branch   line.branch, then rect.branchLabelBkg and g.branchLabel with its name, in the order
  *            of the branches (their classes number them modulo 8, so the order drawn is used).
@@ -39,7 +41,14 @@ export function readGitGraph(svg: SVGSVGElement): DiagramMap | null {
 
   // Branches: each line with the label background and the label after it.
   const branches: Part[] = [];
-  for (const line of ownElements<SVGLineElement>(svg, 'line.branch')) {
+  for (const lane of ownElements<SVGGElement>(svg, 'g.branch-lane')) {
+    const line = lane.querySelector<SVGLineElement>(':scope > line.branch');
+    if (!line) continue;
+    const bkg = lane.querySelector<SVGGraphicsElement>(':scope > rect.branchLabelBkg');
+    const name = drawnText(lane.querySelector(':scope > g.branchLabel text'));
+    branches.push({ key: keyOf('branch', branches.length + 1), role: 'branch', id: null, text: name || null, number: null, place: false, element: line, box: union((bkg ? [line, bkg] : [line]).map(box)), outline: bkg ? [line, bkg] : [line], with: [lane], within: [] });
+  }
+  for (const line of branches.length > 0 ? [] : ownElements<SVGLineElement>(svg, 'line.branch')) {
     const with_: SVGGraphicsElement[] = [line];
     for (let e = line.nextElementSibling; e && !(e instanceof SVGLineElement && e.classList.contains('branch')); e = e.nextElementSibling) {
       if (e.classList.contains('branchLabelBkg') || e.classList.contains('branchLabel')) with_.push(e as SVGGraphicsElement);
@@ -55,9 +64,18 @@ export function readGitGraph(svg: SVGSVGElement): DiagramMap | null {
   // Commits: the shapes with the same ID, in the order drawn.
   const commits: Part[] = [];
   const byId = new Map<string, Part>();
-  const bullets = ownElements<SVGGElement>(svg, 'g.commit-bullets').find((g) => g.childElementCount > 0);
-  if (!bullets) return null;
-  for (const s of Array.from(bullets.children) as SVGGraphicsElement[]) {
+  const drawn = ownElements<SVGGElement>(svg, 'g.commit-bullet[data-id]');
+  for (const g of drawn) {
+    const id = g.getAttribute('data-id') ?? '';
+    const shape = g.querySelector<SVGGraphicsElement>(':scope > .commit');
+    if (id === '' || !shape || byId.has(id)) continue;
+    const c: Part = { key: '', role: 'commit', id: AUTO_ID.test(id) ? null : id, text: null, number: 0, place: true, element: shape, box: box(shape), outline: [shape], with: [g], within: [] };
+    byId.set(id, c);
+    commits.push(c);
+  }
+  const bullets = drawn.length > 0 ? null : ownElements<SVGGElement>(svg, 'g.commit-bullets').find((g) => g.childElementCount > 0);
+  if (!bullets && drawn.length === 0) return null;
+  for (const s of bullets ? (Array.from(bullets.children) as SVGGraphicsElement[]) : []) {
     const id = commitIdOf(s);
     if (id === null) continue;
     let c = byId.get(id);
@@ -111,6 +129,13 @@ export function readGitGraph(svg: SVGSVGElement): DiagramMap | null {
       tag = [];
     };
     for (const e of Array.from(labels.children) as SVGGraphicsElement[]) {
+      const own = byId.get(e.getAttribute('data-id') ?? '');
+      if (own && drawn.length > 0) {
+        const text = drawnText(e.querySelector('text.commit-label'));
+        if (text !== '' && !e.classList.contains('tag-label')) own.text = AUTO_ID.test(text) ? null : text;
+        own.with.push(e);
+        continue;
+      }
       if (e.classList.contains('tag-label-bkg')) closeTag();
       if (e.classList.contains('tag-label-bkg') || e.classList.contains('tag-hole') || e.classList.contains('tag-label')) {
         tag.push(e);

@@ -1,5 +1,5 @@
 /*
- * Reads a timeline. In Mermaid 11.16 to 12.4 each node is a <g> right under the svg, in the order
+ * Reads a timeline. In Mermaid 13 a section is the g.timeline-node itself, right under the svg. In Mermaid 11.16 to 12.4 each node is a <g> right under the svg, in the order
  * written, holding g.timeline-node with path#<svg>-node-<n> (n counts sections, time points and
  * events together, from 0) and its text (one <tspan> per wrapped line):
  *
@@ -31,16 +31,19 @@ export function readTimeline(svg: SVGSVGElement): DiagramMap | null {
       if (upright && last !== null && last === point && last.with.length === 1) last.with.push(g);
       continue;
     }
-    const node = g.querySelector<SVGGElement>(':scope > g.timeline-node');
+    const node = g.classList.contains('timeline-node') ? g : g.querySelector<SVGGElement>(':scope > g.timeline-node');
     const bkg = node?.querySelector<SVGGraphicsElement>('path.node-bkg');
     if (!node || !bkg) continue;
     const role = g.classList.contains('taskWrapper') ? 'point' : g.classList.contains('eventWrapper') ? 'event' : 'section';
     const list = byRole[role];
     const n = list.length + 1;
-    const within = role === 'event' ? (point ? [point.key] : []) : role === 'point' && section ? [section.key] : [];
+    // Mermaid 13 draws every section before the time points: a time point is in the section whose span holds it.
+    const b = box(bkg);
+    const held = g.hasAttribute('data-id') ? byRole.section.find((p) => p.box.x0 <= b.x0 + 1 && b.x1 <= p.box.x1 + 1) : section;
+    const within = role === 'event' ? (point ? [point.key] : []) : role === 'point' && held ? [held.key] : [];
     const part: Part = {
       key: keyOf(role, n), role: role === 'point' ? 'time point' : role, id: null, text: drawnText(node.querySelector('text')) || null,
-      number: role === 'point' ? n : null, place: role === 'point', element: bkg, box: box(bkg), outline: [bkg], with: [g], within,
+      number: role === 'point' ? n : null, place: role === 'point', element: bkg, box: b, outline: [bkg], with: [g], within,
     };
     list.push(part);
     if (role === 'section') section = part;

@@ -1,5 +1,8 @@
 /*
- * Reads a sequence diagram. In Mermaid 11.16 to 12.4 it is drawn as:
+ * Reads a sequence diagram. Mermaid 13 draws g.participant[data-id] (the life line line.actor-line,
+ * g.actor-top and g.actor-bottom in it), g.message[data-id="m:<from>><to>"] (its text.messageText,
+ * its line or path, the arrowhead and the number's circle and text in it), g.fragment (loop, alt…)
+ * and g.notes > g; the other kinds of part are drawn as below. In Mermaid 11.16 to 12.4 it is drawn as:
  *
  *   participant  [data-et=participant][data-id=<ID>] (the top box; a <g>, or g.actor-man for the
  *                figures), its life line line[data-et=life-line][data-id=<ID>], and, when actors are
@@ -23,6 +26,18 @@
 
 import { boxer, centre, drawnText, endsOf, keyOf, ownElements, partsMap, pointsAlong, shapesIn, sortBy, union, type Box, type DiagramMap, type Part, type Point, type Ride, type Rides } from './common.js';
 import { sourceLines } from './drawn.js';
+
+/** The two ends of a message of Mermaid 13, from its data-id ("m:B>A", "m:B>A#2"): the sender and the receiver, as the participants it names are known. */
+function endsNamed(dataId: string | null, known: (id: string) => boolean): [string, string] | null {
+  const m = /^m:(.*?)(?:#\d+)?$/s.exec(dataId ?? '');
+  if (!m) return null;
+  const text = m[1] as string;
+  for (let at = text.indexOf('>'); at >= 0; at = text.indexOf('>', at + 1)) {
+    const [from, to] = [text.slice(0, at), text.slice(at + 1)];
+    if (known(from) && known(to)) return [from, to];
+  }
+  return null;
+}
 
 const isMessageText = (e: Element | null): boolean => e instanceof SVGTextElement && e.classList.contains('messageText');
 
@@ -84,7 +99,7 @@ function litWithRides(svg: SVGSVGElement, box: (el: SVGGraphicsElement) => Box, 
     return key;
   };
   const frames: FrameOf[] = [];
-  for (const g of ownElements<SVGGElement>(svg, 'g[data-et="control-structure"]')) {
+  for (const g of ownElements<SVGGElement>(svg, 'g[data-et="control-structure"], g.fragment')) {
     const lines = shapesIn(g, 'line.loopLine');
     if (lines.length < 4) continue;
     const boxes = lines.map(box);
@@ -199,7 +214,7 @@ function litWithRides(svg: SVGSVGElement, box: (el: SVGGraphicsElement) => Box, 
 export function readSequence(svg: SVGSVGElement, written: string[][] | null): DiagramMap | null {
   const box = boxer(svg);
   const lifeLines = new Map<string, SVGLineElement>();
-  for (const l of ownElements<SVGLineElement>(svg, 'line[data-et="life-line"]')) {
+  for (const l of ownElements<SVGLineElement>(svg, 'line[data-et="life-line"], g.participant > line.actor-line')) {
     const id = l.getAttribute('data-id');
     if (id !== null && !lifeLines.has(id)) lifeLines.set(id, l);
   }
@@ -211,15 +226,17 @@ export function readSequence(svg: SVGSVGElement, written: string[][] | null): Di
   // Participants: the top boxes, numbered left to right (the order they are declared or first used).
   const participants: Part[] = [];
   const seen = new Set<string>();
-  for (const g of ownElements<SVGGraphicsElement>(svg, '[data-et="participant"]')) {
+  for (const g of ownElements<SVGGraphicsElement>(svg, '[data-et="participant"], g.participant[data-id]')) {
     const id = g.getAttribute('data-id');
     if (id === null || seen.has(id)) continue;
     seen.add(id);
-    const label = Array.from(g.querySelectorAll('text')).filter((t) => !t.closest('foreignObject'));
+    const holdsAll = g.classList.contains('participant');
+    const top = holdsAll ? g.querySelector<SVGGraphicsElement>(':scope > .actor-top') ?? g : g;
+    const label = Array.from(top.querySelectorAll('text')).filter((t) => !t.closest('foreignObject'));
     const life = lifeLines.get(id);
     participants.push({
       key: '', role: 'participant', id, text: label.map((t) => drawnText(t)).filter((t) => t !== '').join(' ') || null, number: null, place: false,
-      element: g, box: box(g), outline: shapesIn(g, 'rect, path, circle, line, polygon').filter((s) => !s.closest('text')), with: life ? [g, life] : [g], within: [],
+      element: top, box: box(top), outline: shapesIn(g, 'rect, path, circle, line, polygon').filter((s) => !s.closest('text') && !s.classList.contains('actor-line')), with: life && !holdsAll ? [g, life] : [g], within: [],
     });
   }
   if (participants.length === 0) return null;
@@ -238,7 +255,7 @@ export function readSequence(svg: SVGSVGElement, written: string[][] | null): Di
     return best;
   };
   for (const b of ownElements<SVGGraphicsElement>(svg, '.actor-bottom')) {
-    if (b.parentElement?.closest('.actor-bottom')) continue;
+    if (b.parentElement?.closest('.actor-bottom') || b.closest('g.participant')) continue;
     const holder = b.parentElement instanceof SVGGElement && b.parentNode?.parentNode === svg ? b.parentElement : b;
     const named = b.getAttribute('name');
     const p = (named !== null ? byId.get(named) : null) ?? byX(centre(box(holder))[0]);
@@ -264,17 +281,29 @@ export function readSequence(svg: SVGSVGElement, written: string[][] | null): Di
   }
   const rides = new Map<string, Ride>();
   const among = ownElements(svg, '[data-et="message"]').length;
-  for (const m of ownElements<SVGGeometryElement>(svg, '[data-et="message"]')) {
+  const known = (id: string): boolean => byId.has(id);
+  for (const m of ownElements<SVGGeometryElement>(svg, '[data-et="message"], g.message > :is(line, path)[class^="messageLine"]')) {
+    const holder = m.parentElement instanceof SVGGElement && m.parentElement.classList.contains('message') ? m.parentElement : null;
     const texts: SVGTextElement[] = [];
-    for (let e = m.previousElementSibling; isMessageText(e); e = e?.previousElementSibling ?? null) texts.unshift(e as SVGTextElement);
-    const parts: SVGGraphicsElement[] = [m, ...texts];
-    for (let e = m.nextElementSibling; e; e = e.nextElementSibling) {
-      const numberMark = e instanceof SVGLineElement && !e.hasAttribute('data-et') && /sequencenumber/.test(e.getAttribute('marker-start') ?? '');
-      const numberText = e instanceof SVGTextElement && e.classList.contains('sequenceNumber');
-      if (!numberMark && !numberText) break;
-      parts.push(e as SVGGraphicsElement);
+    const parts: SVGGraphicsElement[] = [m];
+    let named: [string, string] | null = null;
+    if (holder) {
+      texts.push(...Array.from(holder.querySelectorAll<SVGTextElement>(':scope > text.messageText')));
+      parts.push(...(Array.from(holder.children) as SVGGraphicsElement[]).filter((e) => e !== m));
+      named = endsNamed(holder.getAttribute('data-id'), known);
+    } else {
+      for (let e = m.previousElementSibling; isMessageText(e); e = e?.previousElementSibling ?? null) texts.unshift(e as SVGTextElement);
+      parts.push(...texts);
+      for (let e = m.nextElementSibling; e; e = e.nextElementSibling) {
+        const numberMark = e instanceof SVGLineElement && !e.hasAttribute('data-et') && /sequencenumber/.test(e.getAttribute('marker-start') ?? '');
+        const numberText = e instanceof SVGTextElement && e.classList.contains('sequenceNumber');
+        if (!numberMark && !numberText) break;
+        parts.push(e as SVGGraphicsElement);
+      }
     }
-    const ends = [m.getAttribute('data-from'), m.getAttribute('data-to')].map((id) => (id === null ? undefined : byId.get(id)?.key)).filter((k): k is string => k !== undefined);
+    const fromId = named ? named[0] : m.getAttribute('data-from');
+    const toId = named ? named[1] : m.getAttribute('data-to');
+    const ends = [fromId, toId].map((id) => (id === null ? undefined : byId.get(id)?.key)).filter((k): k is string => k !== undefined);
     // The round mark of its number (autonumber) is drawn on the line: the outline goes round it.
     const clear = parts.filter((e) => e instanceof SVGTextElement && e.classList.contains('sequenceNumber')).map((t) => {
       const b = box(t);
@@ -285,8 +314,8 @@ export function readSequence(svg: SVGSVGElement, written: string[][] | null): Di
     const n = messages.length + 1;
     const key = keyOf('message', n);
     // An item rides it when both its participants are known and its two ends can be measured.
-    const sender = byId.get(m.getAttribute('data-from') ?? '');
-    const receiver = byId.get(m.getAttribute('data-to') ?? '');
+    const sender = byId.get(fromId ?? '');
+    const receiver = byId.get(toId ?? '');
     const [start, end] = endsOf(svg, m);
     if (sender && receiver && start && end) {
       const rest: Point = [lives.get(receiver.key) ?? end[0], end[1]];
@@ -308,7 +337,7 @@ export function readSequence(svg: SVGSVGElement, written: string[][] | null): Di
   for (const [key, keys] of lit.holders(asked)) holders.set(key, keys);
 
   // Notes, in the order written, each drawn while the participants it is beside or over are.
-  const drawnNotes = ownElements<SVGGElement>(svg, 'g[data-et="note"]');
+  const drawnNotes = ownElements<SVGGElement>(svg, 'g[data-et="note"], g.notes > g');
   const beside = written !== null && written.length === drawnNotes.length ? written : null;
   const notes: Part[] = drawnNotes.map((g, k) => {
     const b = box(g);
