@@ -93,7 +93,8 @@ test('when another script on the page has added an enumerable property to Object
   expect(r).toEqual({ withAttribute: 0, pwned: null });
 });
 
-test('when a label holds SVG that looks like nodes, an edge and an arrowhead, the library reads only Mermaid\'s own nodes and edges', async ({ page, site }) => {
+test('when a label holds SVG that looks like nodes, an edge and an arrowhead, the library reads only Mermaid\'s own nodes and edges', async ({ page, site, mermaid }) => {
+  if (mermaid === 'mermaid-13') site.expectProblems([expect.stringMatching(/^warning: mermaid: HTML in labels is not rendered/)]);
   const marker = 'mk}*{outline:9px solid red}body{display:none}a{';
   const fake = `<svg width='240' height='40'><g class='node' id='flowchart-F1-0'><rect x='0' y='10' width='20' height='20'/></g><g class='node' id='flowchart-F2-0'><rect x='200' y='10' width='20' height='20'/></g><path id='fe' data-edge='true' d='M20,20 L200,20' stroke='black' marker-end='url(#${marker})'/><marker id='${marker}' viewBox='0 0 10 10' refX='5' refY='5'><path d='M0,0 L10,5 L0,10z'/></marker></svg>`;
   const source = ['flowchart LR', `  A["${fake}"] --> B`, '  %% @item t at=F1', '  %% @step s', '  %% @do t -> F2', '  %% @do X A -> B'].join('\n');
@@ -116,3 +117,28 @@ test('when a label holds SVG that looks like nodes, an edge and an arrowhead, th
   expect(r.copiedMarkers).toBe(0);
   expect(r.body).toBe('block');
 });
+
+for (const level of ['strict', 'loose'] as const) {
+  test(`when the labels of a pie chart hold HTML and javascript: links and a value event has Mermaid draw it again with securityLevel ${level}, no script runs and the new drawing holds no img, script or a element or event attribute`, async ({ page, site, mermaid }) => {
+    if (mermaid === 'mermaid-13') site.expectProblems([expect.stringMatching(/^warning: mermaid: HTML in labels is not rendered/)]);
+    const source = ['pie showData title <img src=x onerror=window.pwned=1>', `  "<img src=x onerror=window.pwned=2>" : 46`, `  "<a href='javascript:window.pwned=3'>go</a>" : 21`, '  "<script>window.pwned=4</script>" : 18', '  "Plain" : 7', '  %% @step Change', '  %% @do value "Plain" 12'].join('\n');
+    await site.open(scriptPage({ diagrams: [source], init: { startOnLoad: false, securityLevel: level }, script: 'mermaid.run().then(() => { window.done = true; });' }));
+    await page.waitForSelector('#d1 .ms-player[data-ms-values="ready"]', { state: 'attached' });
+    await page.evaluate(() => window.mermaidStepper.players[0]!.goto(1, 1));
+    await page.waitForLoadState('networkidle');
+    const drawn = await page.evaluate(() => {
+      const svg = document.querySelector('#d1 .ms-player svg') as SVGSVGElement;
+      const all = Array.from(svg.querySelectorAll('*'));
+      return {
+        pwned: window.pwned ?? null,
+        tags: all.filter((el) => ['img', 'script', 'a', 'iframe'].includes(el.localName)).length,
+        handlers: all.filter((el) => el.getAttributeNames().some((a) => a.toLowerCase().startsWith('on'))).length,
+        errors: window.mermaidStepper.players[0]!.errors.map((e) => e.kind),
+        text: svg.textContent ?? '',
+      };
+    });
+    expect(drawn).toMatchObject({ pwned: null, tags: 0, handlers: 0, errors: [] });
+    expect(drawn.text).toContain('12');
+    expect(site.blocked).toEqual([]);
+  });
+}
