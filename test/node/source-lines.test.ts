@@ -34,6 +34,13 @@ describe('the lines of a source', () => {
   });
 });
 
+describe('the front matter before the lines of a source', () => {
+  test('when the front matter is indented, it is left out and the lines keep their numbers', () => {
+    const read = sourceLines(['  ---', '  title: T', '  ---', 'pie', '  "a" : 1'].join('\n'), /^pie\b/);
+    expect(read).toEqual([{ text: '  "a" : 1', line: 5 }]);
+  });
+});
+
 describe('the notes of a sequence diagram', () => {
   test('when notes are written beside or over participants, each lists them in the order written', () => {
     expect(notesWritten(['sequenceDiagram', '  A->>B: hi', '  Note right of C: by C', '  note over A, B : both', '  NOTE LEFT OF  B:x', '  Note over A', '  %% Note over Z: a comment'].join('\n'))).toEqual([['C'], ['A', 'B'], ['B']]);

@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: some diagrams that Mermaid draws were not read, so they stayed static and `parse()` returned no script for them: a source with indented front matter (its closing `---` indented as the opening one), `ishikawa` written in another case (`Ishikawa`), and the word of the diagram type on the same line as a `%%{…}%%` directive.
+- Fixed: the direction of a state, class or ER diagram could be read as top to bottom although Mermaid draws it otherwise, when a brace stood in the middle or at the end of a line (`string a }`), in text (a label, a note, a quoted name, an accessibility description) or when the `direction` line followed a directive on its line. A brace now counts wherever it opens or closes a block, and not in text or at the end of an ER relationship. The limit on the size of the script file is raised from 240 KB to 248 KB.
+
 ## 0.7.0 (2026-12-28)
 
 - Added: Mermaid 13 (tested with 13.0.0). mermaid-stepper attaches through the extension entry Mermaid 13 provides (`globalThis.mermaidPlugins` for the `<script>` file, `registerPlugins` for the ES module) instead of wrapping `run()` and `init()`, so a diagram drawn at page load (`startOnLoad`) gets its controls too. Every type that can be animated is read, so `focus`, `hide`, `show`, `->` items and the other events work on them as they do with Mermaid 11 and 12. Mermaid 13 draws many of them with `data-id` and `data-ast` instead of `id` attributes, and the reading follows that; the reading with Mermaid 11 and 12 is unchanged. `spacing wide` cannot be applied through the extension, so with Mermaid 13 it is listed as a mistake (`bad-value`) instead of being ignored silently. Mermaid 11 and 12 are attached as before. The peer dependency range does not include Mermaid 13 yet. Mermaid 13 draws `securityLevel: 'sandbox'` as `strict`, so diagrams that stay static with Mermaid 11 and 12 under that level get the controls there. The limit on the size of the script file is raised from 232 KB to 240 KB.

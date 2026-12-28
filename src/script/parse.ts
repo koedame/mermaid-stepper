@@ -21,6 +21,7 @@ import { DIRECTIVES, EFFECTS, isOneOf } from './vocabulary.js';
 import { COLON_WORDS, KIND_WORDS, KINDS, kindOfWord, syntaxOf, type KindSyntax } from './kinds.js';
 import { isMistake, Words, type NameMistake } from './parts.js';
 import { dropBackground } from './background.js';
+import { diagramLines, frontMatterEnd, frontMatterIndent, withoutDescriptions, type SourceLine } from './preprocess.js';
 
 /**
  * A line that is a script directive: `%% @word rest`, indented or not. The `s` flag lets the rest
@@ -56,9 +57,10 @@ function scriptWords(lines: string[]): { scripted: boolean; unknown: ScriptError
   const unknown: ScriptError[] = [];
   let scripted = false;
   const frontMatter = frontMatterEnd(lines);
+  const indent = frontMatterIndent(lines) ?? '';
   lines.forEach((text, i) => {
     // In the front matter, only a script line at the start of a line is taken as one (and listed as a mistake).
-    if (i <= frontMatter && !FRONT_MATTER_SCRIPT.test(text)) return;
+    if (i <= frontMatter && !breaksYaml(text, indent)) return;
     const word = (DIRECTIVE_LINE.exec(text) ?? (COMMENT_LINE.test(text) ? null : TRAILING_WORD.exec(text)))?.[1];
     if (word === undefined) return;
     if (isOneOf(DIRECTIVES, word)) scripted = true;
@@ -88,8 +90,8 @@ export function parse(source: string): ParseResult {
   const words = scriptWords(lines);
   if (!words.scripted) return { script: null, errors: words.unknown };
   const errors = lint(lines);
-  if (FRONT_MATTER_LINE.test(lines[0] ?? '') && frontMatterEnd(lines) < 0) {
-    errors.push({ kind: 'unsupported-diagram', line: 1, message: 'The front matter that starts here has no closing "---" line at the start of a line, with the diagram after it, so Mermaid cannot read the diagram' });
+  if (frontMatterIndent(lines) !== null && frontMatterEnd(lines) < 0) {
+    errors.push({ kind: 'unsupported-diagram', line: 1, message: 'The front matter that starts here has no closing "---" line indented as the opening one, with the diagram after it, so Mermaid cannot read the diagram' });
     return { script: null, errors: sortErrors(errors) };
   }
   const header = readHeader(lines);
@@ -97,7 +99,9 @@ export function parse(source: string): ParseResult {
     errors.push({
       kind: 'unsupported-diagram',
       line: null,
-      message: `"${header.word}" diagrams cannot be animated; only ${KIND_NAMES} can`,
+      message: header.word === ''
+        ? 'No diagram is left once the front matter, "%%{…}%%" directives and comments are taken out (a "%%{" with no "}%%" takes the rest of the source)'
+        : `"${header.word}" diagrams cannot be animated; only ${KIND_NAMES} can`,
     });
     return { script: null, errors: sortErrors(errors) };
   }
@@ -121,21 +125,12 @@ export function sortErrors(errors: ScriptError[]): ScriptError[] {
     .map(({ e }) => e);
 }
 
-/** A line that opens or closes the front matter: "---" at the start of the line, and nothing after it but spaces. */
-const FRONT_MATTER_LINE = /^---\s*$/;
 /** A script line at the start of a line, which Mermaid cannot read as YAML. */
 const FRONT_MATTER_SCRIPT = /^%%\s*@/;
 
-/**
- * The index of the line that closes the front matter at the top of a source (`---` … `---`), or
- * -1 when the source has none, read as Mermaid reads it: the first line is "---", and the front
- * matter ends at the next line that is "---" at its start (one in a YAML block, indented, does not
- * end it), with more lines after it. Mermaid reads the lines between as YAML.
- */
-export function frontMatterEnd(lines: string[]): number {
-  if (!FRONT_MATTER_LINE.test(lines[0] ?? '')) return -1;
-  for (let k = 1; k < lines.length - 1; k++) if (FRONT_MATTER_LINE.test(lines[k] ?? '')) return k;
-  return -1;
+/** Whether a line of the front matter is a script line in the YAML Mermaid reads: the indentation of the opening "---" is taken off each line that has it. */
+function breaksYaml(text: string, indent: string): boolean {
+  return FRONT_MATTER_SCRIPT.test(text.startsWith(indent) ? text.slice(indent.length) : text);
 }
 
 /**
@@ -145,6 +140,7 @@ export function frontMatterEnd(lines: string[]): number {
 function lint(lines: string[]): ScriptError[] {
   const errors: ScriptError[] = [];
   const frontMatter = frontMatterEnd(lines);
+  const indent = frontMatterIndent(lines) ?? '';
   const header = readHeader(lines);
   // An event modeling diagram: Mermaid 12 draws the lines inside a `data … { … }` block, comments too.
   const dataBlocks = header.word === 'eventmodeling';
@@ -170,7 +166,7 @@ function lint(lines: string[]): ScriptError[] {
       errors.push({ kind: 'bare-comment', line, message: 'Mermaid reads a line with only "%%" as diagram code in some diagrams (a node called "%%" in a flowchart, a failure in an ER diagram); write some text after it or remove it' });
     } else if (i <= frontMatter) {
       // YAML, not script: "%% @" in a comment, a quoted value or an indented line is text Mermaid can read.
-      if (FRONT_MATTER_SCRIPT.test(text)) {
+      if (breaksYaml(text, indent)) {
         errors.push({ kind: 'script-in-front-matter', line, message: 'Mermaid reads the front matter as YAML and cannot read a line that starts with "%%"; move the script line below the closing "---"' });
       }
     } else if (agentflow && AGENTFLOW_UNSPACED.test(text)) {
@@ -221,8 +217,13 @@ interface Header {
   line: number;
 }
 
+/** A first word as a pattern: each letter in both cases where Mermaid takes the word in any case. */
+function wordPattern(word: string): string {
+  return kindOfWord(word)?.anyCase ? word.replace(/[a-z]/gi, (c) => `[${c.toLowerCase()}${c.toUpperCase()}]`) : word;
+}
+
 /** The first words of the kinds that can be animated, longest first, so that `stateDiagram-v2` is not read as `stateDiagram`. They are letters, digits and "-", which a pattern takes as they are. */
-const KIND = new RegExp(`^(${[...KIND_WORDS].sort((a, b) => b.length - a.length).map((w) => (COLON_WORDS.includes(w) ? `${w}(?=[\\s;:]|$)` : `${w}(?=[\\s;]|$)`)).join('|')})[^\\S\\n]*(TB|TD|BT|LR|RL)?`);
+const KIND = new RegExp(`^(${[...KIND_WORDS].sort((a, b) => b.length - a.length).map((w) => (COLON_WORDS.includes(w) ? `${wordPattern(w)}(?=[\\s;:]|$)` : `${wordPattern(w)}(?=[\\s;]|$)`)).join('|')})[^\\S\\n]*(TB|TD|BT|LR|RL)?`);
 const DIRECTION = /^direction\s+(TB|TD|BT|LR|RL)\b/;
 /** The kinds named in the mistake for a diagram that cannot be animated. */
 const KIND_NAMES = KINDS.map((k) => k.words.join(' / ')).join(', ');
@@ -238,30 +239,31 @@ export function diagramWord(source: string): string {
 }
 
 /**
- * Reads the diagram type and direction. Skips the front matter, directives (`%%{…}%%`),
- * comments and blank lines before the first line of the diagram.
+ * Reads the diagram type and direction from the first line Mermaid reads as the diagram: what is
+ * left after the front matter, the directives (`%%{…}%%`, which may share a line with it), comments
+ * and blank lines.
  */
 function readHeader(lines: string[]): Header {
-  let i = 0;
-  const at = (k: number) => (lines[k] ?? '').trim();
-  const end = frontMatterEnd(lines);
-  if (end >= 0) i = end + 1;
-  for (; i < lines.length; i++) {
-    const t = at(i);
-    if (t === '') continue;
+  const body = diagramLines(lines);
+  let at = 0;
+  for (; at < body.length; at++) {
+    const t = (body[at] as SourceLine).text.trim();
+    // A "%%{" with no word after it is no directive to Mermaid, which cannot draw what follows; the
+    // lines up to "}%%" are passed over, so that the mistake listed is the one about that line.
     if (t.startsWith('%%{') && !t.includes('}%%')) {
-      while (i < lines.length && !at(i).includes('}%%')) i++;
+      while (at < body.length && !(body[at] as SourceLine).text.includes('}%%')) at++;
       continue;
     }
-    if (t.startsWith('%%')) continue;
-    break;
+    if (t !== '' && !t.startsWith('%%')) break;
   }
-  const first = at(i);
+  const head = body[at];
+  const first = head?.text.trim() ?? '';
+  const i = head ? head.line - 1 : lines.length;
   const m = KIND.exec(first);
   const syntax = m ? kindOfWord(m[1] as string) : undefined;
   if (!m || !syntax) return { kind: null, direction: 'TB', word: first.split(/\s+/)[0] ?? '', line: i };
   let direction = syntax.direction === 'none' ? null : toDirection(m[2]);
-  if (direction === null && syntax.direction === 'lines') direction = topLevelDirection(lines, i + 1);
+  if (direction === null && syntax.direction === 'lines') direction = topLevelDirection(syntax.kind, body.slice(at + 1));
   return { kind: syntax.kind, direction: direction ?? syntax.fallback, word: m[1] as string, line: i };
 }
 
@@ -338,17 +340,81 @@ function dropNumbers(script: Script, why: string, errors: ScriptError[]): Script
  * state. Diagrams whose direction is written after their first word are not read this way:
  * Mermaid ignores such a line at the top of a flowchart and applies it only to the subgraph it is in.
  */
-function topLevelDirection(lines: string[], from: number): Direction | null {
-  let depth = 0;
+function topLevelDirection(kind: DiagramKind, body: SourceLine[]): Direction | null {
+  const blocks: Blocks = { open: [], quote: '' };
   let found: Direction | null = null;
-  for (let k = from; k < lines.length; k++) {
-    const t = (lines[k] ?? '').trim();
-    if (t.startsWith('%%')) continue;
-    if (t.startsWith('}')) depth = Math.max(0, depth - 1);
-    else if (depth === 0) found = toDirection(DIRECTION.exec(t)?.[1]) ?? found;
-    if (t.endsWith('{')) depth++;
+  let note = false;
+  for (const line of withoutDescriptions(body)) {
+    const t = line.text.trim();
+    if (note) {
+      note = !END_NOTE.test(t);
+      continue;
+    }
+    if (blocks.quote === '') {
+      if (t.startsWith('%%') || ACCESSIBLE_TEXT.test(t)) continue;
+      if (kind === 'stateDiagram' && NOTE_BLOCK.test(t)) {
+        note = true;
+        continue;
+      }
+      if ((kind === 'stateDiagram' || kind === 'classDiagram') && !blocks.open.at(-1) && INTERACTION.test(t)) continue;
+      if (blocks.open.length === 0) found = toDirection(DIRECTION.exec(t)?.[1]) ?? found;
+    }
+    readBlocks(kind, t, blocks);
   }
   return found;
+}
+
+/** A line whose text, braces too, is read out to those who cannot see the diagram. */
+const ACCESSIBLE_TEXT = /^acc(?:Title|Descr)\s*:/;
+/** The first and last lines of a note written over several lines in a state diagram. */
+const NOTE_BLOCK = /^note\s+(?:left|right)\s+of\s+[^:\n\s-]+(?![^:\n\s-])(?!\s*:[^:])/i;
+const END_NOTE = /^end note\b/i;
+/** A line that gives a node a link or a callback: what it holds opens no block. */
+const INTERACTION = /^(?:click|callback|link)\s/;
+/** The ends of an ER relationship that are written with a brace (`}o--`, `||--o{`): they open no block. */
+const ER_BRACE_END = /\}[o|](?=\s*(?:--|\.\.|\.-|-\.|to\b|optionally to\b))|(--|\.\.|\.-|-\.|\bto\s)(\s*)[o|]\{/gi;
+const CLASS_BLOCK = /^\s*class\s/;
+
+/** Where a line starts: the blocks it is in (for each, whether it is the body of a class) and the quote still open. */
+interface Blocks {
+  open: boolean[];
+  quote: string;
+}
+
+/**
+ * Follows the `{` and `}` of a line that open and close blocks. Braces are text in quotes and, in a
+ * class diagram, backquotes, which may close on a later line (not in the body of a class), in a
+ * comment, and in the label after ":" of a state diagram or, outside its body, of a class diagram.
+ */
+function readBlocks(kind: DiagramKind, text: string, blocks: Blocks): void {
+  const { open } = blocks;
+  const line = kind === 'erDiagram' ? text.replace(ER_BRACE_END, '$1$2') : text;
+  let quote = blocks.quote;
+  blocks.quote = '';
+  let statement = 0;
+  for (let k = 0; k < line.length; k++) {
+    const c = line[k];
+    if (quote !== '') {
+      if (c === quote) quote = '';
+    } else if (c === '"' || (c === '`' && kind === 'classDiagram')) quote = c;
+    else if ((c === '%' && line[k + 1] === '%') || (c === '#' && kind === 'stateDiagram')) return;
+    else if (c === '{' || c === '}') {
+      if (c === '{') open.push(CLASS_BLOCK.test(line.slice(statement, k)));
+      else open.pop();
+      statement = k + 1;
+    } else if (c === ';') statement = k + 1;
+    else if (c === ':' && (kind === 'stateDiagram' || (kind === 'classDiagram' && !open[open.length - 1]))) {
+      if (line[k + 1] === ':') {
+        while (line[k + 1] === ':') k++;
+      } else {
+        const end = line.indexOf(';', k);
+        if (end < 0) return;
+        k = end;
+        statement = end + 1;
+      }
+    }
+  }
+  if (!open.at(-1)) blocks.quote = quote;
 }
 
 /** Reads directive lines one at a time and keeps count of the size limits. */

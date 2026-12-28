@@ -167,7 +167,7 @@ With `{clicks: true}` after the language of the block (`mermaid {clicks: true}`)
 
 ## Diagram types
 
-A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are the parts items can be on; a script names them, and the other parts of a diagram, by their ID, their text in quotes or their number. Items follow the lines Mermaid draws between places, or go in a straight line where there is none. A place whose name has a space (a quoted requirement, element or entity name, a class name in backquotes) is named by its text in quotes (`"ORDER LINE"`). A generic class such as `List~T~` is named `List`, or `"List<T>"` in quotes. With Mermaid 11, a relation of a class, ER or requirement diagram from a node to itself cannot be followed (Mermaid draws it in pieces). "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
+A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them: `ishikawa` and `ishikawa-beta` may be written in any case (`Ishikawa`), the other words only as below. Places are the parts items can be on; a script names them, and the other parts of a diagram, by their ID, their text in quotes or their number. Items follow the lines Mermaid draws between places, or go in a straight line where there is none. A place whose name has a space (a quoted requirement, element or entity name, a class name in backquotes) is named by its text in quotes (`"ORDER LINE"`). A generic class such as `List~T~` is named `List`, or `"List<T>"` in quotes. With Mermaid 11, a relation of a class, ER or requirement diagram from a node to itself cannot be followed (Mermaid draws it in pieces). "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
 
 <!-- list: diagram-types -->
 | Diagram | First words | Animated | Places (what a script names) | Lines items follow |
@@ -303,7 +303,7 @@ These seven are reported, and a diagram that has one is left as Mermaid drew it:
 1. A script after diagram code on the same line (`a --> b %% @do …`).
 2. `%%{` inside a script line (Mermaid reads it as a directive).
 3. A bare `%%` line with nothing after it.
-4. A script line at the start of a line inside the front matter (between the `---` lines at the top). Mermaid reads the front matter as YAML and cannot read a line that starts with `%%`. In the front matter, `%% @` in an indented line, a YAML comment or a quoted value is YAML text: it is neither read as script nor listed.
+4. A script line inside the front matter (between the `---` lines at the top) that is not indented further than the opening `---`. Mermaid reads the front matter as YAML and cannot read a line that starts with `%%`. In the front matter, `%% @` in a line indented further, a YAML comment or a quoted value is YAML text: it is neither read as script nor listed.
 5. A script line inside a `data … { … }` block of an event modeling diagram: Mermaid 12 draws it as text in the box.
 6. A script line inside a directive that has several lines, between the line with `%%{` and the line with `}%%`: Mermaid drops the whole directive without a word and draws the diagram without its settings, or does not draw it at all. Write the script after the directive.
 7. In an agentflow, a line that starts with `%%@`, with no indentation and no space: Mermaid 12 cannot read it and does not draw the diagram. Write `%% @`.
@@ -335,7 +335,7 @@ Mistakes are listed under the diagram with their line numbers (for a diagram tha
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static |
 | `directive-in-script` | `%%{` in a script line | The diagram stays static |
 | `bare-comment` | A bare `%%` line | The diagram stays static |
-| `script-in-front-matter` | A script line at the start of a line inside the front matter | The diagram stays static |
+| `script-in-front-matter` | A script line inside the front matter, not indented further than the opening `---` | The diagram stays static |
 | `script-in-data` | A script line inside a `data { … }` block of an event modeling diagram | The diagram stays static |
 | `script-in-directive` | A script line inside a directive that has several lines (`%%{` … `}%%`) | The diagram stays static |
 | `script-without-space` | A line that starts with `%%@` in an agentflow | The diagram stays static |

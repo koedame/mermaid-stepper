@@ -1,5 +1,5 @@
 import type { DiagramKind, Direction } from '../script/types.js';
-import { frontMatterEnd } from '../script/parse.js';
+import { frontMatterEnd } from '../script/preprocess.js';
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', nbsp: '\u00a0' };
 

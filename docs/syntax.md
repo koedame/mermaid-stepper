@@ -26,7 +26,7 @@ flowchart LR
 - Directives and events name the parts of a diagram (nodes, and the other parts a type has) by their ID, by their text in quotes, or by their number: see [Naming parts](#naming-parts).
 - Removing every `%% @` line must leave valid Mermaid.
 - The hand-drawn look (`look: handDrawn`) is not supported where Mermaid draws the shapes of a diagram with it, which it does in the diagrams of nodes and edges, in kanban boards and in Venn diagrams; such diagrams stay static and are listed as a mistake (`unreadable-diagram`). Mermaid draws sequence diagrams, Gantt charts, user journeys, timelines, git graphs, pie, XY, quadrant, radar and packet charts, Cynefin and Sankey diagrams and treemaps the same with it, so they are animated as usual. Mindmaps, Ishikawa diagrams and C4 diagrams are animated with it too, their lit parts outlined by the borders of their hand-drawn shapes, and Mermaid draws tree views, architecture diagrams, event models and Wardley maps the same with it. Mermaid 11 draws block diagrams without the look, so there they are animated as usual (Mermaid 12 draws them with it, and they stay static).
-- The diagram type and direction are read from the first line after any front matter (`---` … `---`), `%%{…}%%` directives, comments and blank lines, as Mermaid reads them:
+- The diagram type and direction are read from the first line after any front matter (`---` … `---`, the closing line indented as the opening one), `%%{…}%%` directives, comments and blank lines, as Mermaid reads them:
   - A flowchart, a swimlane and an agentflow take their direction from that line (`flowchart LR`), and are top to bottom without one: Mermaid ignores a `direction` line at the top of them, and applies one in a subgraph only there.
   - A state, class, ER, requirement or use case diagram takes it from its last `direction` line outside `{ … }` blocks (composite states, classes, entities); without one, it is top to bottom, and a use case diagram left to right. A `direction` line in a composite state turns only that state.
   - A block diagram has no direction: its blocks fill rows from left to right, and items wait as in a left-to-right diagram.
@@ -35,7 +35,7 @@ flowchart LR
 
 ## Diagram types
 
-A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them. Places are the parts items can be on; a script names them, and the other parts of a diagram, by their ID, their text in quotes or their number. Items follow the lines Mermaid draws between places, or go in a straight line where there is none. A place whose name has a space (a quoted requirement, element or entity name, a class name in backquotes) is named by its text in quotes (`"ORDER LINE"`). A generic class such as `List~T~` is named `List`, or `"List<T>"` in quotes. With Mermaid 11, a relation of a class, ER or requirement diagram from a node to itself cannot be followed (Mermaid draws it in pieces). "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
+A diagram is animated when its first line starts with one of the words below (after any front matter, `%%{…}%%` directives and comments), as Mermaid reads them: `ishikawa` and `ishikawa-beta` may be written in any case (`Ishikawa`), the other words only as below. Places are the parts items can be on; a script names them, and the other parts of a diagram, by their ID, their text in quotes or their number. Items follow the lines Mermaid draws between places, or go in a straight line where there is none. A place whose name has a space (a quoted requirement, element or entity name, a class name in backquotes) is named by its text in quotes (`"ORDER LINE"`). A generic class such as `List~T~` is named `List`, or `"List<T>"` in quotes. With Mermaid 11, a relation of a class, ER or requirement diagram from a node to itself cannot be followed (Mermaid draws it in pieces). "Mermaid 12 only": Mermaid 11 does not have the kind, so such a diagram is not drawn there, and is listed as `unsupported-diagram`. "beta": Mermaid may change how it is written or drawn; if a later Mermaid draws it in a way that cannot be read, it stays static and is listed as `unreadable-diagram`.
 
 <!-- list: diagram-types -->
 | Diagram | First words | Animated | Places (what a script names) | Lines items follow |
@@ -325,7 +325,7 @@ flowchart LR
   %% @step Go
 ```
 
-4. A script line at the start of a line inside the front matter, between the `---` lines at the top. Mermaid reads the front matter as YAML and cannot read a line that starts with `%%`, so it fails to draw the diagram, whatever its type. In the front matter, `%% @` in an indented line, a YAML comment or a quoted value is YAML text: it is neither read as script nor listed. The front matter ends at the next line that is `---` at its start, as in Mermaid. Write the script after the closing `---`.
+4. A script line inside the front matter, between the `---` lines at the top, that is not indented further than the opening `---`. Mermaid reads the front matter as YAML and cannot read a line that starts with `%%`, so it fails to draw the diagram, whatever its type. In the front matter, `%% @` in a line indented further, a YAML comment or a quoted value is YAML text: it is neither read as script nor listed. The front matter ends at the next line that is `---` indented as the opening one, as in Mermaid 11 and 12. Write the script after the closing `---`.
 
 <!-- invalid-example -->
 ```mermaid
@@ -399,7 +399,7 @@ Each mistake has a `kind`, a `line` (or `null` when it belongs to no line) and a
 | `trailing-script` | A script after diagram code on the same line | The diagram stays static | Yes |
 | `directive-in-script` | `%%{` in a script line | The diagram stays static | Yes |
 | `bare-comment` | A line with only `%%` | The diagram stays static | Yes |
-| `script-in-front-matter` | A script line at the start of a line inside the front matter (`---` … `---` at the top) | The diagram stays static | Yes |
+| `script-in-front-matter` | A script line inside the front matter (`---` … `---` at the top), not indented further than the opening `---` | The diagram stays static | Yes |
 | `script-in-data` | A script line inside a `data … { … }` block of an event modeling diagram, which Mermaid 12 draws as text | The diagram stays static | Yes |
 | `script-in-directive` | A script line inside a directive that has several lines (`%%{` … `}%%`), which Mermaid drops without a word | The diagram stays static | Yes |
 | `script-without-space` | A line that starts with `%%@` in an agentflow, which Mermaid 12 cannot read | The diagram stays static | Yes |

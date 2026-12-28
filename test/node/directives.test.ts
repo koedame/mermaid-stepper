@@ -416,3 +416,136 @@ describe('kinds of diagrams', () => {
     expect(read('block-beta\n  columns 3\n  a b c\n' + STEP).direction).toBe('LR');
   });
 });
+
+describe('sources written in ways Mermaid also reads', () => {
+  const STEPS = ['  %% @step one', '  %% @do A a -> b'];
+
+  test('when the front matter is indented and closed with the same indentation, the kind and direction are read and lines count from the first line', () => {
+    for (const indent of ['  ', '\t']) {
+      const source = [`${indent}---`, `${indent}title: Queue`, `${indent}---`, 'flowchart RL', '  a --> b', '  %% @step one', '  %% @do X a -> zz zz'].join('\n');
+      const { script, errors } = parse(source);
+      expect(script?.kind, indent).toBe('flowchart');
+      expect(script?.direction, indent).toBe('RL');
+      expect(script?.steps[0]?.line, indent).toBe(6);
+      expect(errors.map((e) => [e.kind, e.line]), indent).toEqual([['bad-do', 7]]);
+    }
+  });
+
+  test('when an indented front matter is not closed with the same indentation, the mistake says the front matter is not closed', () => {
+    for (const closing of ['---', '    ---']) {
+      const { script, errors } = parse(['  ---', '  title: T', closing, 'flowchart LR', '  a --> b', ...STEPS].join('\n'));
+      expect(script, closing).toBeNull();
+      expect(errors, closing).toEqual([{ kind: 'unsupported-diagram', line: 1, message: expect.stringContaining('no closing "---" line') }]);
+    }
+  });
+
+  test('when a script line of an indented front matter starts at its indentation or at the start of the line, it is script-in-front-matter, and a deeper one is YAML', () => {
+    for (const script of ['  %% @title Inside', '%% @title Inside']) {
+      const { errors } = parse(['  ---', '  title: T', script, '  ---', 'flowchart LR', '  a --> b', ...STEPS].join('\n'));
+      expect(errors, script).toEqual([{ kind: 'script-in-front-matter', line: 3, message: expect.stringContaining('front matter') }]);
+    }
+    expect(parse(['  ---', '  title: T', '    %% @step bad', '  ---', 'flowchart LR', '  a --> b', ...STEPS].join('\n')).errors).toEqual([]);
+  });
+
+  test('when the first word of an Ishikawa diagram is in another case, it is read as one, as Mermaid reads it', () => {
+    for (const word of ['Ishikawa', 'ISHIKAWA', 'ishikawa-BETA', 'Ishikawa-Beta']) {
+      expect(read([word, '  effect[Outage]', '  cause[Power]', '  %% @step s', '  %% @do focus "Outage"'].join('\n')).kind, word).toBe('ishikawa');
+    }
+  });
+
+  test('when the first word of another kind is in another case, it is not read as that kind, as Mermaid does not', () => {
+    for (const word of ['Flowchart', 'Mindmap', 'Kanban']) {
+      expect(parse([word, '  a', '  %% @step s'].join('\n')).script, word).toBeNull();
+    }
+  });
+
+  test('when the first word is on the same line as a directive, the kind and direction are read after the directive', () => {
+    const openings = [
+      ['%%{init: {"theme": "dark"}}%% flowchart RL'],
+      ['  %%{init: {"theme": "dark"}}%%flowchart RL'],
+      ['%%{wrap}%% %%{init: {}}%% flowchart RL'],
+      ['%%{', '  init: {"theme": "dark"}', '}%% flowchart RL'],
+      ['flowchart %%{init: {}}%% RL'],
+    ];
+    for (const opening of openings) {
+      const script = read([...opening, '  a --> b', ...STEPS].join('\n'));
+      expect([script.kind, script.direction], opening.join(' / ')).toEqual(['flowchart', 'RL']);
+    }
+  });
+
+  test('when a directive before the first word is never closed, the mistake says there is no diagram left to read', () => {
+    const { script, errors } = parse(['%%{init: {"theme": "dark"}', 'flowchart LR', '  a --> b', ...STEPS].join('\n'));
+    expect(script).toBeNull();
+    expect(errors).toEqual([{ kind: 'unsupported-diagram', line: null, message: expect.stringContaining('no "}%%"') }]);
+  });
+
+  test('when a direction line has a directive before it, it sets the direction', () => {
+    expect(read('stateDiagram-v2\n %%{init: {}}%% direction LR\n a --> b\n %% @step x').direction).toBe('LR');
+  });
+
+  const directionAfter = (...lines: string[]) => read([...lines, '  %% @step x'].join('\n')).direction;
+
+  test('when a block is closed by a "}" at the end of a line, a direction line after it sets the direction', () => {
+    const cases = [
+      ['erDiagram', ' List {', ' string a }', ' direction LR', ' List ||--o{ B : x'],
+      ['classDiagram', ' class A {', ' +a() }', ' direction LR'],
+      ['classDiagram', ' class A {', ' +name: string }', ' direction LR'],
+      ['classDiagram', ' namespace N {', ' class List }', ' direction LR'],
+      ['stateDiagram-v2', ' state P {', ' x --> y }', ' direction LR'],
+      ['erDiagram', ' A { string a }', ' direction LR'],
+    ];
+    for (const lines of cases) expect(directionAfter(...lines), lines.join(' / ')).toBe('LR');
+  });
+
+  test('when braces are part of an ER relationship, a quoted text, a label or a note, they open and close no block', () => {
+    const cases = [
+      ['erDiagram', ' A ||--o{ B : has', ' C }o--|| D : has', ' E }|..|{ F : has', ' G u--o{ H : has', ' I }o to o{ J : has', ' direction LR'],
+      ['erDiagram', ' p["Person {"] {', ' string a "}"', ' }', ' direction LR'],
+      ['erDiagram', ' accTitle: all {', ' direction LR'],
+      ['classDiagram', ' A --> B : sends {', ' direction LR'],
+      ['classDiagram', ' class `A{`', ' direction LR'],
+      ['classDiagram', ' accDescr {', ' one {', ' }', ' direction LR'],
+      ['stateDiagram-v2', ' a --> b : press {', ' direction LR'],
+      ['stateDiagram-v2', ' note right of a', '  open {', ' end note', ' direction LR'],
+      ['stateDiagram-v2', ' a --> b %% {', ' direction LR'],
+    ];
+    for (const lines of cases) expect(directionAfter(...lines), lines.join(' / ')).toBe('LR');
+  });
+
+  test('when a direction line is inside a block whose other lines hold braces that are text, it does not set the direction', () => {
+    const cases = [
+      ['stateDiagram-v2', ' state P {', '  a --> b : :-}', '  direction LR', ' }'],
+      ['stateDiagram-v2', ' state P:::hot {', '  direction LR', ' }'],
+      ['erDiagram', ' A {', '  string a "}"', '  direction LR', ' }'],
+    ];
+    for (const lines of cases) expect(directionAfter(...lines), lines.join(' / ')).toBe('TB');
+  });
+
+  test('when a note, a quoted text, an ER relationship or a comment is written another way Mermaid reads, its braces still open and close no block', () => {
+    const cases = [
+      ['stateDiagram-v2', ' state P {', ' x --> y', ' }', ' Note right of a', '  }', ' End Note', ' direction LR'],
+      ['stateDiagram-v2', ' note right of a:::x', '  {', ' end note', ' direction LR'],
+      ['stateDiagram-v2', ' state P {', ' a --> b # {', ' }', ' direction LR'],
+      ['stateDiagram-v2', ' state "first', '{ second" as q', ' direction LR'],
+      ['classDiagram', ' class A["first', '{"]', ' direction LR'],
+      ['classDiagram', ' note for A "one', '{"', ' direction LR'],
+      ['classDiagram', ' class A {', ' +size 5"', ' }', ' direction LR'],
+      ['classDiagram', ' click A call f({)', ' direction LR'],
+      ['erDiagram', ' A }o TO o{ B : x', ' C }o Optionally To o{ D : x', ' direction LR'],
+    ];
+    for (const lines of cases) expect(directionAfter(...lines), lines.join(' / ')).toBe('LR');
+  });
+
+  test('when a note, a description or a quoted text ends on a line that goes on, what follows is read', () => {
+    const cases = [
+      ['stateDiagram-v2', ' state P {', ' note right of a', '  x }', ' end note', ' direction LR', ' }'],
+      ['stateDiagram-v2', ' accDescr {', ' text', ' } state P {', ' direction LR', ' }'],
+      ['stateDiagram-v2', ' state "one', 'direction LR', 'two" as q'],
+    ];
+    for (const lines of cases) expect(directionAfter(...lines), lines.join(' / ')).toBe('TB');
+  });
+
+  test('when a "%%{" that is not closed is followed by two words, the lines after it are still read, as Mermaid reads them', () => {
+    expect(directionAfter('classDiagram', ' %%{x y', ' direction LR')).toBe('LR');
+  });
+});
