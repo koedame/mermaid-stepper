@@ -266,7 +266,7 @@ Pin every URL to an exact version. Pick one of three ways:
      ...
    </pre>
    <script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.0/dist/mermaid.min.js"></script>
-   <script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.6.0/dist/mermaid-stepper.min.js" integrity="sha384-sFSQUoSFEXCBW39fwCEzQmsOznvCSqdjqGrYO1Y3qzDOElg8jS9UHHzheI8EoCHC" crossorigin="anonymous"></script>
+   <script src="https://cdn.jsdelivr.net/npm/mermaid-stepper@0.7.0/dist/mermaid-stepper.min.js" integrity="sha384-ic40kRZ/6Al0j8VL/8acrB47o47z54GcDoGRdZn8tgROLdEAsEPZa0WA/Lo9zrwt" crossorigin="anonymous"></script>
    ```
 
    Inside HTML, write `<` as `&lt;` and `&` as `&amp;`. The second line must load before Mermaid draws the page.

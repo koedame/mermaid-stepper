@@ -138,7 +138,7 @@ export { expect };
 /** Waits until Mermaid has processed every `.mermaid` element on the page. */
 export async function waitForDiagrams(page: Page): Promise<void> {
   await page.waitForFunction(() => {
-    const els = Array.from(document.querySelectorAll('.mermaid'));
+    const els = Array.from(document.querySelectorAll('.mermaid:not(svg)'));
     const rendering = (e: Element) => e.querySelector(':scope > [id^="dmermaid-"], :scope > [id^="imermaid-"]') && !e.querySelector('[aria-roledescription="error"]');
     return els.length > 0 && els.every((e) => e.getAttribute('data-processed') && !rendering(e) && (e.querySelector('svg') || e.querySelector('iframe')));
   });

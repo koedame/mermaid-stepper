@@ -1,7 +1,7 @@
 {
   "name": "koedame",
   "displayName": "mermaid-stepper",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Design, write and check step-by-step Mermaid diagrams: the mermaid-stepper skill, and a read-only MCP server with the documentation and a script checker.",
   "author": { "name": "koedame" },
   "homepage": "https://mermaid-stepper.koeda.me/",
