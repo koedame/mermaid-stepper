@@ -92,5 +92,13 @@ jobs:
           mkdir dist
           cd "$RUNNER_TEMP/dist"
           find . -type f \( -name '*.js' -o -name '*.d.ts' \) -print0 | xargs -0 cp --parents -t "$GITHUB_WORKSPACE/dist"
+      # The script file that pages load by URL must be the one CHANGELOG.md (of this checkout) names.
+      - name: The script file has the integrity in the release notes
+        run: |
+          set -euo pipefail
+          version="$(jq -r .version package.json)"
+          want="$(awk -v v="$version" '/^## /{on = ($2 == v)} on' CHANGELOG.md | grep -o -m1 'sha384-[A-Za-z0-9+/=]*')"
+          got="sha384-$(openssl dgst -sha384 -binary dist/mermaid-stepper.min.js | base64 -w0)"
+          test "$got" = "$want" || { echo "built $got, release notes $want"; exit 1; }
       - name: Stage the version on npm
         run: npm stage publish --ignore-scripts --registry https://registry.npmjs.org/

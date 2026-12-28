@@ -1,13 +1,13 @@
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 const workflow = readFileSync(new URL('../../.github/workflows/release.yml', import.meta.url), 'utf8');
-const NAME = 'Put the built files into the checkout';
-/** The shell script of the step that takes the build of the first job, as the workflow runs it. */
-const script = (workflow.split(`- name: ${NAME}\n        run: |\n`)[1] ?? '').split(/^ {6}- /m)[0]?.replace(/^ {10}/gm, '') ?? '';
+/** The shell script of a step of the workflow, as the workflow runs it. */
+const stepScript = (name: string) => (workflow.split(`- name: ${name}\n        run: |\n`)[1] ?? '').split(/^ {6}[-#] /m)[0]?.replace(/^ {10}/gm, '') ?? '';
 
 let dir = '';
 beforeEach(() => {
@@ -23,14 +23,17 @@ function write(file: string, text: string) {
   writeFileSync(path.join(dir, file), text);
 }
 
-function take() {
-  const r = spawnSync('bash', ['-e', '-c', script], {
+function run(name: string) {
+  const r = spawnSync('bash', ['-e', '-c', stepScript(name)], {
     cwd: path.join(dir, 'checkout'),
     encoding: 'utf8',
     env: { ...process.env, RUNNER_TEMP: path.join(dir, 'runner'), GITHUB_WORKSPACE: path.join(dir, 'checkout') },
   });
   return r.status;
 }
+
+const take = () => run('Put the built files into the checkout');
+const compare = () => run('The script file has the integrity in the release notes');
 
 const inCheckout = () => (readdirSync(path.join(dir, 'checkout'), { recursive: true }) as string[]).sort();
 
@@ -55,5 +58,25 @@ describe.skipIf(process.platform !== 'linux')('the files the staging job takes f
   test('when the artifact has no script file of the library, the step fails', () => {
     rmSync(path.join(dir, 'runner/dist/mermaid-stepper.min.js'));
     expect(take()).not.toBe(0);
+  });
+});
+
+describe.skipIf(process.platform !== 'linux')('the integrity of the script file in the staging job', () => {
+  const integrity = `sha384-${createHash('sha384').update('built\n').digest('base64')}`;
+  const notes = (current: string, earlier: string) => `# Changelog\n\n## 1.2.3 (2026-01-02)\n\n\`${current}\`\n\n## 1.2.2 (2026-01-01)\n\n\`${earlier}\`\n`;
+
+  beforeEach(() => {
+    write('checkout/package.json', '{ "version": "1.2.3" }\n');
+    write('checkout/dist/mermaid-stepper.min.js', 'built\n');
+  });
+
+  test('when the built script file has the integrity the release notes give for this version, it passes', () => {
+    write('checkout/CHANGELOG.md', notes(integrity, 'sha384-earlier'));
+    expect(compare()).toBe(0);
+  });
+
+  test('when only the section of an earlier version has the integrity of the built file, it fails', () => {
+    write('checkout/CHANGELOG.md', notes('sha384-another', integrity));
+    expect(compare()).not.toBe(0);
   });
 });
