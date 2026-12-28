@@ -12,6 +12,8 @@ import type { DiagramKind, Direction } from './types.js';
 export interface KindSyntax {
   kind: DiagramKind;
   words: readonly string[];
+  /** Mermaid takes the first words in any case. */
+  anyCase?: boolean;
   direction: 'header' | 'lines' | 'none';
   /** The direction when none is written. */
   fallback: Direction;
@@ -73,7 +75,7 @@ export const KINDS: readonly KindSyntax[] = [
   { kind: 'kanban', words: ['kanban'], direction: 'none', fallback: 'TB', name: 'a kanban board', numbered: { one: 'card', many: 'cards' }, ids: true, items: true },
   { kind: 'mindmap', words: ['mindmap'], direction: 'none', fallback: 'LR', name: 'a mindmap', numbered: { one: 'node', many: 'nodes' }, ids: true, items: true },
   { kind: 'treeView', words: ['treeView-beta'], direction: 'none', fallback: 'TB', name: 'a tree view', numbered: { one: 'entry', many: 'entries' }, ids: false, items: true },
-  { kind: 'ishikawa', words: ['ishikawa', 'ishikawa-beta'], direction: 'none', fallback: 'LR', name: 'an Ishikawa diagram', numbered: { one: 'cause', many: 'causes' }, ids: false, items: false, without: { later: false, busy: 'it has no places where time is spent' } },
+  { kind: 'ishikawa', words: ['ishikawa', 'ishikawa-beta'], anyCase: true, direction: 'none', fallback: 'LR', name: 'an Ishikawa diagram', numbered: { one: 'cause', many: 'causes' }, ids: false, items: false, without: { later: false, busy: 'it has no places where time is spent' } },
   { kind: 'architecture', words: ['architecture-beta'], direction: 'none', fallback: 'LR', name: 'an architecture diagram', numbered: null, ids: true, items: true },
   { kind: 'c4', words: ['C4Context', 'C4Container', 'C4Component', 'C4Dynamic', 'C4Deployment'], direction: 'none', fallback: 'TB', name: 'a C4 diagram', numbered: { one: 'relation', many: 'relations' }, ids: true, items: true },
   { kind: 'eventmodeling', words: ['eventmodeling'], direction: 'none', fallback: 'LR', name: 'an event model', numbered: { one: 'frame', many: 'frames' }, ids: false, items: true },
@@ -91,7 +93,7 @@ export const KIND_WORDS: readonly string[] = KINDS.flatMap((k) => k.words);
 
 /** The syntax of the kind a first word starts, or `undefined`. */
 export function kindOfWord(word: string): KindSyntax | undefined {
-  return KINDS.find((k) => k.words.includes(word));
+  return KINDS.find((k) => k.words.includes(k.anyCase ? word.toLowerCase() : word));
 }
 
 /** The syntax of a kind. */

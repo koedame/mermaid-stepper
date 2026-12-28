@@ -6,12 +6,9 @@
  */
 
 import { distanceToBox, type Box, type Point } from './common.js';
+import { diagramLines, withoutDescriptions, type SourceLine } from '../../script/preprocess.js';
 
-/** A line of the source Mermaid reads as the diagram, with its number in the source (from 1). */
-export interface SourceLine {
-  text: string;
-  line: number;
-}
+export type { SourceLine };
 
 /** How the lines of a kind are read, where its grammar differs from the others'. */
 export interface SourceOptions {
@@ -37,21 +34,7 @@ export interface SourceOptions {
  * kind, and `null` is returned. In time in proportion to the length of the source.
  */
 export function sourceLines(source: string, header: RegExp, options: SourceOptions = {}): SourceLine[] | null {
-  const all = source.replace(/\r\n?/g, '\n').split('\n');
-  let start = 0;
-  if (/^---\s*$/.test(all[0] ?? '')) {
-    const end = all.findIndex((l, i) => i > 0 && /^---\s*$/.test(l));
-    if (end > 0) start = end + 1;
-  }
-  const kept = withoutDirectives(all.slice(start).join('\n')).split('\n');
-  const out: SourceLine[] = [];
-  kept.forEach((text, k) => {
-    const line = all[start + k] as string;
-    if (/^\s*%%(?!\{)./.test(text)) return;
-    if (text.trim() === '' && line.trim() !== '') return;
-    out.push({ text, line: start + k + 1 });
-  });
-  while (out.length > 0 && (out[0] as SourceLine).text.trim() === '') out.shift();
+  const out = diagramLines(source.replace(/\r\n?/g, '\n').split('\n'));
   const first = out.shift();
   if (!first) return null;
   const head = options.comments ? withoutComment(first.text).trim() : first.text.trim();
@@ -116,55 +99,6 @@ export function entities(text: string): string {
     const n = Number(code);
     return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : whole;
   });
-}
-
-/**
- * Lines without those of each `accDescr { … }` block: from the line that opens one to the line
- * that holds the "}" that closes it. What a block holds is a description, whatever it looks like.
- */
-function withoutDescriptions(lines: SourceLine[]): SourceLine[] {
-  const out: SourceLine[] = [];
-  let inside = false;
-  for (const l of lines) {
-    if (inside) {
-      inside = !l.text.includes('}');
-      continue;
-    }
-    if (/^\s*accDescr\s*\{/.test(l.text)) {
-      inside = !l.text.includes('}');
-      continue;
-    }
-    out.push(l);
-  }
-  return out;
-}
-
-/**
- * A text without its `%%{…}%%` directives, as Mermaid takes them out: "%%{", white space (line
- * breaks too), a word, and all up to the first "}%%" after it, or to the end when none follows. The
- * line breaks inside a directive are kept, so the lines keep their places. In one pass, so a text
- * that opens many and closes none costs as much as reading it.
- */
-function withoutDirectives(text: string): string {
-  let kept = '';
-  let at = 0;
-  let from = 0;
-  for (;;) {
-    const start = text.indexOf('%%{', from);
-    if (start < 0) return kept + text.slice(at);
-    let name = start + 3;
-    while (name < text.length && /\s/.test(text[name] as string)) name++;
-    if (!/\w/.test(text[name] ?? '')) {
-      from = start + 3;
-      continue;
-    }
-    const close = text.indexOf('}%%', name);
-    const end = close < 0 ? text.length : close + 3;
-    let breaks = '';
-    for (let k = start; k < end; k++) if (text[k] === '\n') breaks += '\n';
-    kept += text.slice(at, start) + breaks;
-    at = from = end;
-  }
 }
 
 /**
