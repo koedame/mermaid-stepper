@@ -19,8 +19,11 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-/** Runs the checks before publishing in a package with these release notes, as the npm command given runs them. */
-function prepublish(changelog: string, npmCommand: string) {
+/**
+ * Runs the checks before publishing in a package with these release notes, as the npm command given runs them
+ * (without one, as `node scripts/prepublish.mjs` does in the release workflow).
+ */
+function prepublish(changelog: string, npmCommand?: string) {
   writeFileSync(path.join(dir, 'CHANGELOG.md'), changelog);
   const r = spawnSync(process.execPath, [path.join(dir, 'scripts/prepublish.mjs')], {
     encoding: 'utf8',
@@ -44,6 +47,13 @@ describe('the checks before publishing', () => {
       expect(out).not.toContain('Unreleased section');
     });
   }
+
+  test('when the release notes have an Unreleased section, running the script with node and no npm command stops before any check', () => {
+    const { code, out } = prepublish(UNRELEASED);
+    expect(code).not.toBe(0);
+    expect(out).toContain('CHANGELOG.md has an Unreleased section');
+    expect(out).not.toContain('started:');
+  });
 
   for (const command of ['run', 'run-script']) {
     test(`when the release notes have an Unreleased section but nothing is being published (as in CI, where npm_command is ${command}), the checks run`, () => {
