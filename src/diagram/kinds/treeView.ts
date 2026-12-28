@@ -1,5 +1,6 @@
 /*
- * Reads a tree view. In Mermaid 11.16 to 12.4 its rows are drawn into g.tree-view, depth first:
+ * Reads a tree view. In Mermaid 13 each entry is a g[data-id="node:<path>"], the root "/" has no stub, and
+ * the lines carry the data-id of the entry they belong to. In Mermaid 11.16 to 12.4 its rows are drawn into g.tree-view, depth first:
  *
  *   <g>     an entry: text.treeView-node-label (its name, with the class treeView-node-dir for a
  *           folder, whose "/" is not drawn), and maybe rect.treeView-highlight-bg, an icon and
@@ -44,13 +45,16 @@ export function readTreeView(svg: SVGSVGElement): DiagramMap | null {
       else if (num(el, 'x1') === num(el, 'x2')) trunks.push(el);
     }
   }
-  if (rows.length < 2 || rows.some((r) => r.stub === null)) return null;
+  const rooted = rows[0]?.stub === null;
+  const entries = rooted ? rows.slice(1) : rows;
+  if (rows.length < 2 || entries.some((r) => r.stub === null)) return null;
 
   // Depth: where a stub ends, among the indents in use.
-  const ends = rows.map((r) => num(r.stub as SVGLineElement, 'x2'));
+  const ends = entries.map((r) => num(r.stub as SVGLineElement, 'x2'));
   if (ends.some((x) => !Number.isFinite(x))) return null;
-  const indents = new Map([...new Set(ends)].sort((a, b) => a - b).map((x, d) => [x, d]));
-  rows.forEach((r, i) => { r.depth = indents.get(ends[i] as number) as number; });
+  const indents = new Map([...new Set(ends)].sort((a, b) => a - b).map((x, d) => [x, d + (rooted ? 1 : 0)]));
+  entries.forEach((r, i) => { r.depth = indents.get(ends[i] as number) as number; });
+  if (rooted) (rows[0] as Row).depth = 0;
   if ((rows[0] as Row).depth !== 0 || rows.slice(1).some((r) => r.depth === 0)) return null;
   // A row's parent is the last row before it one step less deep, unless a row less deep than that
   // came between: the last row at each depth, those deeper than a row dropped when it comes.

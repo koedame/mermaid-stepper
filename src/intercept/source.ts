@@ -77,6 +77,14 @@ const SPACING: Record<DiagramKind, ((gaps: Gaps, vertical: boolean) => object) |
   wardley: null,
 };
 
+const SPACING_LINE = /^\s*%%\s*@option\s+spacing\s+wide\s*$/;
+
+/** The line number (from 1) of the `@option spacing wide` line in a source, or `null` when there is none. */
+export function wideSpacingLine(source: string): number | null {
+  const index = source.split('\n').findIndex((line) => SPACING_LINE.test(line));
+  return index < 0 ? null : index + 1;
+}
+
 /** True when `spacing wide` changes how a kind is drawn. */
 export function hasWideSpacing(kind: DiagramKind): boolean {
   return SPACING[kind] !== null;

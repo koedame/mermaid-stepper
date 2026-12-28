@@ -8,6 +8,11 @@ const PREPARED = Symbol.for('mermaid-stepper.prepared');
 
 let warnedReplaced = false;
 let warnedStranded = false;
+let extensionAttached = false;
+
+export function markExtensionAttached(): void {
+  extensionAttached = true;
+}
 
 function isAttached(value: unknown): boolean {
   return (typeof value === 'object' || typeof value === 'function') && value !== null && (value as { [INSTALLED]?: boolean })[INSTALLED] === true;
@@ -57,7 +62,7 @@ export function watchReplacement(): void {
  * replacement warning already tells as much, so it stands for these.
  */
 export function noticeStranded(records: MutationRecord[]): void {
-  if (warnedStranded || warnedReplaced) return;
+  if (warnedStranded || warnedReplaced || extensionAttached) return;
   for (const record of records) {
     const element = record.target;
     if (record.removedNodes.length === 0 || !(element instanceof Element) || !element.hasAttribute('data-processed')) continue;

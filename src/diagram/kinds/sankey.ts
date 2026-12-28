@@ -124,7 +124,8 @@ export function readSankey(svg: SVGSVGElement, written: SankeyWritten | null, wh
     if (!rect) return null;
     const label = labels[i] as SVGTextElement;
     // The name is the first line of the label; the value, on the next, is not compared.
-    const name = (label.textContent ?? '').split('\n')[0]?.replace(/\s+/g, ' ').trim() ?? '';
+    const named = /^node:(.*)$/s.exec(g.getAttribute('data-id') ?? '');
+    const name = named ? (named[1] as string).trim() : ((label.textContent ?? '').split('\n')[0]?.replace(/\s+/g, ' ').trim() ?? '');
     nodes.push({
       key: keyOf('node', i + 1), role: 'node', id: null, text: name || null, number: null, place: true,
       element: rect, box: box(rect), outline: [rect], with: [g, label, ...(back[i] ? [back[i] as SVGTextElement] : [])], within: [],

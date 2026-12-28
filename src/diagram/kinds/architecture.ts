@@ -1,5 +1,8 @@
 /*
- * Reads an architecture diagram. In Mermaid 11.16 to 12.4:
+ * Reads an architecture diagram. In Mermaid 13 a service, a junction and a group are g.architecture-service,
+ * g.architecture-junction and g.architecture-group with data-id="service:<ID>" ("junction:", "group:"), the
+ * title is in g.architecture-service-label, and an edge is path.edge[data-id="edge:<from ID>-><to ID>"].
+ * In Mermaid 11.16 to 12.4:
  *
  *   service   g.architecture-service#<svg>-service-<ID> in g.architecture-services: a <g> with its
  *             title (a <tspan> a line, holding a <tspan> a word), and a <g> with its icon (an <svg>
@@ -58,28 +61,40 @@ export function readArchitecture(svg: SVGSVGElement, written: Map<string, string
     const rest = afterSvgId(svg, el.id);
     return rest !== null && rest.startsWith(`${what}-`) ? rest.slice(what.length + 1) : null;
   };
+  const idOf = (el: Element, what: string): string | null => {
+    const named = el.getAttribute('data-id');
+    if (named !== null) return named.startsWith(`${what}:`) ? named.slice(what.length + 1) : null;
+    return idAfter(el, what === 'junction' ? 'node' : what);
+  };
   const services: Part[] = [];
   for (const g of ownElements<SVGGElement>(svg, 'g.architecture-services > g.architecture-service')) {
-    const id = idAfter(g, 'service');
+    const id = idOf(g, 'service');
     if (id === null) continue;
     const kids = Array.from(g.children).filter((k): k is SVGGElement => k instanceof SVGGElement);
     const title = kids.find((k) => k.querySelector('text'));
     const icon = kids.find((k) => k !== title);
-    // The square: the first shape of the icon's <svg>, or the background drawn without an icon.
-    const square = icon?.querySelector<SVGGraphicsElement>('svg rect, svg path') ?? g.querySelector<SVGGraphicsElement>(':scope > g > path.node-bkg') ?? icon ?? g;
+    // The square: the first shape of the icon's <svg> (the icon's own shape in Mermaid 13), or the background drawn without an icon.
+    const square = icon?.querySelector<SVGGraphicsElement>(g.hasAttribute('data-id') ? ':scope > rect, :scope > path' : 'svg rect, svg path') ?? g.querySelector<SVGGraphicsElement>(':scope > g > path.node-bkg') ?? icon ?? g;
     services.push({
       key: keyOf('service', services.length + 1), role: 'service', id, text: title ? drawnText(title.querySelector('text')) || null : null, number: null,
       place: true, element: square, box: box(icon ?? g), outline: [square], with: [g], within: [],
     });
   }
   const junctions: Part[] = [];
-  for (const r of ownElements<SVGRectElement>(svg, 'g.architecture-services > g.architecture-junction > g > rect')) {
-    const id = idAfter(r, 'node');
+  for (const r of ownElements<SVGRectElement>(svg, 'g.architecture-services > g.architecture-junction > g > rect, g.architecture-services > g.architecture-junction[data-id] > rect')) {
+    const holder = r.closest('g.architecture-junction') as SVGGElement;
+    const id = holder.hasAttribute('data-id') ? idOf(holder, 'junction') : idAfter(r, 'node');
     if (id === null) continue;
-    junctions.push({ key: keyOf('junction', junctions.length + 1), role: 'junction', id, text: null, number: null, place: true, element: r, box: box(r), outline: [r], with: [r.closest('g.architecture-junction') as SVGGElement], within: [] });
+    junctions.push({ key: keyOf('junction', junctions.length + 1), role: 'junction', id, text: null, number: null, place: true, element: r, box: box(r), outline: [r], with: [holder], within: [] });
   }
   if (services.length + junctions.length === 0) return null;
   const groups: Part[] = [];
+  for (const g of ownElements<SVGGElement>(svg, 'g.architecture-groups > g.architecture-group[data-id]')) {
+    const id = idOf(g, 'group');
+    const r = g.querySelector<SVGRectElement>(':scope > rect.node-bkg');
+    if (id === null || !r) continue;
+    groups.push({ key: keyOf('group', groups.length + 1), role: 'group', id, text: drawnText(g.querySelector(':scope > g.architecture-service-label text')) || null, number: null, place: false, element: r, box: box(r), outline: [r], with: [g], within: [] });
+  }
   for (const r of ownElements<SVGRectElement>(svg, 'g.architecture-groups > rect.node-bkg')) {
     const id = idAfter(r, 'group');
     if (id === null) continue;
@@ -106,12 +121,14 @@ export function readArchitecture(svg: SVGSVGElement, written: Map<string, string
   let unmatched = 0;
   const paths = ownElements<SVGPathElement>(svg, 'g.architecture-edges > g > path.edge');
   for (const path of paths) {
-    const body = /^L_(.+)_\d+$/.exec(afterSvgId(svg, path.id) ?? '')?.[1];
+    const named = path.getAttribute('data-id');
+    const sep = named === null ? '_' : '->';
+    const body = named === null ? /^L_(.+)_\d+$/.exec(afterSvgId(svg, path.id) ?? '')?.[1] : /^edge:(.+)$/s.exec(named)?.[1];
     // Each ID that starts the body, and is followed by "_" and another ID.
     const ways: [Part, Part][] = [];
     for (const [id, a] of byId) {
-      if (!body || body.length <= id.length + 1 || body.charCodeAt(id.length) !== 95 || !body.startsWith(id)) continue;
-      const b = byId.get(body.slice(id.length + 1));
+      if (!body || body.length <= id.length + sep.length || !body.startsWith(id) || !body.startsWith(sep, id.length)) continue;
+      const b = byId.get(body.slice(id.length + sep.length));
       if (b) ways.push([a, b]);
     }
     const [start, end] = endsOf(svg, path);

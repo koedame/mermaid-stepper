@@ -9,7 +9,8 @@ import { namedParts, tooManyNamed } from './player/resolve.js';
 import { LIMITS } from './script/types.js';
 import { internalError, SANDBOXED, showStaticErrors, UNREADABLE_REASONS, unreadableDiagram, unsupportedVersion } from './report.js';
 import { markPrepared, noticeStranded } from './detached.js';
-import { dedent } from './intercept/source.js';
+import { dedent, hasWideSpacing, wideSpacingLine } from './intercept/source.js';
+import { drawnByMajor } from './version.js';
 
 /** The players on the page, in the order they were attached. */
 export let players: readonly Player[] = Object.freeze([]);
@@ -269,6 +270,13 @@ function register(player: Player): void {
 
 export { internalError, showStaticErrors };
 
+/** Mermaid 13 hands the library no way to change the source it draws, so `spacing wide` cannot be applied: that is listed as a mistake. */
+function withoutWideSpacingFrom13(result: ParseResult, svg: SVGSVGElement, source: string): ParseResult {
+  const script = result.script;
+  if ((drawnByMajor(svg) ?? 0) < 13 || !script || pageOptions(script.options).spacing !== 'wide' || !hasWideSpacing(script.kind)) return result;
+  return { ...result, errors: [...result.errors, { kind: 'bad-value', line: wideSpacingLine(source), message: '"spacing wide" is not supported with Mermaid 13 yet; Mermaid\'s own spacing is used' }] };
+}
+
 /**
  * Puts a player on a diagram Mermaid has drawn. Diagrams without a script are left alone;
  * diagrams with a mistake that keeps them static get only the list of mistakes.
@@ -281,7 +289,7 @@ export function attachRendered(host: HTMLElement, svg: SVGSVGElement, source: st
   owner?.destroy();
   prune();
   if (!hasScript(source)) return null;
-  const result = parsed ?? parse(source);
+  const result = withoutWideSpacingFrom13(parsed ?? parse(source), svg, source);
   const fatal = result.errors.some((e) => FATAL_KINDS.has(e.kind));
   if (fatal || !result.script) {
     // Without a fatal mistake and without a script, the `%% @` words were only comments.

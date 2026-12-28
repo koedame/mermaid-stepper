@@ -16,3 +16,9 @@ export function outsideRange(version: string, range: string): number | null {
   }
   return major;
 }
+
+/** The major version of the Mermaid that drew an SVG (`data-mermaid-version`), or `null` when it carries none. */
+export function drawnByMajor(svg: Element): number | null {
+  const found = VERSION.exec(svg.getAttribute('data-mermaid-version') ?? '');
+  return found ? Number(found[1]) : null;
+}

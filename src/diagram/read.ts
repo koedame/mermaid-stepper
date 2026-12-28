@@ -97,7 +97,7 @@ const ROLES: Record<DiagramKind, readonly string[]> = {
   erDiagram: ['er', 'erDiagram'],
   requirementDiagram: ['requirement', 'requirementDiagram'],
   block: ['block'],
-  swimlane: ['swimlane'],
+  swimlane: ['swimlane', 'flowchart'],
   usecase: ['usecase'],
   agentflow: ['agentflow'],
   sequenceDiagram: ['sequence'],

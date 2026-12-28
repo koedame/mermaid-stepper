@@ -1,5 +1,6 @@
 /*
- * Reads a pie chart. In Mermaid 11.16 to 12.4:
+ * Reads a pie chart. Mermaid 13 gives a slice, its percentage and its legend row the same
+ * data-id ("slice:<label>"), which matches them without their colours. In Mermaid 11.16 to 12.4:
  *
  *   <g>        circle.pieOuterCircle, then one path.pieCircle (a wedge) per slice, then one
  *              text.slice (its percentage) per slice, in the same order
@@ -71,7 +72,9 @@ export function readPie(svg: SVGSVGElement, written: PieWritten | null): Diagram
   let sliceOf: number[] | null = null;
   const read = written;
   const list = read?.list ?? null;
-  if (list && list.length === rows.length) {
+  const named = slices.every((s) => s.hasAttribute('data-id')) && rows.every((r) => r.hasAttribute('data-id'));
+  if (named) sliceOf = rows.map((r) => slices.findIndex((s) => s.getAttribute('data-id') === r.getAttribute('data-id')));
+  if (!sliceOf && list && list.length === rows.length) {
     const sum = list.reduce((a, s) => a + s.value, 0);
     const drawn = list.map((s) => sum > 0 && (s.value / sum) * 100 >= 1);
     if (drawn.filter(Boolean).length === slices.length) {

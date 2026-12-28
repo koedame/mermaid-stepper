@@ -1,9 +1,10 @@
 /*
- * Reads a treemap. In Mermaid 11.16 to 12.4, all right under g.treemapContainer:
+ * Reads a treemap. In Mermaid 13 the first section is the root written, drawn like the others. In Mermaid
+ * 11.16 to 12.4, all right under g.treemapContainer:
  *
  *   g.treemapSection     rect.treemapSectionHeader, rect.treemapSection, text.treemapSectionLabel
- *                        (cut to fit, ending in "..."), text.treemapSectionValue; the first is the
- *                        root, drawn hidden
+ *                        (cut to fit, ending in "..."), text.treemapSectionValue; the first is a
+ *                        root of its own, drawn hidden
  *   g.treemapLeafGroup   rect.treemapLeaf, text.treemapLabel (shrunk to fit, or hidden), text.treemapValue
  *
  * The groups are not nested, and not in the order written: Mermaid sorts the children of each
@@ -89,11 +90,10 @@ function cutFrom(drawn: string, name: string): boolean {
 const within = (inner: Box, outer: Box): boolean => inner.x0 >= outer.x0 - 1 && inner.y0 >= outer.y0 - 1 && inner.x1 <= outer.x1 + 1 && inner.y1 <= outer.y1 + 1;
 
 export function readTreemap(svg: SVGSVGElement, written: Row[] | null, why: Why = unasked): DiagramMap | null {
-  // The first section is the root, drawn hidden.
-  const sectionGroups = ownElements<SVGGElement>(svg, 'g.treemapContainer > g.treemapSection').slice(1);
+  const allSections = ownElements<SVGGElement>(svg, 'g.treemapContainer > g.treemapSection');
   const leafGroups = ownElements<SVGGElement>(svg, 'g.treemapContainer > g.treemapLeafGroup');
   const roots = written;
-  if (!roots || sectionGroups.length + leafGroups.length === 0) return null;
+  if (!roots || allSections.length + leafGroups.length === 0) return null;
 
   // Mermaid's order: the sections breadth first, the leaves depth first.
   const sections: Row[] = [];
@@ -101,6 +101,8 @@ export function readTreemap(svg: SVGSVGElement, written: Row[] | null, why: Why 
   const leaves: Row[] = [];
   const walk = (r: Row) => (r.children.length === 0 ? leaves.push(r) : r.children.forEach(walk));
   roots.forEach(walk);
+  // Before Mermaid 13 the first section is a root of its own, drawn hidden.
+  const sectionGroups = allSections.length === sections.length + 1 ? allSections.slice(1) : allSections;
   if (sections.length !== sectionGroups.length || leaves.length !== leafGroups.length) return why(`the source writes ${sections.length} sections and ${leaves.length} leaves, and Mermaid drew ${sectionGroups.length} and ${leafGroups.length}`);
   const label = (g: SVGGElement, cls: string) => drawnText(g.querySelector(`:scope > text.${cls}`));
   for (const [k, r] of sections.entries()) {
@@ -108,7 +110,10 @@ export function readTreemap(svg: SVGSVGElement, written: Row[] | null, why: Why 
     if (!cutFrom(drawn, r.name)) return why(`the section ${quoted(r.name)} of the source is drawn where Mermaid shows ${quoted(drawn)}`);
   }
   for (const [k, r] of leaves.entries()) {
-    const drawn = label(leafGroups[k] as SVGGElement, 'treemapLabel');
+    const g = leafGroups[k] as SVGGElement;
+    const drawn = label(g, 'treemapLabel');
+    // Mermaid 13 draws no label in a leaf too small for one; its data-id ends in the name.
+    if (g.querySelector(':scope > text.treemapLabel') === null && /^node:(?:.*\/)?/.test(g.getAttribute('data-id') ?? '') && (g.getAttribute('data-id') ?? '').endsWith(r.name)) continue;
     if (drawn !== r.name) return why(`the leaf ${quoted(r.name)} of the source is drawn where Mermaid shows ${quoted(drawn)}`);
   }
 

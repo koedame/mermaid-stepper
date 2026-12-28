@@ -1,5 +1,5 @@
 /*
- * Reads a Venn diagram. In Mermaid 11.16 to 12.4:
+ * Reads a Venn diagram. In Mermaid 13 a `text` line is a text.venn-text-node, not a foreignObject. In Mermaid 11.16 to 12.4:
  *
  *   g.venn-area.venn-circle[data-venn-sets=<ID>]            a set: a path (its circle) and a text
  *   g.venn-area.venn-intersection[data-venn-sets=<A>_<B>…]  an overlap: a path (its outline) and a text
@@ -222,7 +222,7 @@ export function readVenn(svg: SVGSVGElement, written: VennWritten | null, why: W
   }
 
   // The `text` items, drawn grouped by the area they are in, in the order of their first line.
-  const fos = Array.from(svg.querySelectorAll<SVGForeignObjectElement>('g.venn-text-area > foreignObject.venn-text-node-fo')).filter((fo) => !fo.parentElement?.closest('foreignObject'));
+  const fos = Array.from(svg.querySelectorAll<SVGGraphicsElement>('g.venn-text-area > foreignObject.venn-text-node-fo, g.venn-text-area > text.venn-text-node')).filter((fo) => !fo.parentElement?.closest('foreignObject'));
   const groups = new Map<string, string[]>();
   for (const { sets, text } of read.items) {
     const key = setsKey(sets);
@@ -236,7 +236,7 @@ export function readVenn(svg: SVGSVGElement, written: VennWritten | null, why: W
     const drawnWith = bySets.get(sets)?.with ?? linkOf.get(sets)?.with;
     if (!drawnWith) return why(`a text line of the source is in an area that is not drawn (the sets ${(JSON.parse(sets) as string[]).join(', ')})`);
     for (const text of n) {
-      const fo = fos[k++] as SVGForeignObjectElement;
+      const fo = fos[k++] as SVGGraphicsElement;
       // As many texts could still be other texts: each must show what its line writes.
       if (!showsText(drawnText(fo), text)) return why(`a text line of the source (${quoted(text)}) is drawn where Mermaid shows ${quoted(drawnText(fo))}`);
       drawnWith.push(fo);

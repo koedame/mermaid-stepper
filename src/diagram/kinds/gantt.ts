@@ -1,5 +1,6 @@
 /*
- * Reads a Gantt chart. In Mermaid 11.16 to 12.4:
+ * Reads a Gantt chart. In Mermaid 13 a task is rect.task[data-id=<task ID>] and its text is
+ * text.taskText*[data-id=<task ID>]; the rest is drawn as below. In Mermaid 11.16 to 12.4:
  *
  *   task       rect.task#<svg>-<task ID> with text#<svg>-<task ID>-text (inside or beside the bar).
  *              A task written with no ID gets "task<n>" (n counts the tasks written with no ID).
@@ -120,10 +121,11 @@ export function readGantt(svg: SVGSVGElement, written: GanttWritten | null): Dia
   // The texts by their ids, in the order drawn: two tasks given one ID have bars and texts of one
   // id, which go together in the order they are drawn.
   const texts = new Map<string, SVGTextElement[]>();
-  for (const t of ownElements<SVGTextElement>(svg, 'text[id]')) {
-    const list = texts.get(t.id);
+  for (const t of ownElements<SVGTextElement>(svg, 'text[id], text[data-id][class*="taskText"]')) {
+    const key = t.hasAttribute('data-id') ? `data:${t.getAttribute('data-id')}` : t.id;
+    const list = texts.get(key);
     if (list) list.push(t);
-    else texts.set(t.id, [t]);
+    else texts.set(key, [t]);
   }
 
   const rows: { el: SVGRectElement; box: Box; cls: string }[] = ownElements<SVGRectElement>(svg, 'rect.section').map((el) => ({
@@ -162,9 +164,10 @@ export function readGantt(svg: SVGSVGElement, written: GanttWritten | null): Dia
   const tasks: Drawn[] = [];
   let shared = false;
   for (const r of ownElements<SVGRectElement>(svg, 'rect.task')) {
-    const id = afterSvgId(svg, r.id);
+    const drawnId = r.getAttribute('data-id');
+    const id = drawnId ?? afterSvgId(svg, r.id);
     if (id === null || r.classList.contains('vert')) continue;
-    const text = texts.get(`${r.id}-text`)?.shift();
+    const text = texts.get(drawnId !== null ? `data:${drawnId}` : `${r.id}-text`)?.shift();
     const b = box(r);
     // A task's row: the section row that holds the middle of its bar.
     const y = centre(b)[1];
