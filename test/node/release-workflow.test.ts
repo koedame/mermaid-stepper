@@ -15,7 +15,7 @@ describe('the release workflow', () => {
 
   test('when it is read, the job that can mint the token installs no dependency and runs nothing from the repository', () => {
     expect(stage).not.toMatch(/npm (ci|install|run|test|exec)|npx |node scripts\//);
-    expect(commands(stage).at(-1)).toBe('npm stage publish "./$FILE" --registry https://registry.npmjs.org/ --ignore-scripts');
+    expect(commands(stage).at(-1)).toBe('npm stage publish "$FILE" --registry https://registry.npmjs.org/ --ignore-scripts');
   });
 
   test('when it is read, the version is staged and never published directly', () => {

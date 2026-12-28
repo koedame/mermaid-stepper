@@ -80,17 +80,33 @@ jobs:
         with:
           node-version: 24.24.0
           package-manager-cache: false
+      # Outside the checkout, so that nothing in the artifact can replace a file of the source (this
+      # package.json, or the .npmrc that npm reads).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: npm-package
-      # The first job ran the dependencies, so what it left is compared with the source before it is sent.
-      - name: The packed file is this package at this version
+          path: ${{ runner.temp }}/packed
+      # The first job ran the dependencies, so what it left is compared with the source before it is
+      # sent: every file outside dist/ must be the file of the same name in the checkout, byte for byte.
+      - name: The packed file holds only the source of this version and its build
         run: |
           set -euo pipefail
-          file="mermaid-stepper-$(jq -r .version package.json).tgz"
-          want="$(jq -c '[.name, .version, null]' package.json)"
-          got="$(tar -xOzf "$file" package/package.json | jq -c '[.name, .version, .publishConfig]')"
-          test "$got" = "$want" || { echo "packed: $got, expected: $want"; exit 1; }
+          file="$RUNNER_TEMP/packed/mermaid-stepper-$(jq -r .version package.json).tgz"
+          names="$(tar -tzf "$file")"
+          if grep -v '^package/' <<<"$names"; then echo "entries outside package/"; exit 1; fi
+          twice="$(sort <<<"$names" | uniq -d)"
+          test -z "$twice" || { echo "entries twice: $twice"; exit 1; }
+          unpacked="$(mktemp -d "$RUNNER_TEMP/unpacked.XXXXXX")"
+          tar -xzf "$file" -C "$unpacked"
+          other="$(find "$unpacked" ! -type f ! -type d)"
+          test -z "$other" || { echo "not plain files: $other"; exit 1; }
+          test -f "$unpacked/package/package.json"
+          (cd "$unpacked/package" && find . -type f) | while IFS= read -r path; do
+            case "$path" in
+              ./dist/*.js | ./dist/*.d.ts) ;;
+              *) cmp "$unpacked/package/$path" "$path" || { echo "not the file of the source: $path"; exit 1; } ;;
+            esac
+          done
           echo "FILE=$file" >> "$GITHUB_ENV"
       - name: Stage the version on npm
-        run: npm stage publish "./$FILE" --registry https://registry.npmjs.org/ --ignore-scripts
+        run: npm stage publish "$FILE" --registry https://registry.npmjs.org/ --ignore-scripts
