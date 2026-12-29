@@ -71,7 +71,7 @@ try {
       return new Response(readFileSync(file));
     },
   };
-  const env = { ASSETS, MCP_MAX_BODY_BYTES: '262144' };
+  const env = { ASSETS, MCP_MAX_BODY_BYTES: '1000000', MCP_RATE_LIMITER: { limit: async () => ({ success: true }) } };
   const rpc = async (method, params) => {
     const response = await worker.fetch(
       new Request(`${SITE}/mcp`, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json', 'MCP-Protocol-Version': '2025-06-18' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }) }),
