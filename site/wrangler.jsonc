@@ -14,16 +14,17 @@
     // An address with no file gets 404.html with status 404, not the home page.
     "not_found_handling": "404-page"
   },
-  "vars": {
-    // The most bytes of a request body (check_script takes 50,000 characters, 4 bytes each at most, and a JSON wrapper).
-    "MCP_MAX_BODY_BYTES": "262144"
-  },
-  // Calls to /mcp from one address: at most 60 in 60 seconds.
-  "ratelimits": [
-    { "name": "MCP_RATE_LIMITER", "namespace_id": "1002", "simple": { "limit": 60, "period": 60 } }
-  ],
   "routes": [{ "pattern": "mermaid-stepper.koeda.me/*", "zone_name": "koeda.me" }],
   // Served there and nowhere else: no *.workers.dev address, no preview addresses.
   "workers_dev": false,
-  "preview_urls": false
+  "preview_urls": false,
+  "env": {
+    "local": {
+      "vars": {
+        "MCP_MAX_BODY_BYTES": "1000000"
+      },
+      "ratelimits": [{ "name": "MCP_RATE_LIMITER", "namespace_id": "1", "simple": { "limit": 1000, "period": 10 } }],
+      "routes": []
+    }
+  }
 }

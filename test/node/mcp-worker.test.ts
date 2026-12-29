@@ -4,7 +4,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { mcpData, readSkills, type McpPage } from '../../site/.vitepress/mcp-data.js';
 import { SITE_URL } from '../../site/.vitepress/site.js';
 import worker, { checkOrigin } from '../../site/worker/index.js';
@@ -45,7 +45,8 @@ const ASSETS = {
   },
 };
 
-const env = (extra: Record<string, unknown> = {}) => ({ ASSETS, MCP_MAX_BODY_BYTES: String(MAX_BODY), ...extra });
+const ALLOWING = { limit: async () => ({ success: true }) };
+const env = (extra: Record<string, unknown> = {}) => ({ ASSETS, MCP_MAX_BODY_BYTES: String(MAX_BODY), MCP_RATE_LIMITER: ALLOWING, ...extra });
 
 async function post(body: unknown, headers: Record<string, string> = {}, extraEnv: Record<string, unknown> = {}) {
   const request = new Request(ENDPOINT, {
@@ -132,6 +133,13 @@ describe('the endpoint of the website at /mcp, on the plain HTTP side', () => {
     const limiter = { limit: async () => ({ success: true }) };
     const { response } = await post({ jsonrpc: '2.0', id: 1, method: 'ping' }, {}, { MCP_RATE_LIMITER: limiter });
     expect(response.status).toBe(200);
+  });
+
+  test.each(['MCP_MAX_BODY_BYTES', 'MCP_RATE_LIMITER'])('when %s is not set, it answers 500 instead of answering without a limit', async (name) => {
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { response } = await post({ jsonrpc: '2.0', id: 1, method: 'ping' }, {}, { [name]: undefined });
+    expect(response.status).toBe(500);
+    logged.mockRestore();
   });
 
   test('when a path other than /mcp reaches the Worker, it is handed to the static files unchanged', async () => {

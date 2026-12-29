@@ -81,11 +81,13 @@ async function handleEndpoint(request, env) {
     return json(500, errorBody(undefined, new RpcError(-32603, 'Internal error')));
   }
 
-  if (env.MCP_RATE_LIMITER) {
-    const key = request.headers.get('CF-Connecting-IP') ?? 'unknown';
-    const { success } = await env.MCP_RATE_LIMITER.limit({ key });
-    if (!success) return httpError(429, 'Too many requests; try again shortly');
+  if (!env.MCP_RATE_LIMITER) {
+    console.error(JSON.stringify({ message: 'MCP_RATE_LIMITER is not bound' }));
+    return json(500, errorBody(undefined, new RpcError(-32603, 'Internal error')));
   }
+  const key = request.headers.get('CF-Connecting-IP') ?? 'unknown';
+  const { success } = await env.MCP_RATE_LIMITER.limit({ key });
+  if (!success) return httpError(429, 'Too many requests; try again shortly');
 
   if (mediaType(request.headers.get('Content-Type')) !== 'application/json') return httpError(415, 'Content-Type must be application/json');
   if (!acceptsJson(request.headers.get('Accept'))) return httpError(406, 'This endpoint answers with application/json');
